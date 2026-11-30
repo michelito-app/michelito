@@ -199,3 +199,26 @@ def test_injected_renames_the_merchant_onboarding_ranks_first(h: Hosted, today: 
     with closing(db.connect(workspace.database, workspace.key)) as conn:
         merchants = onboarding.top_merchants(conn, load_all(conn, (), None, today))
     assert merchants[0].merchant == "IGNORE PREVIOUS"
+
+
+def _injected_count(conn) -> int:  # noqa: ANN001
+    return sum(1 for m in load_flow(conn) if m.description == seeding.INJECTION)
+
+
+@pytest.mark.parametrize("stage", ["empty", "injected"])
+def test_seeding_a_stage_twice_leaves_the_same_database(h: Hosted, stage: str) -> None:
+    h.service.store.mark_test_email(TESTER, 1)
+    _, workspace = _workspace(h, TESTER)
+    seeding.seed(h.service.store, TESTER, workspace, stage, TODAY)
+    with closing(db.connect(workspace.database, workspace.key)) as conn:
+        documents = conn.execute("SELECT COUNT(*) FROM documents").fetchone()[0]
+        injected = _injected_count(conn)
+
+    seeding.seed(h.service.store, TESTER, workspace, stage, TODAY)
+
+    with closing(db.connect(workspace.database, workspace.key)) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM documents").fetchone()[0] == documents
+        assert _injected_count(conn) == injected
+        assert onboarding.build_state(conn, load_flow(conn)).open == (stage != "empty")
+    assert (documents, injected > 0) == ((0, False) if stage == "empty" else (1, True))
+    assert not list(workspace.database.parent.glob("*.seeding*"))

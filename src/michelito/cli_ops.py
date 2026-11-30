@@ -32,6 +32,8 @@ MODE_ENV = "MICHELITO_MODE"
 CHECK_COULD_NOT_RUN = 4  # `check-accounts`: neither "all open" (0) nor "one does not" (1)
 OPS_EMAIL_ENV = "MICHELITO_OPS_EMAIL"
 BACKUP_KEEP = 10
+# `seeding.STAGES`, repeated so the parser does not import the seeder (a test keeps them equal)
+SEED_STAGES = ("empty", "first-statement", "injected")
 
 
 def hosted_mode() -> bool:
@@ -120,7 +122,7 @@ def add_commands(commands: Any) -> None:
         "seed-test-account", help="replace a test account's data with made-up data at a stage"
     )
     seed.add_argument("--email", required=True, help="marked with `michelito invite --test`")
-    seed.add_argument("--stage", required=True, help="empty, first-statement or injected")
+    seed.add_argument("--stage", required=True, choices=SEED_STAGES)
     seed.add_argument(
         "--today", type=date.fromisoformat, default=None, metavar="YYYY-MM-DD", help="as of"
     )

@@ -311,6 +311,32 @@ def test_an_existing_account_is_never_marked_or_seeded(env, capsys) -> None:  # 
     assert "not marked as a test account" in capsys.readouterr().err
 
 
+def test_a_test_account_is_seeded_through_the_cli(env, capsys) -> None:  # noqa: ANN001
+    from tests.hosted_helpers import hosted
+
+    h = hosted(env["tmp"])  # the same hosted folder and master key as the CLI's
+    h.service.store.mark_test_email("tester@example.com", 1)
+    h.sign_in("tester@example.com")
+    seed = ["seed-test-account", "--email", "tester@example.com", "--data", str(env["hosted"])]
+
+    for stage in ("injected", "injected", "empty"):
+        assert cli.main([*seed, "--stage", stage, "--today", TODAY.isoformat()]) == 0
+        assert f"stage {stage} (made-up data)" in capsys.readouterr().out
+
+
+def test_a_misspelled_stage_is_refused_before_anything_runs(env, capsys) -> None:  # noqa: ANN001
+    from michelito.hosted import seeding
+
+    argv = ["seed-test-account", "--email", "tester@example.com", "--stage", "frist-statement"]
+
+    with pytest.raises(SystemExit) as stopped:
+        cli.main([*argv, "--data", str(env["hosted"])])
+    assert stopped.value.code == 2
+    assert "invalid choice" in capsys.readouterr().err
+    assert not (env["hosted"]).exists()  # refused by the parser: no folder, no key touched
+    assert cli_ops.SEED_STAGES == seeding.STAGES  # cli_ops imports seeding lazily
+
+
 def test_a_new_invitation_can_be_a_test_account(env, capsys) -> None:  # noqa: ANN001
     from michelito.hosted.store import FILENAME, Store
 
