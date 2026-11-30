@@ -12,7 +12,7 @@ function relaxed(name, value) {
 }
 
 /** A throwaway signer: { resolver, seal(sets) } where `resolver` answers the DNS TXT lookup. */
-export async function signer(domain = 'cloudflare.net', selector = 'arc-2025') {
+export async function signer(domain = 'cloudflare-email.net', selector = 'arc-2025') {
   const pair = await crypto.subtle.generateKey(
     { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
     true,

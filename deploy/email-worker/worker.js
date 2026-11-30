@@ -9,7 +9,7 @@
 //    - exactly one ARC-Authentication-Results names AUTH_SERV (mx.cloudflare.net);
 //    - its instance (i=) is the highest of every ARC-Seal, ARC-Message-Signature and
 //      ARC-Authentication-Results in the message, and that instance has exactly one of each;
-//    - the ARC-Seal of that instance has d=SEAL_DOMAIN (cloudflare.net) and no cv=fail;
+//    - the ARC-Seal of that instance has d=SEAL_DOMAIN (cloudflare-email.net) and no cv=fail;
 //    - with ARC_VERIFY=1 (the default), that seal's signature verifies (RFC 8617: over every ARC
 //      set from i=1 up, relaxed header canonicalization), with the public key published in DNS
 //      (`<s>._domainkey.<d>` TXT, read over DNS-over-HTTPS), rsa-sha256 or ed25519-sha256.
@@ -39,7 +39,7 @@ const DEFAULTS = {
   PREFIX: 'estados', // spanish-data
   MAX_BYTES: String(10 * 1024 * 1024),
   AUTH_SERV: 'mx.cloudflare.net',
-  SEAL_DOMAIN: 'cloudflare.net',
+  SEAL_DOMAIN: 'cloudflare-email.net',
   ARC_VERIFY: '1',
   DOH_URL: 'https://cloudflare-dns.com/dns-query',
 }

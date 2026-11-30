@@ -542,7 +542,7 @@ does it once, by hand. Upgrading a server that already runs the hosted app: crea
    ```
    `wrangler.toml` sets `INBOUND_URL`, `DOMAIN`, `PREFIX`, `MAX_BYTES` (10 MB; the app's own
    limit is the same), whose ARC set carries the verdict (`AUTH_SERV`, `mx.cloudflare.net`),
-   who must have sealed it (`SEAL_DOMAIN`, `cloudflare.net`), whether that seal's signature is
+   who must have sealed it (`SEAL_DOMAIN`, `cloudflare-email.net`), whether that seal's signature is
    checked (`ARC_VERIFY`, keep `"1"`) and the DNS-over-HTTPS resolver used to read the seal's
    public key (`DOH_URL`).
 4. **Check the verdict once (before inviting anyone).** The Worker passes on Cloudflare's

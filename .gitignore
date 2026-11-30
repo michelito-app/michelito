@@ -38,3 +38,6 @@ frontend/blob-report/
 
 # The project notes for Claude are tracked too (a global ignore hides them otherwise)
 !CLAUDE.md
+
+# wrangler local cache (account details)
+.wrangler/

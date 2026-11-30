@@ -78,7 +78,7 @@ test('a sealed Cloudflare set on top gives its verdict', async () => {
   const found = await cloudflareVerdict(await forwarded(arc), CONFIG, arc.resolver)
   assert.equal(found.reason, 'ok')
   assert.equal(found.auth, VERDICT)
-  assert.deepEqual(arc.lookups, ['arc-2025._domainkey.cloudflare.net'])
+  assert.deepEqual(arc.lookups, ['arc-2025._domainkey.cloudflare-email.net'])
 })
 
 test('no Cloudflare set and a forged i=1 on top: no verdict', async () => {
@@ -205,7 +205,7 @@ test('the app decides: 404 rejects for good, 5xx and 429 throw so the sender ret
 
 test('the DNS lookup goes over DNS-over-HTTPS when no resolver is given', async () => {
   const arc = await signer()
-  const record = await arc.resolver('arc-2025._domainkey.cloudflare.net')
+  const record = await arc.resolver('arc-2025._domainkey.cloudflare-email.net')
   const urls = []
   const fetcher = async (url) => {
     urls.push(String(url))
@@ -216,7 +216,7 @@ test('the DNS lookup goes over DNS-over-HTTPS when no resolver is given', async 
     return new Response(null, { status: 202 })
   }
   assert.equal(await handle(fakeMessage(await forwarded(arc)), ENV, fetcher), 'accepted')
-  assert.ok(urls[0].includes('name=arc-2025._domainkey.cloudflare.net'))
+  assert.ok(urls[0].includes('name=arc-2025._domainkey.cloudflare-email.net'))
 })
 
 test('nothing about the message is logged', async (t) => {

@@ -353,7 +353,7 @@ server without Gmail OAuth. The local install's `michelito sync` is not used in 
   (`deploy/email-worker/`, plain JavaScript, `node --test` in that folder) that rejects other
   recipients and messages over 10 MB and passes on Cloudflare's verdict **only if** exactly one
   `ARC-Authentication-Results` names `mx.cloudflare.net`, its instance is the newest ARC set in
-  the message, that set's `ARC-Seal` has `d=cloudflare.net`, and the seal's signature verifies
+  the message, that set's `ARC-Seal` has `d=cloudflare-email.net`, and the seal's signature verifies
   against the key Cloudflare publishes in DNS (read over DNS-over-HTTPS); otherwise it passes no
   verdict and the app quarantines the message (fail closed). It POSTs
   `{"recipient", "raw" (base64), "auth"}` to `/api/inbound-email`, signed with
