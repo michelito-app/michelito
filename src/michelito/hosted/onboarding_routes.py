@@ -351,7 +351,8 @@ GATE_CODE = "gate_closed"
 def gate_guard(hooks: Hooks) -> Callable[[Request, Connect], Response | None]:
     """The gate on the server: until the account has a statement that squared, every other
     `/api` route answers 403 with `X-Michelito-Error: gate_closed`. An account seen open is
-    remembered (a gate never closes again)."""
+    remembered (a gate never closes again), except a test account: `seed-test-account` can
+    empty its database from another process, so its gate is checked on every request."""
 
     def guard(request: Request, connection: Connect) -> Response | None:
         path = request.url.path
@@ -367,7 +368,8 @@ def gate_guard(hooks: Hooks) -> Callable[[Request, Connect], Response | None]:
             return None
         with connection() as conn:
             if onboarding.is_open(conn):
-                hooks.opened.add(account)
+                if not hooks.store.is_test_email(session.account.email):
+                    hooks.opened.add(account)
                 return None
         return JSONResponse(
             {"detail": t("onboarding.gate_closed")},

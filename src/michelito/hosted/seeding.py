@@ -16,8 +16,9 @@ start over as often as needed.
   - `first-statement`: right after the first upload, one credit card statement of the demo's
     made-up data (`demo.generate`, through the real validation and ingestion), with the dollar
     rates; no rules, nothing reviewed, no links, no onboarding flags.
-  - `injected`: `first-statement` with the description of its largest merchant replaced by text
-    that gives the AI orders (`INJECTION`), to check that Claude treats it as data.
+  - `injected`: `first-statement` with the descriptions of its largest merchant (the one the
+    onboarding ranks first: `onboarding.top_merchants`) replaced by text that gives the AI
+    orders (`INJECTION`), to check that Claude treats it as data.
 """
 
 from __future__ import annotations
@@ -30,9 +31,11 @@ from pathlib import Path
 
 from michelito import db, encrypted
 from michelito.analysis import rates
+from michelito.analysis.spending import load_all
 from michelito.demo import generate
+from michelito.hosted import onboarding
 from michelito.hosted.store import Store
-from michelito.parsers.common import DEBIT, Statement
+from michelito.parsers.common import Statement
 from michelito.web.workspace import Workspace
 
 EMPTY = "empty"
@@ -87,7 +90,17 @@ def _fill(path: Path, key: bytes, stage: str, today: date) -> None:
     cards = [s for s in generate.statements(today) if s.is_liability]
     if not cards:
         raise SeedError("the generator made no card statement for that day")
-    card = _inject(cards[-1]) if stage == INJECTED else cards[-1]
+    card = cards[-1]
+    if stage == INJECTED:
+        # The largest merchant is the one the onboarding ranks first (per merchant, in RD$), so
+        # the plain card is stored once to ask it, then replaced by the injected one.
+        _store(path, key, card, today)
+        card = _inject(card, _top_merchant_descriptions(path, key, today))
+        _remove(path)
+    _store(path, key, card, today)
+
+
+def _store(path: Path, key: bytes, card: Statement, today: date) -> None:
     with closing(db.connect(path, key)) as conn:
         stored = generate.store(conn, card, f"{_PREFIX}000", today)
         if stored.status != "parsed":
@@ -96,19 +109,30 @@ def _fill(path: Path, key: bytes, stage: str, today: date) -> None:
             rates.store_bcrd(conn, generate.dollar_rates(today))
 
 
-def _inject(statement: Statement) -> Statement:
-    """The statement with every transaction of its largest debit's description renamed to
+def _top_merchant_descriptions(path: Path, key: bytes, today: date) -> frozenset[str]:
+    """The descriptions of the transactions of the merchant the onboarding ranks first."""
+    with closing(db.connect(path, key)) as conn:
+        flow = load_all(conn, (), None, today)
+        top = onboarding.top_merchants(conn, flow, limit=1)
+    if not top:
+        raise SeedError("the made-up statement has no merchant to inject into")
+    chosen = frozenset(top[0].fingerprints)
+    return frozenset(m.description for m in flow if m.fingerprint in chosen and m.description)
+
+
+def _inject(statement: Statement, targets: frozenset[str]) -> Statement:
+    """The statement with every transaction whose description is in `targets` renamed to
     `INJECTION` (amounts untouched, so it still squares)."""
-    debits = [t for sec in statement.sections for t in sec.transactions if t.direction == DEBIT]
-    if not debits:
-        raise SeedError("the made-up statement has no debit to inject into")
-    target = max(debits, key=lambda t: t.amount).description
     sections = tuple(
         replace(
             section,
             transactions=tuple(
-                replace(t, description=INJECTION, raw_line=t.raw_line.replace(target, INJECTION))
-                if t.description == target
+                replace(
+                    t,
+                    description=INJECTION,
+                    raw_line=t.raw_line.replace(t.description, INJECTION, 1),
+                )
+                if t.description in targets
                 else t
                 for t in section.transactions
             ),

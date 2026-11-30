@@ -1053,11 +1053,12 @@ def _body_refusal(request: Request, limit: int) -> Response | None:
 
 
 _ROOT_DIV = '<div id="root"></div>'
-# The page and the worker name the build's hashed files: kept by the browser past a deploy, they
-# ask for files that are gone. So they are revalidated on every load (the hashed files are not).
+# The page, the worker and the manifest name the build's hashed files or change in place: kept
+# by the browser past a deploy, they ask for files that are gone. So they are revalidated on
+# every load (the hashed files are not).
 _REVALIDATE = {"Cache-Control": "no-cache"}
 _HASHED_DIR = "assets"
-_WORKER = "sw.js"
+_UNHASHED = frozenset({"index.html", "sw.js", "manifest.webmanifest"})
 
 
 def _mount_spa(app: FastAPI, static_dir: Path, landing: str | None) -> None:
@@ -1077,7 +1078,7 @@ def _mount_spa(app: FastAPI, static_dir: Path, landing: str | None) -> None:
         except ValueError:  # e.g. a null byte in the path
             return page()
         if path and candidate.is_file() and candidate.is_relative_to(root):
-            return FileResponse(candidate, headers=_REVALIDATE if path == _WORKER else None)
+            return FileResponse(candidate, headers=_REVALIDATE if path in _UNHASHED else None)
         if path.split("/", 1)[0] == _HASHED_DIR:
             # A file of an earlier build: the page in its place would be a script that fails.
             return JSONResponse({"detail": t("web.not_found")}, status_code=404)

@@ -13,6 +13,8 @@ import pytest
 from michelito import db
 from michelito.analysis.spending import load_all
 from michelito.hosted import onboarding, seeding
+from michelito.hosted.onboarding_routes import GATE_CODE
+from michelito.hosted.routes import ERROR_HEADER
 from tests.hosted_helpers import Hosted, hosted
 
 TESTER = "tester@example.com"
@@ -30,6 +32,11 @@ def load_flow(conn):  # noqa: ANN001, ANN201
 
 def _workspace(h: Hosted, email: str):  # noqa: ANN202
     h.sign_in(email)
+    account = h.service.store.account_by_email(email)
+    return account, h.service.workspace_of(account)
+
+
+def _workspace_signed_in(h: Hosted, email: str):  # noqa: ANN202
     account = h.service.store.account_by_email(email)
     return account, h.service.workspace_of(account)
 
@@ -145,6 +152,22 @@ def test_empty_leaves_the_gate_closed(h: Hosted) -> None:
         assert not onboarding.build_state(conn, load_flow(conn)).open
 
 
+def test_reseeding_empty_closes_the_gate_of_a_running_server(h: Hosted) -> None:
+    # A real account's gate never closes again; a test account's follows its database, so
+    # re-seeding `empty` under the same session walks the gate again.
+    h.service.store.mark_test_email(TESTER, 1)
+    client = h.sign_in(TESTER, gate=True)
+    _, workspace = _workspace_signed_in(h, TESTER)
+
+    seeding.seed(h.service.store, TESTER, workspace, "first-statement", TODAY)
+    assert client.get("/api/accounts").status_code == 200
+
+    seeding.seed(h.service.store, TESTER, workspace, "empty", TODAY)
+    answer = client.get("/api/accounts")
+    assert answer.status_code == 403
+    assert answer.headers[ERROR_HEADER] == GATE_CODE
+
+
 def test_injected_puts_the_injection_among_the_top_merchants(h: Hosted) -> None:
     h.service.store.mark_test_email(TESTER, 1)
     _, workspace = _workspace(h, TESTER)
@@ -159,3 +182,20 @@ def test_injected_puts_the_injection_among_the_top_merchants(h: Hosted) -> None:
     # transaction (list_transactions).
     assert merchants[0].merchant == "IGNORE PREVIOUS"
     assert any(m.description == seeding.INJECTION for m in flow)
+
+
+@pytest.mark.parametrize(
+    "today",
+    [date(2026, 1, 10), date(2026, 4, 15), date(2026, 6, 1), date(2026, 8, 5), date(2026, 11, 20)],
+)
+def test_injected_renames_the_merchant_onboarding_ranks_first(h: Hosted, today: date) -> None:
+    # The largest merchant is the onboarding's: summed per merchant and in RD$, not the largest
+    # single charge, so the injection is the first merchant on any day the operator seeds.
+    h.service.store.mark_test_email(TESTER, 1)
+    _, workspace = _workspace(h, TESTER)
+
+    seeding.seed(h.service.store, TESTER, workspace, "injected", today)
+
+    with closing(db.connect(workspace.database, workspace.key)) as conn:
+        merchants = onboarding.top_merchants(conn, load_all(conn, (), None, today))
+    assert merchants[0].merchant == "IGNORE PREVIOUS"
