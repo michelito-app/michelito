@@ -249,6 +249,25 @@ def test_spa_fallback_serves_index(db_path: Path, tmp_path: Path) -> None:
     assert client.get("/api/months").status_code == 200
 
 
+def test_the_shell_is_revalidated_on_every_load_and_a_gone_asset_is_missing(
+    db_path: Path, tmp_path: Path
+) -> None:
+    static = tmp_path / "static"
+    (static / "assets").mkdir(parents=True)
+    (static / "index.html").write_text('<html><div id="root"></div></html>')
+    (static / "sw.js").write_text("// worker")
+    (static / "assets" / "app-1.js").write_text("console.log(1)")
+    client = TestClient(create_app(db_path, static), "http://127.0.0.1")
+
+    # A page kept by the browser would ask for the files of a build that is gone.
+    assert client.get("/transactions").headers["cache-control"] == "no-cache"
+    assert client.get("/").headers["cache-control"] == "no-cache"
+    assert client.get("/sw.js").headers["cache-control"] == "no-cache"
+    assert "cache-control" not in client.get("/assets/app-1.js").headers
+    # An earlier build's file: never the page in its place (a script that is HTML fails silently).
+    assert client.get("/assets/app-0.js").status_code == 404
+
+
 def test_unknown_api_path_is_404_json_not_spa(db_path: Path, tmp_path: Path) -> None:
     (tmp_path / "index.html").write_text("<html>spa</html>")
     client = TestClient(create_app(db_path, tmp_path), "http://127.0.0.1")

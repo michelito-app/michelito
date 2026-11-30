@@ -1053,23 +1053,35 @@ def _body_refusal(request: Request, limit: int) -> Response | None:
 
 
 _ROOT_DIV = '<div id="root"></div>'
+# The page and the worker name the build's hashed files: kept by the browser past a deploy, they
+# ask for files that are gone. So they are revalidated on every load (the hashed files are not).
+_REVALIDATE = {"Cache-Control": "no-cache"}
+_HASHED_DIR = "assets"
+_WORKER = "sw.js"
 
 
 def _mount_spa(app: FastAPI, static_dir: Path, landing: str | None) -> None:
     """The built interface. `HEAD` answers too: some checkers (Google's) ask it first."""
     root = static_dir.resolve()
+    index = root / "index.html"
+
+    def page() -> Response:
+        return FileResponse(index, headers=_REVALIDATE)
 
     @app.api_route("/{path:path}", methods=["GET", "HEAD"], include_in_schema=False)
     def spa(path: str) -> Response:
         if not path and landing is not None:
-            return _home(root / "index.html", landing)
+            return _home(index, landing)
         try:
             candidate = (root / path).resolve()
         except ValueError:  # e.g. a null byte in the path
-            return FileResponse(root / "index.html")
+            return page()
         if path and candidate.is_file() and candidate.is_relative_to(root):
-            return FileResponse(candidate)
-        return FileResponse(root / "index.html")
+            return FileResponse(candidate, headers=_REVALIDATE if path == _WORKER else None)
+        if path.split("/", 1)[0] == _HASHED_DIR:
+            # A file of an earlier build: the page in its place would be a script that fails.
+            return JSONResponse({"detail": t("web.not_found")}, status_code=404)
+        return page()
 
 
 def _home(index: Path, landing: str) -> Response:
@@ -1077,5 +1089,6 @@ def _home(index: Path, landing: str) -> Response:
     text = index.read_text(encoding="utf-8")
     if _ROOT_DIV not in text:
         LOG.warning("index.html has no empty #root; the home page goes without its landing")
-        return FileResponse(index)
-    return HTMLResponse(text.replace(_ROOT_DIV, f'<div id="root">{landing}</div>', 1))
+        return FileResponse(index, headers=_REVALIDATE)
+    home = text.replace(_ROOT_DIV, f'<div id="root">{landing}</div>', 1)
+    return HTMLResponse(home, headers=_REVALIDATE)
