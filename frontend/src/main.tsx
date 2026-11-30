@@ -8,6 +8,8 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router'
 import { App } from './App'
+import { CrashScreen } from './components/CrashScreen'
+import { ErrorBoundary } from './components/ErrorBoundary'
 import { ModeGate } from './components/demo/ModeGate'
 import { registerServiceWorker } from './lib/serviceWorker'
 
@@ -17,13 +19,15 @@ const queryClient = new QueryClient({
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <QueryClientProvider client={queryClient}>
-      <ModeGate>
-        <BrowserRouter>
-          <App />
-        </BrowserRouter>
-      </ModeGate>
-    </QueryClientProvider>
+    <ErrorBoundary fallback={(error) => <CrashScreen error={error} standalone />}>
+      <QueryClientProvider client={queryClient}>
+        <ModeGate>
+          <BrowserRouter>
+            <App />
+          </BrowserRouter>
+        </ModeGate>
+      </QueryClientProvider>
+    </ErrorBoundary>
   </StrictMode>,
 )
 

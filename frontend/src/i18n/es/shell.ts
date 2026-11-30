@@ -3,6 +3,12 @@ import type { Catalog } from '../index'
 
 export const shell = {
   'shell.notFound': 'Página no encontrada',
+  // A screen that threw while rendering (the rest of the app keeps working).
+  'shell.crash.title': 'Esta pantalla falló',
+  'shell.crash.body':
+    'Es un error de Michelito, no de tus datos: nada se perdió. Recarga para intentarlo de nuevo o ve a otra sección.',
+  'shell.crash.reload': 'Recargar',
+  'shell.crash.detail': 'Detalle técnico',
   'shell.publicDemo': 'Demo pública',
   'shell.localOnly': 'Solo en esta máquina',
 

@@ -16,7 +16,9 @@ import {
 } from 'lucide-react'
 import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
+import { CrashScreen } from '@/components/CrashScreen'
 import { DemoBanner } from '@/components/demo/DemoBanner'
+import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { SampleBand } from '@/components/onboarding/SampleBand'
 import { FOCUS } from '@/components/summary/styles'
 import { BottomSheet } from '@/components/ui/bottom-sheet'
@@ -197,7 +199,7 @@ export function AppShell() {
   const context = useMemo<NavMonthContext>(() => ({ setNavMonth }), [])
   const mode = useMode()
   const demo = isDemo(mode)
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
   useScrollToTopOnNewScreen()
   useEffect(() => {
     if (demo) countVisit(pathname)
@@ -234,7 +236,9 @@ export function AppShell() {
         </div>
       </nav>
       <main className="flex min-w-0 flex-[999_1_560px] flex-col gap-6 px-4 pt-6 pb-12 max-md:pb-[calc(var(--bottom-bar)+env(safe-area-inset-bottom)+1.5rem)] sm:px-10 sm:pt-8">
-        <Outlet context={context} />
+        <ErrorBoundary resetKey={`${pathname}${search}`} fallback={(error) => <CrashScreen error={error} />}>
+          <Outlet context={context} />
+        </ErrorBoundary>
       </main>
       <BottomBar nav={nav} navMonth={navMonth} demo={demo} hosted={hosted} />
     </div>
