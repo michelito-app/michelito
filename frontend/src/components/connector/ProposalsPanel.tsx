@@ -26,7 +26,7 @@ import { ImportRowView, ItemRow, StatementView } from './ProposalRows'
 export function ProposalsPanel({ chosen }: { chosen: number | null }) {
   const found = useProposals()
   const [answered, setAnswered] = useState<Proposal[]>([])
-  if (found.error) {
+  if (found.error && !found.data) {
     return <LoadError what={t('connector.proposals.what')} error={found.error} onRetry={() => void found.refetch()} />
   }
   if (!found.data) return null

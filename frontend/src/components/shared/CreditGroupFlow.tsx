@@ -51,7 +51,7 @@ export function CreditGroupFlow({ tx, onBack, onDone }: CreditGroupFlowProps) {
   const [nameChoice, setName] = useState<string | null>(null)
   const [splitChoice, setSplit] = useState<CreditSplit | null>(null)
 
-  if (plan.isError) return <LoadFailure what={t('shared.load')} error={plan.error} />
+  if (plan.isLoadingError) return <LoadFailure what={t('shared.load')} error={plan.error} />
   if (plan.isPending) return <p className="text-[13px] text-muted-foreground">{t('shared.loading')}</p>
 
   const payer = payerChoice === undefined ? personOf(plan.data.person) : payerChoice

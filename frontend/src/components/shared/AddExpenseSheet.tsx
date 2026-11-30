@@ -141,7 +141,7 @@ function PathRow({
  * round amounts) first. */
 function CandidateList({ onPick }: { onPick: (candidate: Candidate) => void }) {
   const candidates = useExpenseCandidates(true)
-  if (candidates.isError) return <LoadFailure what={t('shared.load')} error={candidates.error} />
+  if (candidates.isLoadingError) return <LoadFailure what={t('shared.load')} error={candidates.error} />
   if (candidates.isPending) {
     return <p className="text-[13px] text-muted-foreground">{t('shared.loading')}</p>
   }

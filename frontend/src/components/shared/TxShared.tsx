@@ -76,7 +76,7 @@ export function CreditPaymentSheet({ tx, onClose }: { tx: Tx; onClose: () => voi
       </BottomSheet>
     )
   }
-  if (home.isError) {
+  if (home.isLoadingError) {
     return (
       <BottomSheet title={t('shared.credit.title')} onClose={onClose}>
         <LoadFailure what={t('shared.load')} error={home.error} />

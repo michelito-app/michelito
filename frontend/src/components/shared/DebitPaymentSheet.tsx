@@ -34,7 +34,7 @@ export function DebitPaymentSheet({ tx, onClose }: { tx: Tx; onClose: () => void
       </BottomSheet>
     )
   }
-  if (home.isError) {
+  if (home.isLoadingError) {
     return (
       <BottomSheet title={title} onClose={onClose}>
         <LoadFailure what={t('shared.load')} error={home.error} />
@@ -87,7 +87,7 @@ function PersonAndRecord({ tx, groupId, onDone }: { tx: Tx; groupId: number; onD
   const write = useLedgerWrite()
   const [personId, setPersonId] = useState<number | null>(null)
   if (group.isPending) return <p className="text-[13px] text-muted-foreground">{t('shared.loading')}</p>
-  if (group.isError) return <LoadFailure what={t('shared.load')} error={group.error} />
+  if (group.isLoadingError) return <LoadFailure what={t('shared.load')} error={group.error} />
   const members = group.data.members
   const me = members.find((m) => m.is_me)
   const others = members.filter((m) => !m.is_me)
