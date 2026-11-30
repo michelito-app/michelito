@@ -98,3 +98,15 @@ def test_a_statement_of_an_unknown_loan_is_refused(conn: sqlite3.Connection) -> 
 
 def test_an_unknown_document_has_no_loan_statement_parser() -> None:
     assert loan_statements.parser_for(()) is None
+
+
+def test_an_unpaid_month_is_not_a_contract_difference_every_month_after() -> None:
+    contract = Contract(Decimal("1200.00"), 12, date(2026, 1, 15), charge=Decimal("5.00"))
+    rates = (Rate(contract.start, Decimal("0")),)
+    lines = tuple(
+        StatementLine(date(2026, month, 15), Decimal("100.00"), Decimal("5.00"), Decimal(balance))
+        for month, balance in ((2, "1100.00"), (3, "1000.00"), (5, "900.00"), (6, "800.00"))
+    )
+    paid = [Payment(str(line.day), line.day, Decimal("105.00")) for line in lines]
+
+    assert differences(contract, rates, (), lines, paid) == []

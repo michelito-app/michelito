@@ -18,6 +18,11 @@ exist.
   an extra month.
 - **Statement lines** are the truth for the installment of their month (principal, interest,
   other charges and the balance after them); the contract only projects the months without one.
+- **A fixed charge** (`Contract.charge`: insurance, a commission) rides on every installment
+  the contract projects without paying principal or interest. The bank's installment already
+  includes it.
+- **An unpaid month** (`skipped_months`: no statement line, and the balance did not move
+  between the statements around it) is an installment of zero that moves the end a month.
 
 Amounts are `Decimal`, rounded to cents at each installment.
 """
@@ -25,7 +30,7 @@ Amounts are `Decimal`, rounded to cents at each installment.
 from __future__ import annotations
 
 import calendar
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import dataclass
 from datetime import date
 from decimal import ROUND_CEILING, ROUND_HALF_UP, Decimal
@@ -46,6 +51,7 @@ class Contract:
     principal: Decimal
     term: int  # number of monthly installments
     start: date  # the disbursement: installment 1 is due a month later
+    charge: Decimal = Decimal(0)  # fixed, on every installment: neither principal nor interest
 
 
 @dataclass(frozen=True)
@@ -139,7 +145,9 @@ def _months_to_pay(balance: Decimal, annual: Decimal, installment: Decimal) -> i
     if r == 0:
         if installment <= 0:
             return None
-        return int((balance / installment).to_integral_value(rounding=ROUND_CEILING))
+        # what the rounding left (less than `LAST_ROUNDING`) goes into the last installment
+        owed = max(balance - LAST_ROUNDING, CENT)
+        return int((owed / installment).to_integral_value(rounding=ROUND_CEILING))
     if installment <= balance * r:
         return None
     left = balance
@@ -186,17 +194,53 @@ def _statement_row(number: int, due: date, lines: Sequence[StatementLine], rate:
     )
 
 
+def _by_month(statements: Sequence[StatementLine]) -> dict[str, list[StatementLine]]:
+    found: dict[str, list[StatementLine]] = {}
+    for line in statements:
+        found.setdefault(line.day.strftime("%Y-%m"), []).append(line)
+    return found
+
+
+def _months_between(first: str, last: str) -> list[str]:
+    """The months strictly between two "YYYY-MM"."""
+    day = add_months(date.fromisoformat(f"{first}-01"), 1)
+    found = []
+    while day.strftime("%Y-%m") < last:
+        found.append(day.strftime("%Y-%m"))
+        day = add_months(day, 1)
+    return found
+
+
+def skipped_months(statements: Sequence[StatementLine]) -> frozenset[str]:
+    """The months the statements show unpaid: none of their lines is in them and the balance
+    did not move between the statement before and the one after."""
+    by_month = _by_month(statements)
+    months = sorted(by_month)
+    found: set[str] = set()
+    for before, after in zip(months, months[1:], strict=False):
+        closing = max(by_month[before], key=lambda line: line.day).balance
+        lines = by_month[after]
+        opening = max(lines, key=lambda line: line.day).balance + sum(
+            (line.principal for line in lines), Decimal(0)
+        )
+        if abs(opening - closing) <= CENT:
+            found.update(_months_between(before, after))
+    return frozenset(found)
+
+
 def schedule(
     contract: Contract,
     rates: Sequence[Rate],
     anchors: Sequence[Anchor] = (),
     statements: Sequence[StatementLine] = (),
     installments: Sequence[Installment] = (),
+    skipped: Collection[str] = (),
 ) -> tuple[Row, ...]:
-    """Every installment from the first to the one that pays the loan off."""
-    by_month: dict[str, list[StatementLine]] = {}
-    for line in statements:
-        by_month.setdefault(line.day.strftime("%Y-%m"), []).append(line)
+    """Every installment from the first to the one that pays the loan off. `skipped` adds
+    unpaid months ("YYYY-MM") to the ones the statements show."""
+    by_month = _by_month(statements)
+    unpaid = skipped_months(statements) | frozenset(skipped)
+    charge = contract.charge
     last_statement = max(by_month, default="")
     balance = contract.principal
     rate = rate_on(rates, contract.start)
@@ -218,6 +262,11 @@ def schedule(
             continue
         if balance <= 0 and due.strftime("%Y-%m") >= last_statement:
             break
+        if due.strftime("%Y-%m") in unpaid:
+            zero = Decimal(0)
+            rows.append(Row(number, due, zero, zero, zero, balance, rate, "statement"))
+            end += 1
+            continue
         new_rate = rate_on(rates, opens)
         if new_rate != rate:
             rate = new_rate
@@ -231,9 +280,9 @@ def schedule(
             if _months_to_pay(balance, rate, installment) is None:
                 installment = installment_for(balance, rate, end - number + 1)
         fixed = installment_on(installments, due)
-        months = None if fixed is None else _months_to_pay(balance, rate, fixed)
+        months = None if fixed is None else _months_to_pay(balance, rate, fixed - charge)
         if fixed is not None and months is not None:
-            installment, end = fixed, number - 1 + months
+            installment, end = fixed - charge, number - 1 + months
         interest = _cents(balance * _monthly(rate))
         principal = min(installment - interest, balance)
         if number >= end:
@@ -241,8 +290,9 @@ def schedule(
         if principal < 0:
             principal = Decimal(0)
         balance = _cents(balance - principal)
+        payment = interest + principal + charge
         rows.append(
-            Row(number, due, interest + principal, interest, principal, balance, rate, "contract")
+            Row(number, due, payment, interest, principal, balance, rate, "contract", charge)
         )
         if balance <= 0:
             break

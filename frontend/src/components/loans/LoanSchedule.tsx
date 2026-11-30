@@ -42,7 +42,9 @@ export function LoanSchedule({ loan }: { loan: Loan }) {
                   <td className={cn(CELL, 'text-left')}>
                     {dayWithYear(row.due)}
                     {row.source === 'statement' && (
-                      <span className="ml-1 text-primary">· {t('loans.schedule.fromStatement')}</span>
+                      <span className="ml-1 text-primary">
+                        · {t(row.payment_cents === 0 ? 'loans.schedule.unpaid' : 'loans.schedule.fromStatement')}
+                      </span>
                     )}
                   </td>
                   <td className={CELL}>{money(row.payment_cents)}</td>

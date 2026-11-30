@@ -38,6 +38,7 @@ from michelito.analysis.spending import Movement
 from michelito.i18n import t
 from michelito.migrations_v26 import NAME_MAX, NUMBER_MAX, RATE_MAX_BP, TERM_MAX
 from michelito.migrations_v27 import INSTALLMENT_MAX_CENTS
+from michelito.migrations_v32 import CHARGE_MAX_CENTS
 from michelito.web import edit_log
 from michelito.web import loans as view
 
@@ -51,6 +52,7 @@ Cents = Annotated[int, Field(gt=0, le=10**13)]
 RateBp = Annotated[int, Field(ge=0, le=RATE_MAX_BP)]
 Term = Annotated[int, Field(ge=1, le=TERM_MAX)]
 InstallmentCents = Annotated[int, Field(gt=0, le=INSTALLMENT_MAX_CENTS)]
+ChargeCents = Annotated[int, Field(ge=0, le=CHARGE_MAX_CENTS)]
 
 
 def _cents(amount: Decimal) -> int:
@@ -140,6 +142,7 @@ class LoanOut(BaseModel):
     differences: list[DifferenceOut]
     schedule: list[RowOut]
     has_payout: bool = False  # its money reached the user's account (a tag counts no payments)
+    charge_cents: int = 0  # fixed, on every installment: neither principal nor interest
 
     @classmethod
     def of(cls, v: view.LoanView) -> LoanOut:
@@ -148,6 +151,7 @@ class LoanOut(BaseModel):
         return cls(
             id=loan.id,
             has_payout=loan.has_payout,
+            charge_cents=_cents(loan.contract.charge),
             name=loan.name,
             number=loan.number,
             currency=loan.currency,
@@ -243,6 +247,7 @@ class LoanBody(BaseModel):
     term: Term
     start_date: date
     installment_cents: InstallmentCents | None = None  # the bank's, from the start
+    charge_cents: ChargeCents = 0  # fixed, on every installment (the bank's includes it)
 
 
 class EditBody(BaseModel):
@@ -253,6 +258,7 @@ class EditBody(BaseModel):
     start_date: date | None = None
     installment_cents: InstallmentCents | None = None  # the bank's from the start; null: none
     has_payout: bool | None = None  # its money reached the user's account (debt, not spending)
+    charge_cents: ChargeCents | None = None  # fixed, on every installment; 0: none
 
 
 class RateBody(BaseModel):
@@ -356,6 +362,7 @@ def register(app: FastAPI, connection: Connection, load_flow: LoadFlow, today: T
                     start=body.start_date,
                     now=now,
                     installment_cents=body.installment_cents,
+                    charge_cents=body.charge_cents,
                 )
                 loan_store.reconcile(conn, flow, now)
             return loan_out(conn, loan_id)
@@ -377,6 +384,7 @@ def register(app: FastAPI, connection: Connection, load_flow: LoadFlow, today: T
                     term=body.term,
                     start=body.start_date,
                     has_payout=body.has_payout,
+                    charge_cents=body.charge_cents,
                 )
                 if "installment_cents" in body.model_fields_set:
                     _starting_installment(conn, loan_id, body.installment_cents)

@@ -152,6 +152,14 @@ export function LoanFormSheet({ loan, onClose, onSaved }: LoanFormSheetProps) {
             className={cn(FIELD, 'tabular-nums')}
           />
         </Field>
+        <Field label={t('loans.form.charge')} hint={t('loans.form.chargeHint')}>
+          <input
+            value={form.charge}
+            inputMode="decimal"
+            onChange={(event) => change({ charge: event.target.value })}
+            className={cn(FIELD, 'tabular-nums')}
+          />
+        </Field>
         <p className="text-[13px] text-ink-2">{t('loans.form.spending')}</p>
         {invalid && <FormAlert>{invalid}</FormAlert>}
         {failure && <FormAlert>{t('loans.form.saveError', { message: failure.message })}</FormAlert>}

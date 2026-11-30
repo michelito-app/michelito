@@ -27,12 +27,14 @@ from michelito import (
     migrations_v29,
     migrations_v30,
     migrations_v31,
+    migrations_v32,
 )
 from michelito.analysis import catalog
 from michelito.i18n import t
 from michelito.parsers import banreservas_account, bhd_savings, popular_web
 from michelito.parsers.common import Section, Statement, Transaction
 
+# 32: a loan's fixed charge per installment (`migrations_v32`);
 # 31: crypto <-> fiat becomes neutral, like a currency exchange (`migrations_v31`);
 # 30: tags, the transactions and loans they hold, and a loan's payout flag (`migrations_v30`);
 # 29: AI imports (statements, provisional charges, cash; `migrations_v29`);
@@ -46,7 +48,7 @@ from michelito.parsers.common import Section, Statement, Transaction
 # parts and payments on behalf of others (`migrations_v21`); 20: live sync
 # (`migrations_live`); 19: the shared ledger (`migrations_v19`); 18: stored values in English
 # (`migrations_v18`).
-SCHEMA_VERSION = migrations_v31.VERSION
+SCHEMA_VERSION = migrations_v32.VERSION
 DUPLICATE_PERIOD_INDEX = "statements_unique_period"
 DUPLICATE_PRINTOUT_INDEX = "statements_unique_printout"
 # Parser of Popular's printouts: the account's currency is given by hand (ingest).
@@ -814,6 +816,7 @@ def _migrate_in_transaction(conn: sqlite3.Connection, rebuild: bool) -> None:
     migrations_v29.apply(conn)  # after the proposals it extends
     migrations_v30.apply(conn)  # after the groups and loans it refers to
     migrations_v31.apply(conn)
+    migrations_v32.apply(conn)  # after the loans it extends
     conn.execute(HOLDERS_SCHEMA)
     # Only after rebuilding tables, and only the rebuilt ones (and the children of `links`): an
     # unrelated orphan (from another table, from before) must not prevent opening the database.

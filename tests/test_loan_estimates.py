@@ -161,3 +161,19 @@ def test_installments_due_after_the_real_balance_are_estimated_as_usual() -> Non
         date(2026, 5, 15),
         date(2026, 6, 15),
     ]
+
+
+def test_a_real_balance_in_an_unpaid_month_invents_no_extra_payment() -> None:
+    contract = Contract(Decimal("1200.00"), 12, date(2026, 1, 15))
+    rates = (Rate(contract.start, Decimal("0")),)
+    lines = tuple(
+        StatementLine(date(2026, month, 15), Decimal("100.00"), Decimal("5.00"), Decimal(balance))
+        for month, balance in ((2, "1100.00"), (3, "1000.00"), (5, "900.00"))
+    )
+    rows = schedule(contract, rates, statements=lines)
+    anchors = (Anchor(date(2026, 4, 20), Decimal("1000.00")),)
+    payments = paid(date(2026, 2, 15), date(2026, 3, 15), amount="105.00")
+
+    found = estimates(contract, rows, anchors, lines, payments, date(2026, 4, 25))
+
+    assert found == ()

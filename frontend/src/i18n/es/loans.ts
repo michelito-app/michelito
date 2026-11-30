@@ -127,6 +127,7 @@ export const loans = {
   'loans.schedule.principal': 'Capital',
   'loans.schedule.balance': 'Balance',
   'loans.schedule.fromStatement': 'según estado',
+  'loans.schedule.unpaid': 'sin pago',
   'loans.form.title': 'Nuevo préstamo',
   'loans.form.editTitle': 'Editar préstamo',
   'loans.form.name': 'Nombre',
@@ -143,6 +144,9 @@ export const loans = {
   'loans.form.installment': 'Cuota del banco (opcional)',
   'loans.form.installmentHint':
     'La que cobra el banco cada mes. Si la pones, el calendario la usa en vez de calcularla.',
+  'loans.form.charge': 'Cargo fijo por cuota (opcional)',
+  'loans.form.chargeHint':
+    'Seguro o comisión que viene en cada cuota y no baja el capital. La cuota del banco ya lo incluye.',
   'loans.form.submit': 'Crear préstamo',
   'loans.form.save': 'Guardar',
   'loans.form.saving': 'Guardando…',
@@ -155,6 +159,7 @@ export const loans = {
   'loans.form.error.term': 'Escribe el plazo en meses, entre 1 y 600.',
   'loans.form.error.start': 'Escribe la fecha del desembolso.',
   'loans.form.error.installment': 'Escribe la cuota del banco (mayor que cero) o déjala vacía.',
+  'loans.form.error.charge': 'Escribe el cargo fijo por cuota (mayor que cero) o déjalo vacío.',
   'loans.delete.action': 'Borrar préstamo',
   'loans.delete.label': 'Borrar el préstamo {name}',
   'loans.delete.confirm': 'Los pagos se quedan como están; solo se borra el seguimiento.',

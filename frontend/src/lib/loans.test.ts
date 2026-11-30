@@ -193,6 +193,25 @@ describe('loans', () => {
     })
   })
 
+  it('the fixed charge per installment is sent when set, changed or cleared', () => {
+    const form = { ...formOf(LOAN), rate: '0' }
+    expect(formOf(LOAN).charge).toBe('')
+    expect(loanBody(form).body).not.toHaveProperty('charge_cents')
+    expect(loanBody({ ...form, charge: '298.33' }).body?.charge_cents).toBe(29_833)
+    expect(loanBody({ ...form, charge: 'x' }).error).toBe(t('loans.form.error.charge'))
+    expect(loanEdit(LOAN, { ...formOf(LOAN), charge: '298.33' })).toEqual({
+      error: null,
+      body: { charge_cents: 29_833 },
+    })
+    const charged: Loan = { ...LOAN, charge_cents: 29_833 }
+    expect(formOf(charged).charge).toBe('298.33')
+    expect(loanEdit(charged, formOf(charged))).toEqual({ error: null, body: {} })
+    expect(loanEdit(charged, { ...formOf(charged), charge: '' })).toEqual({
+      error: null,
+      body: { charge_cents: 0 },
+    })
+  })
+
   it("editing sets, changes or clears the bank's installment from the start", () => {
     expect(loanEdit(LOAN, { ...formOf(LOAN), installment: '9000' })).toEqual({
       error: null,

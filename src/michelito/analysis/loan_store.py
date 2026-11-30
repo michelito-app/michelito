@@ -1,5 +1,5 @@
-"""Loans as stored (schemas 26 and 27, `migrations_v26` and `v27`; the schedule is in
-`loan_schedule`).
+"""Loans as stored (schemas 26, 27 and 32, `migrations_v26`, `v27` and `v32`; the schedule is
+in `loan_schedule`).
 
 - `load` gives every loan with its contract, rates, the bank's installments, real balances,
   statement lines and linked payments; `taken` and `dismissed`, what the matching needs to
@@ -29,6 +29,7 @@ from michelito.analysis.spending import Movement
 from michelito.i18n import t
 from michelito.migrations_v26 import NAME_MAX, NUMBER_MAX, RATE_MAX_BP, TERM_MAX
 from michelito.migrations_v27 import INSTALLMENT_MAX_CENTS
+from michelito.migrations_v32 import CHARGE_MAX_CENTS
 
 _CENTS = 100
 _BP = 100  # rate_bp per percent
@@ -97,8 +98,8 @@ def load(conn: sqlite3.Connection) -> list[Loan]:
     )
     links = _grouped(conn, "SELECT loan_id, fingerprint, origin FROM loan_links")
     rows = conn.execute(
-        "SELECT id, name, number, currency, principal_cents, term, start_date, has_payout "
-        "FROM loans "
+        "SELECT id, name, number, currency, principal_cents, term, start_date, has_payout, "
+        "charge_cents FROM loans "
         "ORDER BY id"
     ).fetchall()
     return [
@@ -107,7 +108,12 @@ def load(conn: sqlite3.Connection) -> list[Loan]:
             name=str(r[1]),
             number=str(r[2]),
             currency=str(r[3]),
-            contract=Contract(amount_of(int(r[4])), int(r[5]), date.fromisoformat(str(r[6]))),
+            contract=Contract(
+                amount_of(int(r[4])),
+                int(r[5]),
+                date.fromisoformat(str(r[6])),
+                amount_of(int(r[8])),
+            ),
             rates=tuple(
                 Rate(date.fromisoformat(day), Decimal(bp) / _BP) for day, bp in rates.get(r[0], [])
             ),
@@ -174,6 +180,17 @@ def _check_contract(principal_cents: int, term: int) -> None:
         raise LinkError(t("analysis.loans.term_range", max=TERM_MAX))
 
 
+def _check_charge(charge_cents: int) -> None:
+    if not 0 <= charge_cents <= CHARGE_MAX_CENTS:
+        raise LinkError(t("analysis.loans.charge_range"))
+
+
+def _check_charge_fits(charge_cents: int, installments_cents: Iterable[int]) -> None:
+    """The bank's installment includes the fixed charge, so it has to be larger."""
+    if any(installment <= charge_cents for installment in installments_cents):
+        raise LinkError(t("analysis.loans.charge_fits"))
+
+
 def _check_rate(rate_bp: int) -> None:
     if not 0 <= rate_bp <= RATE_MAX_BP:
         raise LinkError(t("analysis.loans.rate_range"))
@@ -191,15 +208,18 @@ def create(
     start: date,
     now: str,
     installment_cents: int | None = None,
+    charge_cents: int = 0,
 ) -> int:
     """A new loan with its contract; its rate (and the bank's installment, if given) is in
     force from the start."""
     clean = _number(conn, number)
     _check_contract(principal_cents, term)
     _check_rate(rate_bp)
+    _check_charge(charge_cents)
+    _check_charge_fits(charge_cents, () if installment_cents is None else (installment_cents,))
     cursor = conn.execute(
         "INSERT INTO loans (name, number, currency, principal_cents, term, start_date, "
-        "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        "charge_cents, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             ledger_store.clean_name(name, limit=NAME_MAX),
             clean,
@@ -207,6 +227,7 @@ def create(
             principal_cents,
             term,
             start.isoformat(),
+            charge_cents,
             now,
             now,
         ),
@@ -229,6 +250,7 @@ def update(
     term: int | None = None,
     start: date | None = None,
     has_payout: bool | None = None,
+    charge_cents: int | None = None,
 ) -> None:
     """A new name, number (the automatic links go; `reconcile` finds the new ones) or contract.
     A new start date moves the starting rate (and the bank's installment from the start) with
@@ -251,6 +273,10 @@ def update(
             )
     if has_payout is not None:
         changes["has_payout"] = int(has_payout)
+    if charge_cents is not None:
+        _check_charge(charge_cents)
+        _check_charge_fits(charge_cents, (cents_of(i.amount) for i in found.installments))
+        changes["charge_cents"] = charge_cents
     if principal_cents is not None:
         changes["principal_cents"] = principal_cents
     if term is not None:
@@ -305,6 +331,7 @@ def set_installment(
     """What the bank charges each month from `effective` on (replaces that day's)."""
     if not 0 < installment_cents <= INSTALLMENT_MAX_CENTS:
         raise LinkError(t("analysis.loans.installment_positive"))
+    _check_charge_fits(cents_of(plan(conn, loan_id).contract.charge), (installment_cents,))
     conn.execute(
         "INSERT INTO loan_installments (loan_id, effective, installment_cents) VALUES (?, ?, ?) "
         "ON CONFLICT (loan_id, effective) DO UPDATE SET "

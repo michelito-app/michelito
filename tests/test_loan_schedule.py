@@ -266,3 +266,81 @@ def test_the_summary_follows_the_bank_installment() -> None:
     assert found.installments_left == 8
     assert found.next_payment is not None
     assert found.next_payment.payment == Decimal("10000.00")
+
+
+FREE = Contract(Decimal("1200.00"), 12, date(2026, 1, 15), charge=Decimal("5.00"))
+NO_RATE = (Rate(FREE.start, Decimal("0")),)
+
+
+def test_a_fixed_charge_rides_on_every_installment_without_paying_principal() -> None:
+    rows = schedule(FREE, NO_RATE)
+
+    assert len(rows) == 12
+    assert all(r.payment == Decimal("105.00") for r in rows)
+    assert all(r.other == Decimal("5.00") and r.principal == Decimal("100.00") for r in rows)
+    assert rows[-1].balance == Decimal("0.00")
+
+
+def test_the_banks_installment_already_includes_the_fixed_charge() -> None:
+    rows = schedule(FREE, NO_RATE, installments=(Installment(FREE.start, Decimal("105.00")),))
+
+    assert len(rows) == 12
+    assert rows[0].payment == Decimal("105.00")
+    assert rows[0].principal == Decimal("100.00")
+    assert rows[0].balance == Decimal("1100.00")
+
+
+def test_the_cents_the_rounding_leaves_never_make_an_extra_month_without_interest() -> None:
+    contract = Contract(Decimal("89500.00"), 12, date(2026, 1, 7), charge=Decimal("298.33"))
+    rates = (Rate(contract.start, Decimal("0")),)
+
+    rows = schedule(
+        contract, rates, installments=(Installment(contract.start, Decimal("7756.66")),)
+    )
+
+    assert len(rows) == 12
+    assert rows[0].principal == Decimal("7458.33")
+    assert rows[-1].principal == Decimal("7458.37")
+    assert rows[-1].balance == Decimal("0.00")
+
+
+def _free_line(month: int, balance: str, principal: str = "100.00") -> StatementLine:
+    return StatementLine(
+        date(2026, month, 15), Decimal(principal), Decimal("5.00"), Decimal(balance)
+    )
+
+
+def test_a_month_the_statements_show_unpaid_moves_the_end_instead_of_being_projected() -> None:
+    lines = (_free_line(2, "1100.00"), _free_line(3, "1000.00"), _free_line(5, "900.00"))
+
+    rows = schedule(FREE, NO_RATE, statements=lines)
+
+    april = rows[2]
+    assert april.due == date(2026, 4, 15)
+    assert (april.payment, april.principal, april.balance) == (
+        Decimal("0"),
+        Decimal("0"),
+        Decimal("1000.00"),
+    )
+    assert april.source == "statement"
+    assert len(rows) == 13
+    assert rows[-1].due == date(2027, 2, 15)
+    assert rows[-1].balance == Decimal("0.00")
+
+
+def test_a_month_without_a_statement_whose_balance_moved_is_still_projected() -> None:
+    lines = (_free_line(2, "1100.00"), _free_line(3, "1000.00"), _free_line(5, "800.00"))
+
+    rows = schedule(FREE, NO_RATE, statements=lines)
+
+    assert rows[2].source == "contract"
+    assert rows[2].principal == Decimal("100.00")
+    assert len(rows) == 12
+
+
+def test_the_contract_alone_can_be_told_which_months_went_unpaid() -> None:
+    rows = schedule(FREE, NO_RATE, skipped=("2026-04",))
+
+    assert rows[2].payment == Decimal("0")
+    assert rows[3].balance == Decimal("900.00")
+    assert len(rows) == 13

@@ -149,6 +149,7 @@ export interface LoanForm {
   term: string
   start: string
   installment: string // the bank's, from the start ('' = computed from the contract)
+  charge: string // fixed, on every installment ('' = none)
 }
 
 export function emptyForm(today: string): LoanForm {
@@ -161,6 +162,7 @@ export function emptyForm(today: string): LoanForm {
     term: '',
     start: today,
     installment: '',
+    charge: '',
   }
 }
 
@@ -174,6 +176,7 @@ export function formOf(loan: Loan): LoanForm {
     term: String(loan.term),
     start: loan.start_date,
     installment: startingInstallment(loan)?.toString() ?? '',
+    charge: loan.charge_cents ? String(loan.charge_cents / 100) : '',
   }
 }
 
@@ -190,6 +193,11 @@ function parseInstallment(text: string): { cents: number | null } | null {
   return cents === null ? null : { cents }
 }
 
+/** The fixed charge field: '' is none (zero), anything else must be an amount above zero. */
+function parseCharge(text: string): number | null {
+  return text.trim() === '' ? 0 : parseCents(text)
+}
+
 type Result<T> = { error: string; body: null } | { error: null; body: T }
 
 type FormError =
@@ -200,6 +208,7 @@ type FormError =
   | 'loans.form.error.term'
   | 'loans.form.error.start'
   | 'loans.form.error.installment'
+  | 'loans.form.error.charge'
 
 function fail<T>(key: FormError): Result<T> {
   return { error: t(key), body: null }
@@ -229,6 +238,8 @@ export function loanBody(form: LoanForm): Result<LoanBody> {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(form.start)) return fail('loans.form.error.start')
   const installment = parseInstallment(form.installment)
   if (installment === null) return fail('loans.form.error.installment')
+  const charge = parseCharge(form.charge)
+  if (charge === null) return fail('loans.form.error.charge')
   return {
     error: null,
     body: {
@@ -240,6 +251,7 @@ export function loanBody(form: LoanForm): Result<LoanBody> {
       term,
       start_date: form.start,
       ...(installment.cents === null ? {} : { installment_cents: installment.cents }),
+      ...(charge === 0 ? {} : { charge_cents: charge }),
     },
   }
 }
@@ -269,5 +281,8 @@ export function loanEdit(loan: Loan, form: LoanForm): Result<LoanEdit> {
   const before = startingInstallment(loan)
   const beforeCents = before === null ? null : Math.round(before * 100)
   if (installment.cents !== beforeCents) body.installment_cents = installment.cents
+  const charge = parseCharge(form.charge)
+  if (charge === null) return fail('loans.form.error.charge')
+  if (charge !== (loan.charge_cents ?? 0)) body.charge_cents = charge
   return { error: null, body }
 }

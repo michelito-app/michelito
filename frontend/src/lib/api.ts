@@ -392,6 +392,7 @@ export interface Loan {
   id: number
   name: string
   has_payout?: boolean // its money reached the account: a tag counts the purchase, not the payments
+  charge_cents?: number // fixed, on every installment: neither principal nor interest
   number: string
   currency: LoanCurrency
   principal_cents: number
@@ -479,6 +480,7 @@ export interface LoanBody {
   term: number
   start_date: string
   installment_cents?: number // the bank's, from the start
+  charge_cents?: number // fixed, on every installment (the bank's includes it); 0: none
 }
 
 export type LoanEdit = Partial<

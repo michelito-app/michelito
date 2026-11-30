@@ -69,14 +69,16 @@ def _gap(
     contract: Contract, rows: Sequence[Row], anchor: Anchor, payments: Sequence[Payment]
 ) -> tuple[Decimal, Decimal] | None:
     """What the real balance says was paid by its day minus the linked payments, and the
-    installment then (None: no installment due by that day)."""
+    installment then (None: no installment due by that day). An unpaid month (a row of zero)
+    is no installment."""
     due = [r for r in rows if r.due <= anchor.day]
-    if not due:
+    charged_rows = [r for r in due if r.payment > 0]
+    if not charged_rows:
         return None
     charged = sum((r.interest + r.other for r in due), Decimal(0))
     needed = contract.principal - anchor.balance + charged
     linked = sum((p.amount for p in payments if p.day <= anchor.day), Decimal(0))
-    return needed - linked, due[-1].payment
+    return needed - linked, charged_rows[-1].payment
 
 
 def _explained(

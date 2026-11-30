@@ -256,3 +256,45 @@ def test_moving_the_start_moves_the_installment_from_the_start(conn: sqlite3.Con
 
     (found,) = store.plan(conn, loan_id).installments
     assert found.effective == date(2026, 2, 1)
+
+
+def test_a_loan_keeps_its_fixed_charge_and_an_edit_changes_or_clears_it(
+    conn: sqlite3.Connection,
+) -> None:
+    loan_id = create(conn)
+    assert store.plan(conn, loan_id).contract.charge == Decimal("0")
+
+    with conn:
+        store.update(conn, loan_id, NOW, charge_cents=29_833)
+    assert store.plan(conn, loan_id).contract.charge == Decimal("298.33")
+
+    with conn:
+        store.update(conn, loan_id, NOW, name="Washer")
+    assert store.plan(conn, loan_id).contract.charge == Decimal("298.33")  # left out: unchanged
+
+    with conn:
+        store.update(conn, loan_id, NOW, charge_cents=0)
+    assert store.plan(conn, loan_id).contract.charge == Decimal("0")
+
+
+def test_a_negative_fixed_charge_is_refused(conn: sqlite3.Connection) -> None:
+    loan_id = create(conn)
+
+    with pytest.raises(LinkError), conn:
+        store.update(conn, loan_id, NOW, charge_cents=-1)
+
+
+def test_a_fixed_charge_must_leave_room_in_the_banks_installment(
+    conn: sqlite3.Connection,
+) -> None:
+    loan_id = create(conn)
+    with conn:
+        store.set_installment(conn, loan_id, date(2026, 1, 15), 900_000)
+
+    with pytest.raises(LinkError), conn:
+        store.update(conn, loan_id, NOW, charge_cents=900_000)
+
+    with conn:
+        store.update(conn, loan_id, NOW, charge_cents=50_000)
+    with pytest.raises(LinkError), conn:
+        store.set_installment(conn, loan_id, date(2026, 6, 1), 50_000)

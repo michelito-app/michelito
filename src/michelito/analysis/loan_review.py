@@ -23,6 +23,7 @@ from michelito.analysis.loan_schedule import (
     Rate,
     StatementLine,
     schedule,
+    skipped_months,
 )
 
 Kind = Literal["payments", "contract"]
@@ -60,7 +61,10 @@ def differences(
 ) -> list[Difference]:
     if not statements:
         return []
-    expected = {row.month: row for row in schedule(contract, rates, anchors, (), installments)}
+    unpaid = skipped_months(statements)  # the contract is not behind for a month nobody paid
+    expected = {
+        row.month: row for row in schedule(contract, rates, anchors, (), installments, unpaid)
+    }
     actual = {
         row.month: row for row in schedule(contract, rates, anchors, statements, installments)
     }

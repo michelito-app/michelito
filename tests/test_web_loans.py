@@ -256,3 +256,30 @@ def test_an_extra_payment_nobody_recorded_squares_the_real_balance(client: TestC
     assert extra["day"] == "2026-04-20"
     assert extra["amount_cents"] > 2_000_000
     assert corrected["paid_cents"] == 3 * 888_488 + extra["amount_cents"]
+
+
+def test_a_fixed_charge_rides_on_the_installments_without_paying_principal(
+    client: TestClient,
+) -> None:
+    loan = _create(client, rate_bp=0, charge_cents=10_000)
+
+    assert loan["charge_cents"] == 10_000
+    upcoming = next(r for r in loan["schedule"] if r["source"] == "contract")
+    assert upcoming["other_cents"] == 10_000
+    assert upcoming["payment_cents"] == upcoming["principal_cents"] + 10_000
+    assert len(loan["schedule"]) == 12
+
+    path = f"/api/loans/{loan['id']}"
+    renamed = client.patch(path, json={"name": "Carro"}, headers=WRITE).json()
+    assert renamed["charge_cents"] == 10_000  # left out: unchanged
+    cleared = client.patch(path, json={"charge_cents": 0}, headers=WRITE).json()
+    assert cleared["charge_cents"] == 0
+    assert all(r["other_cents"] == 0 for r in cleared["schedule"])
+
+
+def test_a_negative_fixed_charge_is_refused(client: TestClient) -> None:
+    loan = _create(client)
+
+    refused = client.patch(f"/api/loans/{loan['id']}", json={"charge_cents": -1}, headers=WRITE)
+
+    assert refused.status_code == 422

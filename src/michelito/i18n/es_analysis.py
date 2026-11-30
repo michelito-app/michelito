@@ -9,6 +9,8 @@ MESSAGES: dict[str, str] = {
     "analysis.loans.number_taken": "ya hay un préstamo con ese número",
     "analysis.loans.principal_positive": "el monto del préstamo debe ser mayor que cero",
     "analysis.loans.term_range": "el plazo debe estar entre 1 y {max} meses",
+    "analysis.loans.charge_range": "el cargo fijo por cuota no puede ser negativo",
+    "analysis.loans.charge_fits": "el cargo fijo debe ser menor que la cuota del banco",
     "analysis.loans.rate_range": "la tasa debe estar entre 0 % y 100 % al año",
     "analysis.loans.start_after_rate": (
         "hay un cambio de tasa antes de esa fecha: quítalo antes de mover el inicio"
