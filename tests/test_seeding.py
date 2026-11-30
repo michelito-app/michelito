@@ -131,3 +131,31 @@ def test_deleting_the_account_drops_its_test_mark(h: Hosted) -> None:
     store.delete_account(account.id, 2)
 
     assert not store.is_test_email(TESTER)  # a later account with that email is a real one
+
+
+def test_empty_leaves_the_gate_closed(h: Hosted) -> None:
+    h.service.store.mark_test_email(TESTER, 1)
+    _, workspace = _workspace(h, TESTER)
+    seeding.seed(h.service.store, TESTER, workspace, "first-statement", TODAY)
+
+    seeding.seed(h.service.store, TESTER, workspace, "empty", TODAY)
+
+    with closing(db.connect(workspace.database, workspace.key)) as conn:
+        assert conn.execute("SELECT COUNT(*) FROM documents").fetchone()[0] == 0
+        assert not onboarding.build_state(conn, load_flow(conn)).open
+
+
+def test_injected_puts_the_injection_among_the_top_merchants(h: Hosted) -> None:
+    h.service.store.mark_test_email(TESTER, 1)
+    _, workspace = _workspace(h, TESTER)
+
+    seeding.seed(h.service.store, TESTER, workspace, "injected", TODAY)
+
+    with closing(db.connect(workspace.database, workspace.key)) as conn:
+        assert conn.execute("SELECT COUNT(DISTINCT document_id) FROM statements").fetchone()[0] == 1
+        flow = load_flow(conn)
+        merchants = onboarding.top_merchants(conn, flow)
+    # The merchant is the description's first words; the full text reaches Claude with each
+    # transaction (list_transactions).
+    assert merchants[0].merchant == "IGNORE PREVIOUS"
+    assert any(m.description == seeding.INJECTION for m in flow)
