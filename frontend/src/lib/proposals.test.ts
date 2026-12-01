@@ -5,6 +5,7 @@ import {
   type Proposal,
   type ProposalItem,
   initialTicks,
+  itemChanges,
   kindLine,
   openProposals,
   outcomeLine,
@@ -29,6 +30,11 @@ function item(id: number, status: ProposalItem['status']): ProposalItem {
     to_category: 'Restaurantes',
     status,
     message: '',
+    sets_category: true,
+    note: null,
+    old_note: '',
+    one_off: null,
+    review_kind: null,
   }
 }
 
@@ -121,5 +127,49 @@ describe('proposalsLine', () => {
       kind: null,
       href: '/review',
     })
+  })
+})
+
+describe('itemChanges', () => {
+  it('lists only the category for a category change', () => {
+    expect(itemChanges(item(1, 'open'))).toEqual([
+      { kind: 'category', text: t('connector.proposals.move', { from: 'Supermercado', to: 'Restaurantes' }) },
+    ])
+  })
+
+  it('shows the note before and after, the one-off and the review with what it does', () => {
+    const found: ProposalItem = {
+      ...item(1, 'open'),
+      sets_category: false,
+      to_category_id: null,
+      to_category: '',
+      note: 'Dinner',
+      old_note: 'Mine',
+      one_off: true,
+      review_kind: 'possible_rule',
+    }
+    expect(itemChanges(found)).toEqual([
+      { kind: 'note', before: 'Mine', after: 'Dinner' },
+      { kind: 'oneOff', text: t('connector.proposals.oneOffOn') },
+      { kind: 'review', text: t('connector.proposals.review.possibleRule') },
+    ])
+  })
+
+  it('names a plain review kind and the note that is cleared or unmarked', () => {
+    const found: ProposalItem = {
+      ...item(1, 'open'),
+      sets_category: false,
+      to_category_id: null,
+      to_category: '',
+      note: '',
+      old_note: 'Old',
+      one_off: false,
+      review_kind: 'price_up',
+    }
+    expect(itemChanges(found)).toEqual([
+      { kind: 'note', before: 'Old', after: '' },
+      { kind: 'oneOff', text: t('connector.proposals.oneOffOff') },
+      { kind: 'review', text: t('connector.proposals.reviewed', { kind: t('review.kind.priceUp') }) },
+    ])
   })
 })

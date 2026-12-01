@@ -1,10 +1,12 @@
 """AI proposals (schemas 28 and 29): what an AI connector asks to change, kept until the person
 answers.
 
-- `propose`: checks a batch of category changes against the database (each transaction must
-  exist, appear once and be one whose category can change; each category must exist and be
-  one a person can choose) and saves it as one open proposal, with a snapshot of each
-  transaction. Nothing in the ledger changes.
+- `propose`: checks a batch of transaction changes against the database (each transaction must
+  exist and appear once; each change sets at least one of a category, a note, the one-off flag
+  or a review mark; a category must exist, be one a person can choose and belong to a
+  transaction whose category can change; a review mark must be a known review kind) and saves
+  it as one open proposal, with a snapshot of each transaction (its note too: what Review shows
+  as "before"). Nothing in the ledger changes.
 - `load_all` / `load`: the proposals as Review shows them.
 - `finish`: after applying (`web.proposal_routes`), each item's outcome and the batch's status.
 
@@ -21,7 +23,8 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Literal
 
-from michelito.analysis import catalog, changelog
+from michelito.analysis import catalog, changelog, corrections
+from michelito.analysis.review import KINDS as REVIEW_KINDS
 from michelito.analysis.spending import Movement
 from michelito.migrations_v28 import EXPLANATION_MAX, REASON_MAX, TITLE_MAX
 from michelito.web import batch_edit
@@ -46,10 +49,25 @@ class ProposalError(ValueError):
 
 @dataclass(frozen=True)
 class Change:
+    """What to change in one transaction: `None` leaves that field as it is (`note=""` clears
+    the note); `review` is a review kind to mark as reviewed."""
+
     fingerprint: str
-    category_id: int
+    category_id: int | None
     scope: Scope
     reason: str = ""
+    note: str | None = None
+    one_off: bool | None = None
+    review: str | None = None
+
+    @property
+    def empty(self) -> bool:
+        return (
+            self.category_id is None
+            and self.note is None
+            and self.one_off is None
+            and self.review is None
+        )
 
 
 @dataclass(frozen=True)
@@ -67,6 +85,21 @@ class Item:
     from_category: str
     status: ItemStatus
     message: str
+    sets_category: bool = True
+    note: str | None = None
+    old_note: str = ""
+    one_off: bool | None = None
+    review_kind: str | None = None
+
+    @property
+    def category_only(self) -> bool:
+        """Schema 28's kind of item: only the category changes."""
+        return (
+            self.sets_category
+            and self.note is None
+            and self.one_off is None
+            and self.review_kind is None
+        )
 
 
 @dataclass(frozen=True)
@@ -136,20 +169,40 @@ def _check(
     seen: set[str] = set()
     checked = []
     for index, change in enumerate(changes):
+        where = f"changes[{index}]"
         movement = by_fingerprint.get(change.fingerprint)
         if movement is None:
-            raise ProposalError("unknown_transaction", f"changes[{index}]")
+            raise ProposalError("unknown_transaction", where)
         if change.fingerprint in seen:
-            raise ProposalError("repeated_transaction", f"changes[{index}]")
+            raise ProposalError("repeated_transaction", where)
         seen.add(change.fingerprint)
-        if movement.link in batch_edit.FIXED_BY_LINK:
-            raise ProposalError("linked_transaction", f"changes[{index}]")
-        try:
-            categories_view.edit_target(known, None, change.category_id)
-        except catalog.CategoryError:
-            raise ProposalError("unknown_category", f"changes[{index}]") from None
+        if change.empty:
+            raise ProposalError("empty_change", where)
+        if change.review is not None and change.review not in REVIEW_KINDS:
+            raise ProposalError("unknown_review", where)
+        if change.category_id is not None:
+            _check_category(change.category_id, movement, known, where)
         checked.append((change, movement))
     return checked
+
+
+def _check_category(
+    category_id: int, movement: Movement, known: catalog.Catalog, where: str
+) -> None:
+    if movement.link in batch_edit.FIXED_BY_LINK:
+        raise ProposalError("linked_transaction", where)
+    try:
+        categories_view.edit_target(known, None, category_id)
+    except catalog.CategoryError:
+        raise ProposalError("unknown_category", where) from None
+
+
+def _note(note: str | None) -> str | None:
+    return None if note is None else plain(note, corrections.NOTE_MAX)
+
+
+def _flag(value: bool | None) -> int | None:
+    return None if value is None else int(value)
 
 
 def propose(
@@ -183,14 +236,15 @@ def propose(
         proposal_id = int(cursor.lastrowid or 0)
         conn.executemany(
             "INSERT INTO ai_proposal_items (proposal_id, kind, fingerprint, category_id, scope, "
-            "reason, day, merchant, description, amount_cents, currency, from_category) "
-            "VALUES (?, 'category', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "reason, day, merchant, description, amount_cents, currency, from_category, "
+            "sets_category, note, old_note, one_off, review_kind) "
+            "VALUES (?, 'category', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [
                 (
                     proposal_id,
                     change.fingerprint,
-                    change.category_id,
-                    change.scope,
+                    change.category_id or 0,
+                    change.scope if change.category_id is not None else "transaction",
                     plain(change.reason, REASON_MAX),
                     movement.day.isoformat(),
                     movement.merchant,
@@ -198,6 +252,11 @@ def propose(
                     _cents(movement.amount),
                     movement.currency,
                     known.name_of(movement.ref),
+                    int(change.category_id is not None),
+                    _note(change.note),
+                    movement.note[: corrections.NOTE_MAX],
+                    _flag(change.one_off),
+                    change.review,
                 )
                 for change, movement in checked
             ],
@@ -212,7 +271,8 @@ _ROW = (
 )
 _ITEM = (
     "id, proposal_id, fingerprint, category_id, scope, reason, day, merchant, description, "
-    "amount_cents, currency, from_category, status, message"
+    "amount_cents, currency, from_category, status, message, sets_category, note, old_note, "
+    "one_off, review_kind"
 )
 
 
@@ -231,6 +291,11 @@ def _item(row: sqlite3.Row) -> Item:
         row["from_category"],
         row["status"],
         row["message"],
+        bool(row["sets_category"]),
+        row["note"],
+        row["old_note"],
+        None if row["one_off"] is None else bool(row["one_off"]),
+        row["review_kind"],
     )
 
 

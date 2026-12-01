@@ -3,7 +3,8 @@
 // the AI: shown as plain text, never as markup. Pure helpers apart from the calls.
 import { useQuery } from '@tanstack/react-query'
 import { t } from '@/i18n'
-import { request } from '@/lib/api'
+import { type ReviewKind, request } from '@/lib/api'
+import { KIND_LABELS } from '@/lib/review'
 
 export const proposalsKey = ['proposals'] as const
 
@@ -20,10 +21,15 @@ export interface ProposalItem {
   amount_cents: number
   currency: string
   from_category: string
-  to_category_id: number
+  to_category_id: number | null // null: the item leaves the category alone
   to_category: string
   status: ItemStatus
   message: string
+  sets_category: boolean
+  note: string | null // the note it sets ('' clears it; null leaves it)
+  old_note: string // the transaction's note when it was proposed
+  one_off: boolean | null
+  review_kind: ReviewKind | null // the review kind it marks as reviewed
 }
 
 /** A loose row of an import (provisional charges or cash). */
@@ -164,4 +170,39 @@ export function outcomeLine(proposal: Proposal): string {
 export function withChosenFirst(all: readonly Proposal[], chosen: number | null): Proposal[] {
   const found = all.find((p) => p.id === chosen)
   return found ? [found, ...all.filter((p) => p !== found)] : [...all]
+}
+
+/** One line of what an item changes (Review shows each on its own line). */
+export type ItemChange =
+  | { kind: 'category'; text: string }
+  | { kind: 'note'; before: string; after: string }
+  | { kind: 'oneOff'; text: string }
+  | { kind: 'review'; text: string }
+
+/** What marking a review kind as reviewed does, when it is more than "I saw it". */
+const LASTING_REVIEWS: Partial<Record<ReviewKind, string>> = {
+  possible_rule: t('connector.proposals.review.possibleRule'),
+  possible_receipt: t('connector.proposals.review.possibleReceipt'),
+  installment_off_script: t('connector.proposals.review.installmentOffScript'),
+}
+
+/** The lines of an item: its category (from → to), note (before → after), one-off flag and
+ * review mark, in that order, only the ones it changes. */
+export function itemChanges(item: ProposalItem): ItemChange[] {
+  const lines: ItemChange[] = []
+  if (item.sets_category) {
+    const to = item.to_category || t('connector.proposals.missingCategory')
+    lines.push({ kind: 'category', text: t('connector.proposals.move', { from: item.from_category, to }) })
+  }
+  if (item.note !== null) lines.push({ kind: 'note', before: item.old_note, after: item.note })
+  if (item.one_off !== null) {
+    const text = item.one_off ? t('connector.proposals.oneOffOn') : t('connector.proposals.oneOffOff')
+    lines.push({ kind: 'oneOff', text })
+  }
+  if (item.review_kind !== null) {
+    const lasting = LASTING_REVIEWS[item.review_kind]
+    const text = lasting ?? t('connector.proposals.reviewed', { kind: KIND_LABELS[item.review_kind] })
+    lines.push({ kind: 'review', text })
+  }
+  return lines
 }

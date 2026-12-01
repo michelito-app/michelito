@@ -3,8 +3,9 @@
 Each read tool is one of the app's own `GET /api` routes, called in the same process for the
 connection's account (`web.internal`), so the AI reads exactly what the person sees; the answer
 goes through `hosted.redact` before it leaves. `READ_TOOLS` is the whole list: no other route can
-be reached. The only tool that writes, `propose_category_changes`, saves a proposal for Review
-(`web.proposals`) and changes nothing in the ledger.
+be reached. The only tool that writes, `propose_transaction_changes` (and its older alias
+`propose_category_changes`), saves a proposal for Review (`web.proposals`) and changes nothing
+in the ledger.
 
 Tool names, descriptions and schemas are in English: they are for the model, not the person.
 """
@@ -16,6 +17,8 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
+
+from michelito.analysis.review import KINDS as REVIEW_KINDS
 
 MONTH = {"type": "string", "pattern": r"^\d{4}-(0[1-9]|1[0-2])$", "description": "YYYY-MM"}
 ACCOUNTS = {
@@ -181,7 +184,7 @@ READ_TOOLS: tuple[ReadTool, ...] = (
         "list_categories",
         "List categories",
         "Every category with its id, kind (expense/income), keywords and this year's use. Use "
-        "the ids in propose_category_changes.",
+        "the ids in propose_transaction_changes.",
         "/api/categories",
     ),
     ReadTool(
@@ -289,52 +292,104 @@ READ_TOOLS: tuple[ReadTool, ...] = (
     ),
 )
 
-PROPOSE = "propose_category_changes"
-PROPOSE_SCHEMA: dict[str, Any] = {
-    "type": "object",
-    "properties": {
-        "title": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 120,
-            "description": "What the person asked for, in their language (Spanish).",
-        },
-        "explanation": {
-            "type": "string",
-            "maxLength": 2000,
-            "description": "Why these changes, briefly, in the person's language.",
-        },
-        "changes": {
-            "type": "array",
-            "minItems": 1,
-            "maxItems": 200,
-            "items": {
-                "type": "object",
-                "properties": {
-                    "fingerprint": FINGERPRINT,
-                    "category_id": {"type": "integer"},
-                    "scope": {
-                        "type": "string",
-                        "enum": ["transaction", "merchant"],
-                        "description": "transaction: only this one. merchant: a rule for "
-                        "every transaction of its merchant, now and later.",
-                    },
-                    "reason": {"type": "string", "maxLength": 300},
+PROPOSE = "propose_transaction_changes"
+PROPOSE_CATEGORIES = "propose_category_changes"  # schema 28's name: an alias, categories only
+PROPOSE_NAMES = (PROPOSE, PROPOSE_CATEGORIES)
+_TITLE = {
+    "type": "string",
+    "minLength": 1,
+    "maxLength": 120,
+    "description": "What the person asked for, in their language (Spanish).",
+}
+_EXPLANATION = {
+    "type": "string",
+    "maxLength": 2000,
+    "description": "Why these changes, briefly, in the person's language.",
+}
+_SCOPE = {
+    "type": "string",
+    "enum": ["transaction", "merchant"],
+    "description": "With category_id: transaction, only this one; merchant, a rule for every "
+    "transaction of its merchant, now and later.",
+}
+_REASON = {"type": "string", "maxLength": 300}
+_CHANGE: dict[str, Any] = {
+    "fingerprint": FINGERPRINT,
+    "category_id": {"type": "integer", "description": "The new category (list_categories)."},
+    "scope": _SCOPE,
+    "note": {
+        "type": "string",
+        "maxLength": 500,
+        "description": "The transaction's note. It REPLACES the note there is (list_transactions "
+        'shows it): repeat the person\'s text if it should stay. "" clears it.',
+    },
+    "one_off": {
+        "type": "boolean",
+        "description": "true: a one-off expense, left out of averages; false: not one-off.",
+    },
+    "review": {
+        "type": "string",
+        "enum": list(REVIEW_KINDS),
+        "description": "A review kind (get_review_items) to mark as reviewed. For possible_rule "
+        "it dismisses that rule for good, for possible_receipt it refuses that receipt, for "
+        "installment_off_script it takes the charge out of the plan.",
+    },
+    "reason": _REASON,
+}
+
+
+def _schema(fields: Mapping[str, Any], required: list[str]) -> dict[str, Any]:
+    return {
+        "type": "object",
+        "properties": {
+            "title": _TITLE,
+            "explanation": _EXPLANATION,
+            "changes": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 200,
+                "items": {
+                    "type": "object",
+                    "properties": dict(fields),
+                    "required": required,
+                    "additionalProperties": False,
                 },
-                "required": ["fingerprint", "category_id", "scope"],
-                "additionalProperties": False,
             },
         },
-    },
-    "required": ["title", "changes"],
-    "additionalProperties": False,
-}
-PROPOSE_DESCRIPTION = (
-    "Propose category changes for the person to approve. Nothing changes until they accept it "
-    "in Michelito's Review, where they can untick any change; the answer has the link to give "
-    "them. Use list_categories for the ids and fingerprints from list_transactions. Prefer "
-    "scope 'merchant' only when every transaction of that merchant belongs in the category."
+        "required": ["title", "changes"],
+        "additionalProperties": False,
+    }
+
+
+PROPOSE_SCHEMA = _schema(_CHANGE, ["fingerprint"])
+PROPOSE_CATEGORIES_SCHEMA = _schema(
+    {k: _CHANGE[k] for k in ("fingerprint", "category_id", "scope", "reason")},
+    ["fingerprint", "category_id", "scope"],
 )
+PROPOSE_DESCRIPTION = (
+    "Propose changes to transactions for the person to approve: a category (for the "
+    "transaction or as the merchant's rule), a note, the one-off flag, a review mark; each "
+    "change sets at least one. Nothing changes until they accept it in Michelito's Review, "
+    "where they can untick any change; the answer has the link to give them. Use "
+    "list_categories for the ids and fingerprints from list_transactions. Prefer scope "
+    "'merchant' only when every transaction of that merchant belongs in the category."
+)
+PROPOSE_CATEGORIES_DESCRIPTION = (
+    "Older name of propose_transaction_changes, for categories only: use "
+    "propose_transaction_changes instead."
+)
+_WRITE_HINTS = {
+    "readOnlyHint": False,
+    "destructiveHint": False,
+    "idempotentHint": False,
+    "openWorldHint": False,
+}
+
+
+def schema_of(name: str) -> dict[str, Any]:
+    """The input schema of a propose tool (`PROPOSE` or its alias)."""
+    return PROPOSE_SCHEMA if name == PROPOSE else PROPOSE_CATEGORIES_SCHEMA
+
 
 BY_NAME: Mapping[str, ReadTool] = {tool.name: tool for tool in READ_TOOLS}
 
@@ -354,15 +409,19 @@ def descriptors() -> list[dict[str, Any]]:
     found.append(
         {
             "name": PROPOSE,
-            "title": "Propose category changes",
+            "title": "Propose transaction changes",
             "description": PROPOSE_DESCRIPTION,
             "inputSchema": PROPOSE_SCHEMA,
-            "annotations": {
-                "readOnlyHint": False,
-                "destructiveHint": False,
-                "idempotentHint": False,
-                "openWorldHint": False,
-            },
+            "annotations": _WRITE_HINTS,
+        }
+    )
+    found.append(
+        {
+            "name": PROPOSE_CATEGORIES,
+            "title": "Propose category changes",
+            "description": PROPOSE_CATEGORIES_DESCRIPTION,
+            "inputSchema": PROPOSE_CATEGORIES_SCHEMA,
+            "annotations": _WRITE_HINTS,
         }
     )
     return found

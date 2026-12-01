@@ -105,7 +105,7 @@ test('connect Claude, read, propose and approve the change in Review', async ({ 
   const row = listed.items.find((r) => r.link === '')!
   const categories = (await tool('list_categories')).data as { id: number; kind: string; hidden?: boolean }[]
   const target = categories.find((c) => c.kind === 'expense' && c.id !== row.category_id && !c.hidden)!
-  const sent = await tool('propose_category_changes', {
+  const sent = await tool('propose_transaction_changes', {
     title: 'Move one expense',
     explanation: 'End to end',
     changes: [{ fingerprint: row.fingerprint, category_id: target.id, scope: 'transaction' }],
@@ -145,6 +145,35 @@ test('connect Claude, read, propose and approve the change in Review', async ({ 
   })
   expect(after.status()).toBe(401)
   await claude.dispose()
+})
+
+test('a note, the one-off flag and a review mark wait in Review, then apply', async ({ page, baseURL }, info) => {
+  await signInPastTheGate(page, info)
+  const { tool } = await connectClaude(page, baseURL!)
+  const listed = (await tool('list_transactions', { kind: 'expense' })).data as {
+    items: { fingerprint: string; link: string; note: string }[]
+  }
+  const row = listed.items.find((r) => r.link === '' && r.note === '')!
+  const sent = await tool('propose_transaction_changes', {
+    title: 'Notes from the chat',
+    changes: [{ fingerprint: row.fingerprint, note: 'Dinner with friends', one_off: true, review: 'price_up' }],
+  })
+
+  await openLink(page, sent.link)
+  const proposal = page.getByTestId('proposal').filter({ hasText: 'Notes from the chat' })
+  const changes = proposal.getByTestId('proposal-changes')
+  await expect(changes).toContainText('«Dinner with friends»')
+  await expect(changes).toContainText(t('connector.proposals.oneOffOn'))
+  await expect(changes).toContainText(t('connector.proposals.reviewed', { kind: t('review.kind.priceUp') }))
+  await proposal.getByRole('button', { name: t('connector.proposals.apply', { count: 1 }) }).click()
+  await expect(page.getByTestId('proposals').getByRole('status').first()).toContainText(
+    t('connector.proposals.outcome.applied', { count: 1 }),
+  )
+  const changed = (await (await page.request.get(`/api/transactions/${row.fingerprint}`)).json()) as {
+    note: string
+    one_off: boolean
+  }
+  expect(changed).toMatchObject({ note: 'Dinner with friends', one_off: true })
 })
 
 test('import cash, pending charges and a statement through Claude, approved in Review', async ({ page, baseURL }, info) => {

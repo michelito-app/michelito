@@ -4,8 +4,10 @@
 - `POST /api/proposals/{id}/apply` (`{"item_ids": [...]}`): apply the chosen items; the rest of
   the batch is skipped and the proposal is answered. Changes go through the app's own routes
   (`web.internal`) as `claude`, so each one is in the change log and can be undone there:
-  "only this one" changes, one `PATCH /api/transactions` per target category (one change-log
-  entry each); merchant rules, one `PATCH /api/transactions/{fingerprint}` each.
+  "only this one" category changes, one `PATCH /api/transactions` per target category (one
+  change-log entry each); merchant rules and items that also set a note or the one-off flag,
+  one `PATCH /api/transactions/{fingerprint}` each; a review mark,
+  `PUT /api/review/{kind}/{fingerprint}`. An item is applied only if every part of it was.
   A statement (`web.imports`) is stored whole, like a document (if it no longer squares or is
   already stored, 409 and the proposal stays open); provisional charges become provisionals of
   their account (`alerts`, confirmed by their statement); cash rows go through
@@ -51,10 +53,15 @@ class ItemOut(BaseModel):
     amount_cents: int
     currency: str
     from_category: str
-    to_category_id: int
-    to_category: str  # its current name ("" if it no longer exists)
+    to_category_id: int | None  # None: the item leaves the category alone
+    to_category: str  # its current name ("" if it no longer exists or is left alone)
     status: str
     message: str
+    sets_category: bool
+    note: str | None  # the note it sets ("" clears it; None leaves it)
+    old_note: str  # the transaction's note when it was proposed
+    one_off: bool | None
+    review_kind: str | None  # the review kind it marks as reviewed
 
 
 class RowOut(BaseModel):
@@ -158,10 +165,15 @@ class ProposalOut(BaseModel):
                     amount_cents=i.amount_cents,
                     currency=i.currency,
                     from_category=i.from_category,
-                    to_category_id=i.category_id,
-                    to_category=name(i.category_id),
+                    to_category_id=i.category_id if i.sets_category else None,
+                    to_category=name(i.category_id) if i.sets_category else "",
                     status=i.status,
                     message=i.message,
+                    sets_category=i.sets_category,
+                    note=i.note,
+                    old_note=i.old_note,
+                    one_off=i.one_off,
+                    review_kind=i.review_kind,
                 )
                 for i in found.items
             ],
@@ -201,20 +213,10 @@ async def _apply_items(
     outcomes: Outcomes = {}
     by_category: dict[int, list[proposals.Item]] = defaultdict(list)
     for item in chosen:
-        if item.scope == "transaction":
+        if item.category_only and item.scope == "transaction":
             by_category[item.category_id].append(item)
             continue
-        answer = await internal.call(
-            app,
-            workspace,
-            host,
-            "PATCH",
-            f"/api/transactions/{item.fingerprint}",
-            body={"category_id": item.category_id, "scope": "merchant"},
-            author=AUTHOR,
-        )
-        ok = answer.status == 200
-        outcomes[item.id] = ("applied", "") if ok else ("failed", _detail(answer))
+        outcomes[item.id] = await _apply_one(app, workspace, host, item)
     for category_id, items in by_category.items():
         answer = await internal.call(
             app,
@@ -240,6 +242,51 @@ async def _apply_items(
             else:
                 outcomes[item.id] = ("applied", "")
     return outcomes
+
+
+def _edit_body(item: proposals.Item) -> dict[str, Any]:
+    """The transaction's own fields the item sets (empty: it only marks a review)."""
+    body: dict[str, Any] = {}
+    if item.sets_category:
+        body.update(category_id=item.category_id, scope=item.scope)
+    if item.note is not None:
+        body["note"] = item.note
+    if item.one_off is not None:
+        body["one_off"] = item.one_off
+    return body
+
+
+async def _apply_one(
+    app: Any, workspace: Any, host: str, item: proposals.Item
+) -> tuple[proposals.ItemStatus, str]:
+    """One item through the transaction's route, then its review mark: applied only if every
+    part was (a part done before a failure stays in the log, undoable)."""
+    body = _edit_body(item)
+    if body:
+        answer = await internal.call(
+            app,
+            workspace,
+            host,
+            "PATCH",
+            f"/api/transactions/{item.fingerprint}",
+            body=body,
+            author=AUTHOR,
+        )
+        if answer.status != 200:
+            return "failed", _detail(answer)
+    if item.review_kind is not None:
+        answer = await internal.call(
+            app,
+            workspace,
+            host,
+            "PUT",
+            f"/api/review/{item.review_kind}/{item.fingerprint}",
+            body={"reviewed": True},
+            author=AUTHOR,
+        )
+        if answer.status != 200:
+            return "failed", _detail(answer)
+    return "applied", ""
 
 
 async def _apply_cash(

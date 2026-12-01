@@ -15,7 +15,7 @@ state the first review card and the checklist show, from `hosted.onboarding`) an
 `hosted.onboarding` (the MCP endpoint cannot call the session routes) and calls `build`; each
 merchant's total is in whole RD$ cents (`total_cents`), like every amount the connector gives.
 
-In this version Claude only writes through `propose_category_changes` (one batch of merchant
+In this version Claude only writes through `propose_transaction_changes` (one batch of merchant
 rules; a confirmation is a rule with the current category). The checklist is explained and
 linked, never done by Claude.
 """
@@ -63,7 +63,7 @@ _MERCHANTS = (
     "3. Ask about the doubtful ones one at a time; you may read list_transactions or "
     "get_change_log to explain your doubt. Accept the person's answer even if it differs from "
     "your suggestion.\n"
-    "4. When every merchant was answered, send ONE propose_category_changes batch: one change "
+    "4. When every merchant was answered, send ONE propose_transaction_changes batch: one change "
     "per merchant, with its 'fingerprint', scope 'merchant' and the chosen category_id. A "
     "merchant the person confirmed as it is gets a change to the same category it has now: "
     "that fixes it as a rule.\n"

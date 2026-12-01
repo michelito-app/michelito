@@ -51,7 +51,8 @@ PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26")
 INSTRUCTIONS = (
     "Michelito holds the person's personal finances (Dominican Republic: DOP and USD). Read "
     "with the tools; amounts are in cents. You cannot change anything directly: to change "
-    "categories use propose_category_changes, and to bring in transactions (a statement "
+    "a transaction (its category, note, one-off flag or a review mark) use "
+    "propose_transaction_changes, and to bring in transactions (a statement "
     "Michelito could not read, loose charges, cash) the import_ tools; give the person the "
     "link they return, so they approve it in Michelito. When the person wants to set up "
     "Michelito, call get_onboarding and follow its guide. "
@@ -205,7 +206,7 @@ async def run_onboarding(ctx: Context, arguments: Any) -> dict[str, Any]:
     return _text(mcp_tools.text_of({"note": mcp_tools.DATA_NOTE, "data": redact.mask(built)}))
 
 
-def _changes(arguments: Any) -> tuple[str, str, list[proposals.Change]]:
+def _changes(name: str, arguments: Any) -> tuple[str, str, list[proposals.Change]]:
     """The proposal's checked arguments (`ToolInputError` if they do not fit the schema)."""
     if not isinstance(arguments, dict):
         raise mcp_tools.ToolInputError("arguments must be an object")
@@ -223,7 +224,7 @@ def _changes(arguments: Any) -> tuple[str, str, list[proposals.Change]]:
         raise mcp_tools.ToolInputError("explanation must be a text of at most 2000 characters")
     if not isinstance(raw, list) or not 1 <= len(raw) <= proposals.ITEMS_MAX:
         raise mcp_tools.ToolInputError(f"changes must have 1 to {proposals.ITEMS_MAX} items")
-    item_schema = mcp_tools.PROPOSE_SCHEMA["properties"]["changes"]["items"]
+    item_schema = mcp_tools.schema_of(name)["properties"]["changes"]["items"]
     found = []
     for index, change in enumerate(raw):
         if not isinstance(change, dict) or set(change) - set(item_schema["properties"]):
@@ -238,17 +239,20 @@ def _changes(arguments: Any) -> tuple[str, str, list[proposals.Change]]:
         found.append(
             proposals.Change(
                 values["fingerprint"],
-                values["category_id"],
-                values["scope"],
+                values.get("category_id"),
+                values.get("scope", "transaction"),
                 values.get("reason", ""),
+                note=values.get("note"),
+                one_off=values.get("one_off"),
+                review=values.get("review"),
             )
         )
     return title, explanation, found
 
 
-async def run_propose(ctx: Context, arguments: Any) -> dict[str, Any]:
+async def run_propose(ctx: Context, name: str, arguments: Any) -> dict[str, Any]:
     try:
-        title, explanation, changes = _changes(arguments)
+        title, explanation, changes = _changes(name, arguments)
     except mcp_tools.ToolInputError as error:
         return _text(str(error), is_error=True)
 
@@ -352,8 +356,8 @@ async def call_tool(ctx: Context, params: Any) -> dict[str, Any]:
         return _text("tools/call needs a tool name", is_error=True)
     name = params["name"]
     arguments = params.get("arguments")
-    if name == mcp_tools.PROPOSE:
-        result = await run_propose(ctx, arguments)
+    if name in mcp_tools.PROPOSE_NAMES:
+        result = await run_propose(ctx, name, arguments)
     elif name in mcp_import_tools.NAMES:
         result = await run_import(ctx, name, arguments)
     elif name == onboarding_guide.NAME:

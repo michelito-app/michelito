@@ -5,7 +5,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { t } from '@/i18n'
 import { formatMoney } from '@/lib/links'
 import { shortDay } from '@/lib/months'
-import type { ImportRow, ProposalItem, StatementInfo } from '@/lib/proposals'
+import { type ItemChange, type ImportRow, type ProposalItem, type StatementInfo, itemChanges } from '@/lib/proposals'
 import { cn } from '@/lib/utils'
 
 interface TickProps {
@@ -13,7 +13,8 @@ interface TickProps {
   onChange: (on: boolean) => void
 }
 
-/** A category change: the transaction, from → to, "only this one" or the merchant's rule. */
+/** A transaction's changes: one line each (category from → to with "only this one" or the
+ * merchant's rule, note before → after, one-off, review mark). The texts come from the AI: text. */
 export function ItemRow({ item, on, onChange }: { item: ProposalItem } & TickProps) {
   const label = `proposal-item-${item.id}`
   return (
@@ -26,17 +27,36 @@ export function ItemRow({ item, on, onChange }: { item: ProposalItem } & TickPro
           </span>
           <span className="shrink-0 text-sm tabular-nums">{formatMoney(item.amount_cents, item.currency)}</span>
         </div>
-        <p className="text-xs text-muted-foreground">
-          {shortDay(item.day)} ·{' '}
-          {t('connector.proposals.move', { from: item.from_category, to: item.to_category || t('connector.proposals.missingCategory') })}
-        </p>
+        <p className="text-xs text-muted-foreground">{shortDay(item.day)}</p>
+        <ul className="flex flex-col gap-0.5 text-xs text-ink-2" data-testid="proposal-changes">
+          {itemChanges(item).map((change) => (
+            <ChangeLine key={change.kind} change={change} />
+          ))}
+        </ul>
         <div className="flex flex-wrap items-center gap-2">
-          <Badge variant={item.scope === 'merchant' ? 'default' : 'secondary'}>
-            {item.scope === 'merchant' ? t('connector.proposals.rule') : t('connector.proposals.onlyThis')}
-          </Badge>
+          {item.sets_category && (
+            <Badge variant={item.scope === 'merchant' ? 'default' : 'secondary'}>
+              {item.scope === 'merchant' ? t('connector.proposals.rule') : t('connector.proposals.onlyThis')}
+            </Badge>
+          )}
           {item.reason && <span className="text-xs text-ink-2">{item.reason}</span>}
         </div>
       </div>
+    </li>
+  )
+}
+
+function ChangeLine({ change }: { change: ItemChange }) {
+  if (change.kind !== 'note') return <li data-change={change.kind}>{change.text}</li>
+  return (
+    <li data-change="note" className="min-w-0 break-words">
+      <span className="font-semibold">{t('connector.proposals.note')}:</span>{' '}
+      {change.before && (
+        <>
+          <del className="text-muted-foreground">«{change.before}»</del> →{' '}
+        </>
+      )}
+      {change.after ? `«${change.after}»` : <em>{t('connector.proposals.noteCleared')}</em>}
     </li>
   )
 }

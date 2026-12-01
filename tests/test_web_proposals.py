@@ -167,3 +167,115 @@ def test_a_proposal_being_applied_cannot_be_applied_again(path: Path, board: Tes
     with closing(db.connect(path)) as conn:
         proposals.release(conn, proposal_id)
         assert proposals.claim(conn, proposal_id) is True
+
+
+# Transaction fields beyond the category (schema 33): note, one-off and review marks.
+
+
+def _free(conn) -> spending.Movement:  # noqa: ANN001
+    return next(m for m in _flow(conn) if not m.link)
+
+
+def test_a_proposal_may_leave_the_category_and_carry_the_other_fields(
+    path: Path, board: TestClient
+) -> None:
+    with closing(db.connect(path)) as conn:
+        movement = _free(conn)
+        change = Change(
+            movement.fingerprint,
+            None,
+            "transaction",
+            "why",
+            note="Dinner with friends",
+            one_off=True,
+            review="price_up",
+        )
+        proposal_id = proposals.propose(conn, _flow(conn), "Claude", "Title", "", [change])
+    (item,) = board.get("/api/proposals").json()[0]["items"]
+
+    assert item["sets_category"] is False and item["to_category_id"] is None
+    assert item["note"] == "Dinner with friends" and item["old_note"] == ""
+    assert item["one_off"] is True and item["review_kind"] == "price_up"
+
+    answer = board.post(
+        f"/api/proposals/{proposal_id}/apply", json={"item_ids": [item["id"]]}, headers=WRITE
+    )
+
+    assert answer.json()["items"][0]["status"] == "applied", answer.text
+    row = board.get(f"/api/transactions/{movement.fingerprint}").json()
+    assert row["note"] == "Dinner with friends" and row["one_off"] is True
+    assert row["category_id"] == _category_id(path, movement)
+    with closing(db.connect(path)) as conn:
+        marked = conn.execute(
+            "SELECT COUNT(*) FROM review_marks WHERE fingerprint = ? AND kind = 'price_up'",
+            (movement.fingerprint,),
+        ).fetchone()[0]
+    assert marked == 1
+    authors = {e["author"] for e in board.get("/api/log").json()["items"]}
+    assert authors == {"claude"}
+
+
+def _category_id(path: Path, movement: spending.Movement) -> int | None:
+    with closing(db.connect(path)) as conn:
+        return _id(conn, movement)
+
+
+def test_a_note_replaces_the_one_there_was_and_keeps_it_as_before(
+    path: Path, board: TestClient
+) -> None:
+    with closing(db.connect(path)) as conn:
+        movement = _free(conn)
+    board.patch(f"/api/transactions/{movement.fingerprint}", json={"note": "Mine"}, headers=WRITE)
+    with closing(db.connect(path)) as conn:
+        flow = _flow(conn)
+        change = Change(movement.fingerprint, None, "transaction", note="Theirs")
+        proposal_id = proposals.propose(conn, flow, "Claude", "Title", "", [change])
+    (item,) = board.get("/api/proposals").json()[0]["items"]
+    assert item["old_note"] == "Mine" and item["note"] == "Theirs"
+
+    board.post(
+        f"/api/proposals/{proposal_id}/apply", json={"item_ids": [item["id"]]}, headers=WRITE
+    )
+
+    assert board.get(f"/api/transactions/{movement.fingerprint}").json()["note"] == "Theirs"
+
+
+def test_category_note_and_one_off_together_apply_as_one_item(
+    path: Path, board: TestClient
+) -> None:
+    with closing(db.connect(path)) as conn:
+        movement = _free(conn)
+        target = next(c for c in _targets(conn) if c != _id(conn, movement))
+        change = Change(movement.fingerprint, target, "transaction", note="Both", one_off=False)
+        proposal_id = proposals.propose(conn, _flow(conn), "Claude", "Title", "", [change])
+    (item,) = board.get("/api/proposals").json()[0]["items"]
+
+    board.post(
+        f"/api/proposals/{proposal_id}/apply", json={"item_ids": [item["id"]]}, headers=WRITE
+    )
+
+    row = board.get(f"/api/transactions/{movement.fingerprint}").json()
+    assert row["category_id"] == target and row["note"] == "Both" and row["one_off"] is False
+
+
+def test_what_the_other_fields_cannot_hold(path: Path) -> None:
+    with closing(db.connect(path)) as conn:
+        flow = _flow(conn)
+        fingerprint = _free(conn).fingerprint
+        cases = {
+            "empty_change": Change(fingerprint, None, "transaction"),
+            "unknown_review": Change(fingerprint, None, "transaction", review="nope"),
+        }
+        for code, change in cases.items():
+            with pytest.raises(ProposalError) as error:
+                proposals.propose(conn, flow, "Claude", "x", "", [change])
+            assert error.value.code == code
+
+
+def test_an_old_category_proposal_reads_as_before(path: Path, board: TestClient) -> None:
+    _propose(path, 1)
+
+    (item,) = board.get("/api/proposals").json()[0]["items"]
+
+    assert item["sets_category"] is True and item["to_category_id"]
+    assert item["note"] is None and item["one_off"] is None and item["review_kind"] is None

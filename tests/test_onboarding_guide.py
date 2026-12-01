@@ -65,7 +65,7 @@ def test_pending_merchants_come_first_and_only_the_pending_ones_are_listed() -> 
     assert [m["merchant"] for m in found["merchants"]] == ["TIENDA A", "TIENDA C"]
     assert found["handled"] == 1
     text = found["guide"]
-    assert "propose_category_changes" in text
+    assert "propose_transaction_changes" in text
     assert "merchant" in text  # the scope of every change
     assert "same category" in text  # a confirmation is a rule with the current category
     assert "confirmed" in text  # never propose what the person did not confirm

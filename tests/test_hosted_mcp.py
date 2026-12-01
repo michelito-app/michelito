@@ -303,6 +303,67 @@ def test_a_proposal_with_an_unknown_transaction_is_refused(h: Hosted, alice: Tes
     assert alice.get("/api/proposals").json() == []
 
 
+def test_transaction_changes_carry_a_note_one_off_and_review(h: Hosted, alice: TestClient) -> None:
+    _, token = _connect(h, alice)
+    fingerprint, before, _ = _a_change(h, token)
+
+    sent = _tool(
+        h,
+        token,
+        "propose_transaction_changes",
+        title="Notes",
+        changes=[
+            {
+                "fingerprint": fingerprint,
+                "note": "Dinner with friends",
+                "one_off": True,
+                "review": "price_up",
+                "reason": "Asked",
+            }
+        ],
+    )
+
+    assert sent["link"].startswith(URL + "/review?proposal=")
+    row = alice.get(f"/api/transactions/{fingerprint}").json()
+    assert row["note"] == "" and row["category_id"] == before
+    (item,) = alice.get("/api/proposals").json()[0]["items"]
+    assert item["sets_category"] is False and item["note"] == "Dinner with friends"
+    assert item["one_off"] is True and item["review_kind"] == "price_up"
+
+
+def test_a_transaction_change_with_nothing_to_change_is_refused(
+    h: Hosted, alice: TestClient
+) -> None:
+    _, token = _connect(h, alice)
+    fingerprint, _, _ = _a_change(h, token)
+
+    result = _rpc(
+        h,
+        token,
+        "tools/call",
+        {
+            "name": "propose_transaction_changes",
+            "arguments": {"title": "x", "changes": [{"fingerprint": fingerprint}]},
+        },
+    )["result"]
+
+    assert result["isError"] is True
+    assert alice.get("/api/proposals").json() == []
+
+
+def test_the_old_name_stays_as_an_alias_for_categories(h: Hosted, alice: TestClient) -> None:
+    _, token = _connect(h, alice)
+
+    listed = {t["name"]: t for t in _rpc(h, token, "tools/list")["result"]["tools"]}
+    started = _rpc(h, token, "initialize", {"protocolVersion": "2025-06-18"})["result"]
+
+    assert "propose_transaction_changes" in started["instructions"]
+    assert "propose_category_changes" not in started["instructions"]
+    old = listed["propose_category_changes"]
+    assert "propose_transaction_changes" in old["description"]
+    assert "note" not in old["inputSchema"]["properties"]["changes"]["items"]["properties"]
+
+
 def test_a_revoked_connection_stops_at_once(h: Hosted, alice: TestClient) -> None:
     _, token = _connect(h, alice)
     (connection,) = alice.get("/api/connector/connections").json()
