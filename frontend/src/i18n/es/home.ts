@@ -51,6 +51,7 @@ export const home = {
   'home.review.count': { one: '{count} por revisar', other: '{count} por revisar' },
   'home.review.none': 'Nada por revisar este mes',
   'home.review.more': { one: 'y {count} más', other: 'y {count} más' },
+  'home.review.proposals': { one: '{count} propuesta de la IA', other: '{count} propuestas de la IA' },
   // Upcoming
   'home.upcoming.title': 'Próximos',
   'home.upcoming.none': 'Nada vence en los próximos 7 días',

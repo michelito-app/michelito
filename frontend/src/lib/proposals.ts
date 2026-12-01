@@ -124,6 +124,23 @@ export function kindLine(proposal: Proposal): string {
   }
 }
 
+/** The Summary's «To review» line for the open proposals (they have no month or account): the
+ * only one by its title and kind, leading to it; several by their count, leading to Review. */
+export interface ProposalsLine {
+  title: string
+  kind: string | null
+  href: string
+}
+
+export function proposalsLine(open: readonly Proposal[]): ProposalsLine | null {
+  if (open.length === 0) return null
+  if (open.length === 1) {
+    const [only] = open
+    return { title: only.title, kind: kindLine(only), href: `/review?proposal=${only.id}` }
+  }
+  return { title: t('home.review.proposals', { count: open.length }), kind: null, href: '/review' }
+}
+
 /** "3 aplicados · 1 omitido" for an answered proposal. */
 export function outcomeLine(proposal: Proposal): string {
   if (proposal.status === 'dismissed') return t('connector.proposals.dismissed')

@@ -8,6 +8,7 @@ import {
   kindLine,
   openProposals,
   outcomeLine,
+  proposalsLine,
   selectableIds,
   withChosenFirst,
 } from './proposals'
@@ -97,5 +98,28 @@ describe('proposals', () => {
     expect(outcomeLine(done)).toBe(t('connector.proposals.statementAlready'))
     expect(kindLine(found)).toBe(t('connector.proposals.kind.statement', { account: 'Ahorros ••1111' }))
     expect(initialTicks(found)).toEqual([])
+  })
+})
+
+describe('proposalsLine', () => {
+  it('says nothing without open proposals', () => {
+    expect(proposalsLine([])).toBeNull()
+  })
+
+  it('names the only one with its kind and leads to it', () => {
+    const one = proposal(7, 'open', [item(1, 'open'), item(2, 'open')])
+    expect(proposalsLine([one])).toEqual({
+      title: 'P7',
+      kind: t('connector.proposals.changes', { count: 2 }),
+      href: '/review?proposal=7',
+    })
+  })
+
+  it('counts several and leads to Review', () => {
+    expect(proposalsLine([proposal(1, 'open'), proposal(2, 'open')])).toEqual({
+      title: t('home.review.proposals', { count: 2 }),
+      kind: null,
+      href: '/review',
+    })
   })
 })

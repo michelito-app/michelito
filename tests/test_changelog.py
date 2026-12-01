@@ -2,6 +2,7 @@
 HTTP)."""
 
 import sqlite3
+import threading
 from contextlib import closing
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -153,6 +154,28 @@ def test_a_failed_change_leaves_no_entry(conn) -> None:
         corrections.set_note(conn, FP, "x" * 501)  # fails: everything is rolled back
     assert changelog.load(conn) == []
     assert conn.execute("SELECT COUNT(*) FROM transaction_notes").fetchone()[0] == 0
+
+
+def test_track_waits_for_another_writer_when_it_reads_before_writing(tmp_path: Path) -> None:
+    # Another connection holds the write lock and lets it go shortly after. A deferred
+    # transaction that has already read cannot wait for it (SQLite answers "database is locked"
+    # at once, to avoid a deadlock); `track` takes the lock up front, so it waits.
+    path = tmp_path / "michelito.db"
+    with closing(db.connect(path)) as conn:
+        other = sqlite3.connect(path, check_same_thread=False)
+        release = threading.Timer(0.3, other.rollback)
+        try:
+            other.execute("BEGIN IMMEDIATE")
+            release.start()
+            with conn, changelog.track(conn, "note", "transaction", FP, "X") as draft:
+                conn.execute("SELECT COUNT(*) FROM transaction_notes").fetchone()
+                corrections.set_note(conn, FP, "fine")
+        finally:
+            release.cancel()
+            if release.is_alive():
+                release.join()
+            other.close()
+        assert draft.entry_id is not None
 
 
 def test_undo_restores_and_is_its_own_entry(conn) -> None:

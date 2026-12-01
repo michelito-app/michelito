@@ -111,8 +111,16 @@ test('connect Claude, read, propose and approve the change in Review', async ({ 
     changes: [{ fingerprint: row.fingerprint, category_id: target.id, scope: 'transaction' }],
   })
 
-  // The person approves it in Review, from the link Claude gives.
-  await openLink(page, sent.link)
+  // The Summary's «To review» card names it, and its line leads to it (the link Claude gives too).
+  await page.goto('/')
+  const line = page.locator('[data-card="review"]').getByTestId('review-proposals')
+  await expect(line).toContainText('Move one expense')
+  await expect(line).toContainText(t('connector.proposals.changes', { count: 1 }))
+  await line.click()
+  const given = new URL(String(sent.link))
+  await expect(page).toHaveURL(given.pathname + given.search)
+
+  // The person approves it in Review.
   const proposal = page.getByTestId('proposal')
   await expect(proposal.getByRole('heading', { name: 'Move one expense' })).toBeVisible()
   await expect(proposal.getByTestId('proposal-item')).toHaveCount(1)

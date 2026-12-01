@@ -337,8 +337,14 @@ def track(
     undoes: int | None = None,
 ) -> Iterator[Draft]:
     """Record whatever changes inside the block as one entry (in the caller's transaction). If
-    the block fails, nothing is recorded."""
+    the block fails, nothing is recorded.
+
+    Outside a transaction it opens one with the write lock taken up front (waiting while another
+    connection writes): a deferred one that reads inside the block and then writes fails at once
+    ("database is locked") against another connection that is writing (see `_rehearse`)."""
     _install(conn)
+    if not conn.in_transaction:
+        conn.execute("BEGIN IMMEDIATE")
     conn.execute(f"DELETE FROM {_CAPTURE}")
     draft = Draft(
         kind, target_type, target, subject, before, after, merchant, set(fingerprints), undoes
