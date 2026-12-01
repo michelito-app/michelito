@@ -11,6 +11,7 @@ from michelito.parsers import (
     bhd_savings,
     popular_account,
     popular_card,
+    popular_export,
     popular_history,
     popular_web,
 )
@@ -38,6 +39,7 @@ PARSERS: tuple[StatementParser, ...] = (
     bhd_savings,
     popular_account,
     popular_history,
+    popular_export,
     popular_web,
     banreservas_account,
 )  # type: ignore[assignment]

@@ -909,3 +909,126 @@ POPULAR_LOAN_HISTORY_UNKNOWN_ROW = popular_loan_history(
     ),
     capital="49,000.00",
 )
+
+
+# Exportación en PDF del portal de Popular (botón «PDF» de la búsqueda de transacciones): una
+# cabecera con la cuenta y un resumen, y una tabla con fecha, comentarios, monto (con su símbolo
+# y un "-" final si es débito), balance (con su símbolo y un "-" delante si es sobregiro) y
+# cheque. El comentario largo se reparte en renglones encima y debajo de la fila. Las columnas
+# van alineadas a la izquierda, como en el PDF real.
+ExportRow = tuple[str, tuple[str, ...], str, str, str | None]  # fecha, comentarios, monto…
+_EXPORT_COLUMNS = {
+    "fecha": 5, "comentarios": 16, "guion": 49, "simbolo": 55, "monto": 60,
+    "simbolo_balance": 76, "balance": 82, "cheque": 98,
+}  # fmt: skip
+_EXPORT_WRAP = 5.6  # distancia entre renglones de un mismo comentario
+_EXPORT_GAP = 21.6  # distancia entre filas
+
+
+def _export_money(text: str, symbol: str) -> tuple[str, str]:
+    """Separa "RD$1,500.00-" en ("RD$", "1,500.00-"); sin símbolo, usa el dado."""
+    for known in ("RD$", "US$"):
+        if known in text:
+            return known, text.replace(known, "")
+    return symbol, text
+
+
+def _export_row(top: float, movement: ExportRow, symbol: str) -> list[tuple[float, str]]:
+    day, details, amount, balance, cheque = movement
+    c = _EXPORT_COLUMNS
+    amount_symbol, amount_text = _export_money(amount, symbol)
+    balance_symbol, balance_text = _export_money(balance, symbol)
+    inline = details[len(details) // 2] if len(details) % 2 else ""
+    main = _at(
+        (c["fecha"], day),
+        *([(c["comentarios"], inline)] if inline else []),
+        (c["guion"], "-"), (c["simbolo"], amount_symbol), (c["monto"], amount_text),
+        (c["simbolo_balance"], balance_symbol), (c["balance"], balance_text),
+        *([(c["cheque"], cheque)] if cheque else []),
+    )  # fmt: skip
+    lines = [(top, main)]
+    for index, text in enumerate(details):
+        if inline and index == len(details) // 2:
+            continue
+        offset = (index - (len(details) - 1) / 2) * _EXPORT_WRAP * (2 if len(details) == 2 else 1)
+        lines.append((top + offset, _at((c["comentarios"], text))))
+    return lines
+
+
+def _export_header(top: float) -> tuple[float, str]:
+    c = _EXPORT_COLUMNS
+    text = _at(
+        (c["fecha"], "Fecha"), (c["comentarios"], "Comentarios"), (c["monto"], "Monto"),
+        (c["balance"], "Balance"), (c["cheque"], "Cheque"),
+    )  # fmt: skip
+    return (top, text)
+
+
+def popular_export(
+    *pages_rows: tuple[ExportRow, ...],
+    account: str = "Cuenta Corriente 123456789",
+    symbol: str = "RD$",
+    extra: tuple[tuple[float, str], ...] = (),
+) -> tuple:
+    """Páginas de una exportación; la primera lleva la cabecera y el resumen de la cuenta.
+    `extra`: renglones sueltos que se añaden a la última página."""
+    built = []
+    for number, rows in enumerate(pages_rows):
+        lines: list[tuple[float, str]] = []
+        top = 5.4
+        if number == 0:
+            lines += [
+                (37.6, _at((101, "Estado de Cuenta"))), (44.8, _at((45, "SR FULANO DE TAL"))),
+                (54.3, _at((97, "01/02/2026, 9:41 a. m."))), (83.5, _at((5, account))),
+                (104.2, _at((5, "Resumen"))),
+                (120.4, _at((5, "Cuenta Regional"), (46, "DO00BPDO00000000000123456789"))),
+                (142.0, _at((5, "Estado"), (46, "Activa"))),
+                (163.2, _at((5, "Balance Actual"), (46, "$65,996.25"))),
+                (184.3, _at((5, "Balance al Último Corte"), (46, "$55,000.00"))),
+                (210.0, _at((5, "Transacciones"))),
+            ]  # fmt: skip
+            top = 234.0
+        lines.append(_export_header(top))
+        top += 21.6
+        for movement in rows:
+            lines += _export_row(top, movement, symbol)
+            top += _EXPORT_GAP
+        if number == len(pages_rows) - 1:
+            lines += [
+                (top + 30, _at((7, "Banco Ficticio, S.A. - Banco Inventado"),
+                               (95, "Para más información"))),
+                (top + 44, _at((7, "Tel 000-000-0000 | www.ejemplo.com"))),
+                *extra,
+            ]  # fmt: skip
+        built.append(placed(*lines))
+    return tuple(built)
+
+
+EXPORT_ROWS: tuple[ExportRow, ...] = (
+    ("12/01/2026", ("MB DESDE 000000003 FULANO DE",), "10,000.00", "64,998.50",
+     "0000000000001"),
+    ("16/01/2026", ("PAGO TARJETA", "TIENDA FICTICIA S.R.L.", "SANTO DOMINGO"), "1,500.00-",
+     "63,498.50", "0000000000002"),
+    ("17/01/2026", ("DEPOSITO CHEQUE Y EFECTIVO",), "2,000.00", "65,498.50", None),
+    ("19/01/2026", ("IMPUESTO 0.15% DGII 1 TRANS POR $", "1,500.00 Del 16/01/2026 Al 16/01/2026"),
+     "2.25-", "65,496.25", "0000000000003"),
+    ("20/01/2026", ("TRANSFERENCIA RECIBIDA DE", "PERSONA INVENTADA"), "500.00", "65,996.25",
+     "0000000000004"),
+)  # fmt: skip
+POPULAR_EXPORT = popular_export(EXPORT_ROWS[:3], EXPORT_ROWS[3:])
+POPULAR_EXPORT_USD = popular_export(
+    (("05/01/2026", ("TRANSFERENCIA ENVIADA",), "500.00-", "1,000.00", "0000000000009"),),
+    account="Cuenta de Ahorros 987654321",
+    symbol="US$",
+)
+# Un sobregiro: el balance lleva el "-" delante.
+POPULAR_EXPORT_OVERDRAFT = popular_export(
+    (
+        ("10/01/2026", ("AUT PAGO 0000000001",), "1,512.07-", "0.00", "0000000000005"),
+        ("13/01/2026", ("PAGO IMPUESTO 0.20 DGII",), "3.02-", "-3.02", "0000000000006"),
+    ),
+)
+# Una fila cuyo balance no sigue al anterior.
+POPULAR_EXPORT_BROKEN_CHAIN = popular_export(
+    (EXPORT_ROWS[0], (*EXPORT_ROWS[1][:3], "60,000.00", EXPORT_ROWS[1][4])),
+)

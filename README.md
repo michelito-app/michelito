@@ -746,6 +746,14 @@ the portal again (it is another file) and import it with `--currency`: on the da
 the printout that ends latest counts (or, with the same end, the one imported later), so the new
 one replaces the old one in the analyses.
 
+It also accepts Popular's **transaction export**: Popularenlinea → the account → choose
+"Estado al …", "Después del corte" or a date range → Search → "Export transactions" → PDF. It is a <!-- spanish-data -->
+different layout from the printed page, but it is the same kind of document: it is stored as a
+printout (same coverage rules, same duplicate check) and validated with the balance chain. It
+states the currency on every amount (`RD$`, `US$`), so `--currency` is never needed. Popular
+emails only the credit-card statements, so for the checking and savings accounts this export is
+the easiest source between official statements.
+
 It also accepts **Banreservas monthly statements** (savings account) downloaded from the portal,
 one per month. They print neither totals nor the closing balance (the header's "Balance" is the
 one on the report's day): they are validated with the balance chain, row by row, and the opening
