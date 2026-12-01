@@ -36,7 +36,7 @@ from fastapi.testclient import TestClient
 from pydantic import TypeAdapter
 
 from michelito import db, encrypted
-from michelito.demo import generate
+from michelito.demo import generate, movements
 from michelito.hosted import connector_routes, privacy
 from michelito.hosted.app import OPEN
 from michelito.hosted.onboarding_routes import SHARE_PATH
@@ -49,7 +49,8 @@ A_MARK = "ALFAONLYMARK"
 B_MARK = "BRAVOONLYMARK"
 SEARCH = B_MARK[:9]  # searches aim at B's movements without echoing the whole marker
 TODAY = date.today()
-MONTH = TODAY.strftime("%Y-%m")
+# A month with movements on any day: the current one is still empty on its first days.
+MONTH = movements.last_complete_month(TODAY).strftime("%Y-%m")
 LAST = ("/api/auth/sign-out", "/api/auth/sign-out-everywhere", "/api/account")
 SKIPPED_METHODS = {"OPTIONS"}
 SPA = "/{path:path}"  # the interface's catch-all: the only route outside /api

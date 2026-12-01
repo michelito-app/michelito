@@ -34,7 +34,9 @@ test('entering: notice, name, repo link and made-up data', async ({ page }) => {
     'href',
     'https://example.com/michelito',
   )
+  // The previous month: the current one is still almost empty on its first days.
   await page.goto('/transactions')
+  await page.getByRole('button', { name: t('months.previous') }).click()
   await expect(page.getByRole('main')).toContainText('FICTICI')
 })
 

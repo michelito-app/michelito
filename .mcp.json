@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "shadcn": {
+      "command": "npx",
+      "args": ["--prefix", "frontend", "--no-install", "shadcn", "mcp", "--cwd", "frontend"]
+    }
+  }
+}
