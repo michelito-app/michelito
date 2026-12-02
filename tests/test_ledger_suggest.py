@@ -5,6 +5,7 @@ candidates and the reverse flow; aliases and merging. Made-up names and amounts.
 from __future__ import annotations
 
 from contextlib import closing
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
@@ -138,6 +139,28 @@ def test_payment_candidates_tolerance_window_and_name_first() -> None:
         moves, Links(), BANKS, received=False, amount=D(1250), currency="DOP", day=date(2026, 1, 20)
     )
     assert [m.fingerprint for m in paid] == ["sent"]
+
+
+def test_a_credit_categorized_as_reimbursement_by_hand_can_still_be_a_payment() -> None:
+    """Reembolso is what linking gives a credit; set by hand before linking, it must not hide the
+    credit from the payment it is. A linked one stays out (its link, not its category)."""
+    by_hand = _move(
+        "2026-01-20", "-1250", "TOKE DE ANA FICTICIA", "hand", category=cat.REIMBURSEMENT
+    )
+    linked = replace(
+        _move("2026-01-20", "-1250", "TOKE DE ANA OTRA", "linked", category=cat.REIMBURSEMENT),
+        link="reimbursement",
+    )
+    found = ledger_suggest.payment_candidates(
+        [by_hand, linked],
+        Links(),
+        BANKS,
+        received=True,
+        amount=D(1250),
+        currency="DOP",
+        day=date(2026, 1, 20),
+    )
+    assert [m.fingerprint for m in found] == ["hand"]
 
 
 def _book(payments: tuple[Payment, ...] = ()) -> tuple[Ledger, dict[int, ledger.GroupState]]:

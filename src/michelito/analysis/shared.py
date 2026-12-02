@@ -32,7 +32,8 @@ if TYPE_CHECKING:
 
 PICK_WINDOW_DAYS = 120  # how far back the pickers look
 NAME_MIN_LETTERS = 4  # words of a name that count for matching descriptions
-# Credits that are never a payment from someone.
+# Credits that are never a payment from someone. Not REIMBURSEMENT: it is what linking gives a
+# credit, so one set by hand is a payment waiting for its link (a linked one has `link` set).
 NOT_REIMBURSEMENT = frozenset(
     {
         categories.SALARY,
@@ -40,7 +41,6 @@ NOT_REIMBURSEMENT = frozenset(
         categories.CARD_PAYMENT,
         categories.CURRENCY_EXCHANGE,
         categories.CRYPTO,
-        categories.REIMBURSEMENT,
     }
 )
 # Transactions that are never a shared expense: cash withdrawals, loan payments (the "AUT PAGO"
