@@ -700,13 +700,38 @@ def overdue(conn: sqlite3.Connection, today: date) -> list[Overdue]:
     for row in rows:
         ends[row[0]].append(date.fromisoformat(row[4]))
         about[row[0]] = (row[1], row[2], "".join(c for c in str(row[3]) if c.isalnum())[-4:])
+    quiet = _quiet_until(conn)
     found = []
     for key, closings in ends.items():
         unique = sorted(set(closings))
         gaps = [(b - a).days for a, b in zip(unique, unique[1:], strict=False)][-6:]
         usual = int(median(gaps)) if gaps else 31
-        expected = unique[-1] + timedelta(days=max(usual, 20))
+        expected = max(unique[-1], quiet.get(key, unique[-1])) + timedelta(days=max(usual, 20))
         if today > expected + timedelta(days=OVERDUE_TOLERANCE):
             bank, kind, ident = about[key]
             found.append(Overdue(key, bank, kind, ident, expected))
     return found
+
+
+def _quiet_until(conn: sqlite3.Connection) -> dict[str, date]:
+    """Per account, the last day it provably stood still after its newest statement: a bank
+    that has nothing to cut may not cut at all (Popular stops on an idle account). The proof is
+    a printout that starts after that statement and opens at the balance it closed with, in the
+    same currency: nothing moved until the day before the printout's first movement."""
+    marks = ", ".join("?" for _ in PRINTOUT_PARSERS)
+    rows = conn.execute(
+        "WITH official AS ("
+        "  SELECT s.account_id, s.currency, s.period_end, s.closing_balance_cents,"
+        "         row_number() OVER (PARTITION BY s.account_id, s.currency"
+        "                            ORDER BY s.period_end DESC, s.id DESC) AS newest"
+        f"  FROM statements s WHERE s.parser NOT IN ({marks})"
+        ") "
+        "SELECT a.key, min(p.period_start) FROM official o "
+        "JOIN accounts a ON a.id = o.account_id "
+        "JOIN statements p ON p.account_id = o.account_id AND p.currency = o.currency "
+        f"WHERE o.newest = 1 AND p.parser IN ({marks}) AND p.period_start > o.period_end "
+        "AND p.previous_balance_cents = o.closing_balance_cents "
+        "GROUP BY a.key",
+        (*PRINTOUT_PARSERS, *PRINTOUT_PARSERS),
+    ).fetchall()
+    return {key: date.fromisoformat(start) - timedelta(days=1) for key, start in rows}
