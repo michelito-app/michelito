@@ -44,6 +44,7 @@ from michelito.web.workspace import CURRENT
 Connection = Callable[[], AbstractContextManager[sqlite3.Connection]]
 LoadFlow = Callable[[sqlite3.Connection], Sequence[Movement]]
 AUTHOR = "claude"
+DETAIL_MAX = 200  # a failed or skipped item's reason, cut short
 
 
 class ItemOut(BaseModel):
@@ -203,7 +204,7 @@ def _detail(answer: internal.Answer) -> str:
     if isinstance(detail, list):
         detail = "; ".join(str(d.get("msg", "")) for d in detail if isinstance(d, dict))
     if isinstance(detail, str) and detail:
-        return detail[:200]
+        return detail[:DETAIL_MAX]
     return t("web.proposals.failed")
 
 
@@ -217,11 +218,13 @@ async def _apply_items(
     reason = f"{found.source}: {found.title}"[: changelog.REASON_MAX]
     outcomes: Outcomes = {}
     by_category: dict[int, list[proposals.Item]] = defaultdict(list)
+    rest: list[proposals.Item] = []
     for item in chosen:
         if item.category_only and item.scope == "transaction":
             by_category[item.category_id].append(item)
-            continue
-        outcomes[item.id] = await _apply_one(app, workspace, host, item)
+        else:
+            rest.append(item)
+    outcomes.update(await _apply_edits(app, workspace, host, rest))
     for category_id, items in by_category.items():
         answer = await internal.call(
             app,
@@ -243,7 +246,7 @@ async def _apply_items(
         skipped = {s["fingerprint"]: s.get("message", "") for s in answer.body.get("skipped", [])}
         for item in items:
             if item.fingerprint in skipped:
-                outcomes[item.id] = ("skipped", str(skipped[item.fingerprint])[:200])
+                outcomes[item.id] = ("skipped", str(skipped[item.fingerprint])[:DETAIL_MAX])
             else:
                 outcomes[item.id] = ("applied", "")
     return outcomes
@@ -261,37 +264,56 @@ def _edit_body(item: proposals.Item) -> dict[str, Any]:
     return body
 
 
-async def _apply_one(
+async def _apply_edits(
+    app: Any, workspace: Any, host: str, items: Sequence[proposals.Item]
+) -> Outcomes:
+    """The items' own fields together, on one connection (`POST /api/transaction-edits`: the
+    flow is computed once per change, not several times per change), then each one's review
+    mark. An item is applied only if every part was; a part done before a failure stays in the
+    log, undoable."""
+    editing = [item for item in items if _edit_body(item)]
+    failed: dict[int, str] = {}
+    if editing:
+        answer = await internal.call(
+            app,
+            workspace,
+            host,
+            "POST",
+            "/api/transaction-edits",
+            body={"edits": [{"fingerprint": i.fingerprint, **_edit_body(i)} for i in editing]},
+            author=AUTHOR,
+        )
+        results = answer.body.get("results") if isinstance(answer.body, dict) else None
+        if answer.status != 200 or not isinstance(results, list) or len(results) != len(editing):
+            failed = {item.id: _detail(answer) for item in editing}
+        else:
+            for item, result in zip(editing, results, strict=True):
+                if result.get("status") != "applied":
+                    failed[item.id] = str(result.get("detail") or t("web.proposals.failed"))
+    outcomes: Outcomes = {}
+    for item in items:
+        if item.id in failed:
+            outcomes[item.id] = ("failed", failed[item.id][:DETAIL_MAX])
+        elif item.review_kind is not None:
+            outcomes[item.id] = await _mark_reviewed(app, workspace, host, item)
+        else:
+            outcomes[item.id] = ("applied", "")
+    return outcomes
+
+
+async def _mark_reviewed(
     app: Any, workspace: Any, host: str, item: proposals.Item
 ) -> tuple[proposals.ItemStatus, str]:
-    """One item through the transaction's route, then its review mark: applied only if every
-    part was (a part done before a failure stays in the log, undoable)."""
-    body = _edit_body(item)
-    if body:
-        answer = await internal.call(
-            app,
-            workspace,
-            host,
-            "PATCH",
-            f"/api/transactions/{item.fingerprint}",
-            body=body,
-            author=AUTHOR,
-        )
-        if answer.status != 200:
-            return "failed", _detail(answer)
-    if item.review_kind is not None:
-        answer = await internal.call(
-            app,
-            workspace,
-            host,
-            "PUT",
-            f"/api/review/{item.review_kind}/{item.fingerprint}",
-            body={"reviewed": True},
-            author=AUTHOR,
-        )
-        if answer.status != 200:
-            return "failed", _detail(answer)
-    return "applied", ""
+    answer = await internal.call(
+        app,
+        workspace,
+        host,
+        "PUT",
+        f"/api/review/{item.review_kind}/{item.fingerprint}",
+        body={"reviewed": True},
+        author=AUTHOR,
+    )
+    return ("applied", "") if answer.status == 200 else ("failed", _detail(answer))
 
 
 async def _apply_cash(

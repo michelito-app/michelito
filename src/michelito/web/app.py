@@ -80,7 +80,7 @@ from michelito.web import loans as loans_view
 from michelito.web import one_offs as one_offs_view
 from michelito.web import pending as pending_view
 from michelito.web import receipts as receipts_view
-from michelito.web.flow_cache import FlowCache
+from michelito.web.flow_cache import ConnectionMemo, FlowCache
 from michelito.web.schemas import (
     AccountOut,
     CandidateOut,
@@ -90,6 +90,9 @@ from michelito.web.schemas import (
     DismissBody,
     DismissOut,
     EditBody,
+    EditResult,
+    EditsBody,
+    EditsOut,
     ExchangeBody,
     ExchangeOut,
     ExchangePatch,
@@ -110,6 +113,7 @@ from michelito.web.schemas import (
 from michelito.web.workspace import CURRENT, FixedProvider, Mode, Resolution, Workspace
 
 ALLOWED_HOSTS = ["127.0.0.1", "localhost"]
+EDIT_DETAIL_MAX = 200  # a refused edit's reason, cut short (`POST /api/transaction-edits`)
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 # Every method that writes needs `X-Michelito: 1`; `X-Michelito-Author` says who makes the change.
 WRITE_HEADER = "X-Michelito"
@@ -188,6 +192,7 @@ def create_app(
     app = FastAPI(title="michelito", docs_url=None, redoc_url=None, openapi_url=None)
     flows = FlowCache() if flows is None else flows
     app.state.flows = flows
+    memo = ConnectionMemo()  # the flow within one connection (`load_flow`)
 
     @app.exception_handler(migrations_v19.MigrationMismatch)
     async def migration_mismatch(request: Request, exc: Exception) -> JSONResponse:  # noqa: ARG001
@@ -216,7 +221,7 @@ def create_app(
         found = workspace()
         with perf.span("db"):
             opened = db.connect(found.database, found.key)
-        with closing(opened) as conn:
+        with closing(opened) as conn, memo.open(conn):
             if mode.on_connect is not None:
                 mode.on_connect(conn)
             with perf.span("cash"):
@@ -298,8 +303,10 @@ def create_app(
         `known`: the category catalog (by default, the database's).
 
         The flow with the database's own catalog is kept between requests while its file is
-        unchanged (`flow_cache`); never inside a transaction, whose rows may still be rolled
-        back, and never with another catalog (a preview of keywords)."""
+        unchanged (`FlowCache`) and, within one connection, while no row changed
+        (`ConnectionMemo`: a route that needs it several times computes it once); never inside
+        a transaction, whose rows may still be rolled back, and never with another catalog (a
+        preview of keywords)."""
         found = holders.of(workspace(), conn)
         day = today()
 
@@ -309,7 +316,8 @@ def create_app(
 
         if conn.in_transaction or (known is not None and known != catalog.load(conn)):
             return computed()
-        return flows.get(workspace().database, (repr(found), day), computed)
+        inputs = (repr(found), day)
+        return memo.get(conn, inputs, lambda: flows.get(workspace().database, inputs, computed))
 
     def load_spending(conn: sqlite3.Connection) -> tuple[Movement, ...]:
         """Only the expenses, with the same criteria as the Summary (holders included)."""
@@ -538,42 +546,77 @@ def create_app(
             except StopIteration:
                 raise HTTPException(404, t("web.unknown_transaction")) from None
 
+    def edit_one(conn: sqlite3.Connection, fingerprint: str, body: EditBody) -> Movement:
+        """Category, one-off flag and note of one transaction, in a single database
+        transaction with its change-log entry: an error (an HTTPException) leaves nothing half
+        done. The edited movement as it was before."""
+        flow = load_flow(conn)
+        target = find_tx(conn, fingerprint)
+        known = catalog.load(conn)
+        try:
+            chosen = categories_view.edit_target(known, body.category, body.category_id)
+            # A cash entry with a concept has it as its merchant (schema 23): its rule
+            # applies; one without a concept still corrects only itself.
+            if (
+                chosen is not None
+                and body.scope == "merchant"
+                and cash_box.is_manual(fingerprint)
+                and target.merchant == cash_box.MERCHANT
+            ):
+                raise ValueError(t("web.cash_box_self_only"))
+            found = None if chosen is None else known.by_id(chosen)
+            problem = (
+                None
+                if found is None
+                else cash_box.manual_category_error(fingerprint, target.amount, found.kind)
+            )
+            if problem is not None:
+                raise ValueError(problem)
+            with conn:
+                edit_log.edit_transaction(
+                    conn, target, known, chosen, body.one_off, body.scope, body.note, flow
+                )
+        except (links.AlreadyLinked, sqlite3.IntegrityError) as exc:
+            raise HTTPException(409, _conflict(exc)) from None
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
+        return target
+
     @app.patch("/api/transactions/{fingerprint}")
     def patch_transaction(fingerprint: str, body: EditBody) -> TxOut:
         """Category, one-off flag and note in a single database transaction: an error leaves
         nothing half done. (Sharing goes through Shared: `web.ledger_routes`.)"""
         with connection() as conn:
-            flow = load_flow(conn)
-            target = find_tx(conn, fingerprint)
-            known = catalog.load(conn)
-            try:
-                chosen = categories_view.edit_target(known, body.category, body.category_id)
-                # A cash entry with a concept has it as its merchant (schema 23): its rule
-                # applies; one without a concept still corrects only itself.
-                if (
-                    chosen is not None
-                    and body.scope == "merchant"
-                    and cash_box.is_manual(fingerprint)
-                    and target.merchant == cash_box.MERCHANT
-                ):
-                    raise ValueError(t("web.cash_box_self_only"))
-                found = None if chosen is None else known.by_id(chosen)
-                problem = (
-                    None
-                    if found is None
-                    else cash_box.manual_category_error(fingerprint, target.amount, found.kind)
-                )
-                if problem is not None:
-                    raise ValueError(problem)
-                with conn:
-                    edit_log.edit_transaction(
-                        conn, target, known, chosen, body.one_off, body.scope, body.note, flow
-                    )
-            except (links.AlreadyLinked, sqlite3.IntegrityError) as exc:
-                raise HTTPException(409, _conflict(exc)) from None
-            except ValueError as exc:
-                raise HTTPException(422, str(exc)) from None
+            target = edit_one(conn, fingerprint, body)
             return tx_out(conn, fingerprint, target.month)
+
+    @app.post("/api/transaction-edits")
+    def post_transaction_edits(body: EditsBody) -> EditsOut:
+        """Several transactions' own fields on one connection, each as
+        `PATCH /api/transactions/{fingerprint}` does it (its checks, its own change-log entry,
+        undoable on its own); a refused edit is reported and the rest go on. An accepted
+        proposal is applied through it: the flow is computed once per change, not once per
+        caller of each change's request."""
+        results: list[EditResult] = []
+        with connection() as conn:
+            for edit in body.edits:
+                try:
+                    edit_one(conn, edit.fingerprint, edit)
+                except Exception as exc:  # one edit's failure never stops (or hides) the rest
+                    if not isinstance(exc, HTTPException):
+                        if conn.in_transaction:
+                            conn.rollback()
+                        LOG.exception("an edit of a batch failed")
+                    shown = (
+                        exc.detail if isinstance(exc, HTTPException) else t("web.proposals.failed")
+                    )
+                    detail = str(shown)[:EDIT_DETAIL_MAX]
+                    results.append(
+                        EditResult(fingerprint=edit.fingerprint, status="failed", detail=detail)
+                    )
+                    continue
+                results.append(EditResult(fingerprint=edit.fingerprint, status="applied"))
+        return EditsOut(results=results)
 
     def track_tx(
         conn: sqlite3.Connection, kind: str, target: Movement

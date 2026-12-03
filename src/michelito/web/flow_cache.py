@@ -23,9 +23,11 @@ The caller must not use it inside a transaction: a load would see rows that may 
 from __future__ import annotations
 
 import os
+import sqlite3
 import threading
 import time
-from collections.abc import Callable, Hashable
+from collections.abc import Callable, Hashable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TypeVar
@@ -181,3 +183,44 @@ class FlowCache:
             by_age = sorted(self._entries, key=lambda other: self._entries[other].used)
             for other in by_age[: max(0, len(by_age) - self._max_entries)]:
                 self._drop(other)
+
+
+class ConnectionMemo:
+    """The flow computed on an open connection, reused by the next callers of that connection
+    while the database is provably the same: no row changed by this connection
+    (`total_changes`) and no commit by another one (`PRAGMA data_version`). A route that needs
+    the flow several times (to find a row, to edit it, to answer with it) computes it once per
+    state of the database instead of once per caller, even when `FlowCache` cannot keep it (a
+    file written in the last seconds).
+
+    Only connections opened with `open` are memoized, and only outside a transaction: rows not
+    committed yet may be rolled back. The value goes away when the connection closes."""
+
+    def __init__(self) -> None:
+        self._entries: dict[int, tuple[Hashable, object] | None] = {}
+
+    def __len__(self) -> int:
+        return len(self._entries)
+
+    @contextmanager
+    def open(self, conn: sqlite3.Connection) -> Iterator[None]:
+        key = id(conn)
+        self._entries[key] = None
+        try:
+            yield
+        finally:
+            self._entries.pop(key, None)
+
+    def get(self, conn: sqlite3.Connection, inputs: Hashable, load: Callable[[], Value]) -> Value:
+        key = id(conn)
+        if key not in self._entries or conn.in_transaction:
+            return load()
+        version = conn.execute("PRAGMA data_version").fetchone()[0]
+        state = (conn.total_changes, version, inputs)
+        kept = self._entries[key]
+        if kept is not None and kept[0] == state:
+            return kept[1]  # type: ignore[return-value]
+        value = load()
+        if not conn.in_transaction:
+            self._entries[key] = (state, value)
+        return value

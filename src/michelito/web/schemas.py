@@ -27,6 +27,7 @@ from michelito.web import recurring as recurring_view
 from michelito.web import summary as summary_view
 from michelito.web.installments import Tag
 from michelito.web.loans import Tag as LoanTag
+from michelito.web.proposals import ITEMS_MAX as EDITS_MAX  # an accepted proposal's items
 from michelito.web.receipts import ReceiptView
 from michelito.web.recurring_schemas import GroupKey
 from michelito.web.transactions import TxView
@@ -907,6 +908,24 @@ class EditBody(BaseModel):
     one_off: bool | None = None
     scope: Literal["transaction", "merchant"] = "transaction"
     note: str | None = Field(default=None, max_length=corrections.NOTE_MAX)  # "" clears it
+
+
+class EditItem(EditBody):
+    fingerprint: Annotated[str, Field(min_length=1, max_length=64)]
+
+
+class EditsBody(BaseModel):
+    edits: list[EditItem] = Field(min_length=1, max_length=EDITS_MAX)
+
+
+class EditResult(BaseModel):
+    fingerprint: str
+    status: Literal["applied", "failed"]
+    detail: str = ""
+
+
+class EditsOut(BaseModel):
+    results: list[EditResult]
 
 
 Person = Annotated[str, Field(max_length=links.PERSON_MAX)]
