@@ -120,6 +120,18 @@ class ImportRow:
 
 
 @dataclass(frozen=True)
+class SharedItem:
+    """An item of a `shared` proposal (schema 34): a group with its expenses and payments
+    (`plan`, the JSON of `web.ledger_batch.BatchBody`; see `web.proposals_shared`)."""
+
+    id: int
+    reason: str
+    plan: str
+    status: ItemStatus
+    message: str
+
+
+@dataclass(frozen=True)
 class StatementSummary:
     """The statement of a `statement` proposal, without its rows."""
 
@@ -144,6 +156,7 @@ class Proposal:
     account_key: str = ""
     rows: tuple[ImportRow, ...] = ()
     statement: StatementSummary | None = None
+    shared: tuple[SharedItem, ...] = ()
 
 
 def plain(text: str, limit: int) -> str:
@@ -205,6 +218,31 @@ def _flag(value: bool | None) -> int | None:
     return None if value is None else int(value)
 
 
+def open_proposal(
+    conn: sqlite3.Connection, source: str, title: str, explanation: str, kind: str = "category"
+) -> int:
+    """Insert an open proposal (inside the caller's transaction); its id. `ProposalError` if
+    the title is empty or the account already has `OPEN_MAX` open proposals."""
+    shown_title = plain(title, TITLE_MAX)
+    if not shown_title:
+        raise ProposalError("title")
+    count = conn.execute("SELECT COUNT(*) FROM ai_proposals WHERE status = 'open'").fetchone()
+    if int(count[0]) >= OPEN_MAX:
+        raise ProposalError("too_many_open")
+    cursor = conn.execute(
+        "INSERT INTO ai_proposals (created_at, source, title, explanation, kind) "
+        "VALUES (?, ?, ?, ?, ?)",
+        (
+            changelog.now().isoformat(timespec="seconds"),
+            plain(source, SOURCE_MAX) or "MCP",
+            shown_title,
+            plain(explanation, EXPLANATION_MAX),
+            kind,
+        ),
+    )
+    return int(cursor.lastrowid or 0)
+
+
 def propose(
     conn: sqlite3.Connection,
     flow: Sequence[Movement],
@@ -215,25 +253,12 @@ def propose(
 ) -> int:
     """Save one open proposal (in its own transaction); its id. `ProposalError` if anything in
     it does not hold, or the account already has `OPEN_MAX` open proposals."""
-    shown_title = plain(title, TITLE_MAX)
-    if not shown_title:
+    if not plain(title, TITLE_MAX):
         raise ProposalError("title")
     known = catalog.load(conn)
     checked = _check(changes, flow, known)
     with conn:
-        count = conn.execute("SELECT COUNT(*) FROM ai_proposals WHERE status = 'open'").fetchone()
-        if int(count[0]) >= OPEN_MAX:
-            raise ProposalError("too_many_open")
-        cursor = conn.execute(
-            "INSERT INTO ai_proposals (created_at, source, title, explanation) VALUES (?, ?, ?, ?)",
-            (
-                changelog.now().isoformat(timespec="seconds"),
-                plain(source, SOURCE_MAX) or "MCP",
-                shown_title,
-                plain(explanation, EXPLANATION_MAX),
-            ),
-        )
-        proposal_id = int(cursor.lastrowid or 0)
+        proposal_id = open_proposal(conn, source, title, explanation)
         conn.executemany(
             "INSERT INTO ai_proposal_items (proposal_id, kind, fingerprint, category_id, scope, "
             "reason, day, merchant, description, amount_cents, currency, from_category, "
@@ -321,6 +346,7 @@ def _build(conn: sqlite3.Connection, found: Sequence[sqlite3.Row]) -> list[Propo
     items: dict[int, list[Item]] = {i: [] for i in ids}
     rows: dict[int, list[ImportRow]] = {i: [] for i in ids}
     statements: dict[int, StatementSummary] = {}
+    shared: dict[int, list[SharedItem]] = {i: [] for i in ids}
     if ids:
         marks = ",".join("?" * len(ids))
         for row in conn.execute(
@@ -331,6 +357,14 @@ def _build(conn: sqlite3.Connection, found: Sequence[sqlite3.Row]) -> list[Propo
             f"SELECT {_ROW} FROM ai_import_rows WHERE proposal_id IN ({marks}) ORDER BY id", ids
         ):
             rows[row["proposal_id"]].append(_row(row))
+        for row in conn.execute(
+            "SELECT id, proposal_id, reason, plan, status, message FROM ai_shared_items "
+            f"WHERE proposal_id IN ({marks}) ORDER BY id",
+            ids,
+        ):
+            shared[row["proposal_id"]].append(
+                SharedItem(row["id"], row["reason"], row["plan"], row["status"], row["message"])
+            )
         for row in conn.execute(
             "SELECT proposal_id, period_start, period_end, currencies, transactions, "
             f"document_status FROM ai_import_statements WHERE proposal_id IN ({marks})",
@@ -357,6 +391,7 @@ def _build(conn: sqlite3.Connection, found: Sequence[sqlite3.Row]) -> list[Propo
             r["account_key"],
             tuple(rows[r["id"]]),
             statements.get(r["id"]),
+            tuple(shared[r["id"]]),
         )
         for r in found
     ]
@@ -436,6 +471,15 @@ def finish(
         )
         conn.executemany(
             "UPDATE ai_proposal_items SET status = ?, message = ? WHERE id = ? AND proposal_id = ?",
+            [(state, message, item, proposal_id) for item, (state, message) in outcomes.items()],
+        )
+        conn.execute(
+            "UPDATE ai_shared_items SET status = 'skipped' WHERE proposal_id = ? "
+            "AND status = 'open'",
+            (proposal_id,),
+        )
+        conn.executemany(
+            "UPDATE ai_shared_items SET status = ?, message = ? WHERE id = ? AND proposal_id = ?",
             [(state, message, item, proposal_id) for item, (state, message) in outcomes.items()],
         )
         conn.execute(

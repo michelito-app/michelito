@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 from michelito import db
 from michelito.hosted.connector import CLAUDE_CALLBACKS, s256
 from tests.hosted_helpers import WRITE, Hosted, hosted
-from tests.test_spending import seed
+from tests.test_spending import _add_bank_rows, seed
 
 ALICE = "alice@example.com"
 URL = "https://app.example"
@@ -515,3 +515,84 @@ def test_onboarding_guides_through_the_top_merchants_until_they_are_handled(
     assert left == {m["merchant"] for m in pending if m["category_id"] is None}
     if not left:
         assert after["stage"] in ("checklist", "done")
+
+
+# Shared (round B).
+
+
+def _shared_fingerprints(h: Hosted, alice: TestClient) -> tuple[str, str]:
+    """The synthetic supermarket expense and a made-up friend's transfer (added here)."""
+    account = h.service.store.account_by_email(ALICE)
+    workspace = h.service.workspace_of(account)
+    with closing(db.connect(workspace.database, workspace.key)) as conn:
+        _add_bank_rows(conn, [("2026-01-20", "TOKE DE ROSA FICTICIA", "credit", "100000")])
+    found = {}
+    for month in ("2025-12", "2026-01"):
+        for item in alice.get("/api/transactions", params={"month": month}).json()["items"]:
+            for text in ("SUPERMERCADO FICTICIO", "TOKE DE ROSA FICTICIA"):
+                if item["description"].startswith(text):
+                    found[text] = item["fingerprint"]
+    return found["SUPERMERCADO FICTICIO"], found["TOKE DE ROSA FICTICIA"]
+
+
+def test_a_shared_proposal_waits_in_review_and_applies_as_claude(
+    h: Hosted, alice: TestClient
+) -> None:
+    _, token = _connect(h, alice)
+    expense, transfer = _shared_fingerprints(h, alice)
+    rosa = {"name": "Rosa Ficticia", "alias": "ROSA FICTICIA"}
+    names = {t["name"] for t in _rpc(h, token, "tools/list")["result"]["tools"]}
+    assert "propose_shared_changes" in names
+
+    sent = _tool(
+        h,
+        token,
+        "propose_shared_changes",
+        title="Cena",
+        items=[
+            {
+                "new_group": {"name": "Cena"},
+                "expenses": [{"fingerprint": expense, "people": [rosa]}],
+                "payments": [{"fingerprint": transfer, "person": rosa}],
+                "reason": "Rosa paid her half",
+            }
+        ],
+    )
+
+    assert sent["items"] == 1 and sent["link"].startswith(URL + "/review?proposal=")
+    assert alice.get("/api/shared").json()["groups"] == []
+    (proposal,) = alice.get("/api/proposals").json()
+    (item,) = proposal["shared"]
+    assert item["preview"]["people"][0]["new"] is True
+    applied = alice.post(
+        f"/api/proposals/{proposal['id']}/apply", json={"item_ids": [item["id"]]}, headers=WRITE
+    )
+    assert applied.status_code == 200, applied.text
+    assert applied.json()["shared"][0]["status"] == "applied"
+    assert [g["name"] for g in alice.get("/api/shared").json()["groups"]] == ["Cena"]
+    assert alice.get("/api/log").json()["items"][0]["author"] == "claude"
+
+
+def test_a_shared_proposal_that_would_not_apply_tells_the_ai_why(
+    h: Hosted, alice: TestClient
+) -> None:
+    _, token = _connect(h, alice)
+    expense, _ = _shared_fingerprints(h, alice)
+
+    def refused(items: Any) -> str:
+        result = _rpc(
+            h,
+            token,
+            "tools/call",
+            {"name": "propose_shared_changes", "arguments": {"title": "x", "items": items}},
+        )["result"]
+        assert result["isError"]
+        return str(result["content"][0]["text"])
+
+    assert "group_id or new_group" in refused([{"expenses": [{"fingerprint": expense}]}])
+    assert "Extra inputs" in refused([{"group_id": 1, "who": "x"}])
+    misspelled = {"fingerprint": expense, "people": [{"contactId": 5, "name": "Ana"}]}
+    assert "Extra inputs" in refused([{"new_group": {"name": "X"}, "expenses": [misspelled]}])
+    unknown = [{"new_group": {"name": "X"}, "expenses": [{"fingerprint": "nope"}]}]
+    assert refused(unknown).startswith("not saved: invalid_item")
+    assert alice.get("/api/proposals").json() == []

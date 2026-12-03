@@ -3,9 +3,10 @@
 Each read tool is one of the app's own `GET /api` routes, called in the same process for the
 connection's account (`web.internal`), so the AI reads exactly what the person sees; the answer
 goes through `hosted.redact` before it leaves. `READ_TOOLS` is the whole list: no other route can
-be reached. The only tool that writes, `propose_transaction_changes` (and its older alias
-`propose_category_changes`), saves a proposal for Review (`web.proposals`) and changes nothing
-in the ledger.
+be reached. The tools that write only save a proposal for Review and change nothing in the
+ledger: `propose_transaction_changes` (and its older alias `propose_category_changes`,
+`web.proposals`) here, `propose_shared_changes` in `hosted.mcp_shared_tools` and the imports in
+`hosted.mcp_import_tools`.
 
 Tool names, descriptions and schemas are in English: they are for the model, not the person.
 """

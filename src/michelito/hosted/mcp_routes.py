@@ -8,7 +8,8 @@ limited per source network (an expired but well-formed token does not count: Cla
 from shared addresses) and each `tools/call` per connection.
 
 JSON-RPC methods: `initialize`, `ping`, `tools/list` and `tools/call` (`hosted.mcp_tools`, the
-import tools in `hosted.mcp_import_tools` and the onboarding one in `hosted.onboarding_guide`);
+import tools in `hosted.mcp_import_tools`, the Shared one in `hosted.mcp_shared_tools` and the
+onboarding one in `hosted.onboarding_guide`);
 notifications are accepted and answered with 202. A tool's failure is a result with
 `isError` (the AI reads why); a malformed message is a JSON-RPC error. Each call is logged with
 the tool's name and outcome only: never its arguments or answer.
@@ -33,11 +34,11 @@ from starlette.types import ASGIApp
 from michelito import config
 from michelito.analysis.spending import Movement
 from michelito.demo import network
-from michelito.hosted import mcp_import_tools, mcp_tools, onboarding_guide, redact
+from michelito.hosted import mcp_import_tools, mcp_shared_tools, mcp_tools, onboarding_guide, redact
 from michelito.hosted.auth import SignIn
 from michelito.hosted.connector import ACCESS_PREFIX, Caller, Connector
 from michelito.hosted.limits import Window
-from michelito.web import imports, internal, proposals
+from michelito.web import imports, internal, proposals, proposals_shared
 from michelito.web.workspace import CURRENT, Resolution
 
 log = logging.getLogger(__name__)
@@ -52,7 +53,8 @@ INSTRUCTIONS = (
     "Michelito holds the person's personal finances (Dominican Republic: DOP and USD). Read "
     "with the tools; amounts are in cents. You cannot change anything directly: to change "
     "a transaction (its category, note, one-off flag or a review mark) use "
-    "propose_transaction_changes, and to bring in transactions (a statement "
+    "propose_transaction_changes; to share expenses in a group or record someone's payment, "
+    "propose_shared_changes; and to bring in transactions (a statement "
     "Michelito could not read, loose charges, cash) the import_ tools; give the person the "
     "link they return, so they approve it in Michelito. When the person wants to set up "
     "Michelito, call get_onboarding and follow its guide. "
@@ -294,6 +296,26 @@ def _saved(ctx: Context, proposal_id: int, extra: dict[str, Any]) -> dict[str, A
     )
 
 
+async def run_shared(ctx: Context, arguments: Any) -> dict[str, Any]:
+    """`propose_shared_changes`: checked, dry-run and saved as a `shared` proposal."""
+    try:
+        title, explanation, changes = mcp_shared_tools.changes_of(arguments)
+    except mcp_tools.ToolInputError as error:
+        return _text(str(error), is_error=True)
+
+    def save() -> int:
+        with ctx.connection() as conn:
+            return proposals_shared.propose(
+                conn, ctx.load_flow(conn), ctx.caller.client_name, title, explanation, changes
+            )
+
+    try:
+        proposal_id = await anyio.to_thread.run_sync(save)
+    except proposals.ProposalError as error:
+        return _text(f"not saved: {error}", is_error=True)
+    return _saved(ctx, proposal_id, {"items": len(changes)})
+
+
 async def run_import(ctx: Context, name: str, arguments: Any) -> dict[str, Any]:
     """`import_statement`, `import_provisional_charges` or `import_cash_entries`: checked, then
     saved as a proposal (`web.imports`). Refusals carry only codes and the AI's own numbers."""
@@ -358,6 +380,8 @@ async def call_tool(ctx: Context, params: Any) -> dict[str, Any]:
     arguments = params.get("arguments")
     if name in mcp_tools.PROPOSE_NAMES:
         result = await run_propose(ctx, name, arguments)
+    elif name == mcp_shared_tools.NAME:
+        result = await run_shared(ctx, arguments)
     elif name in mcp_import_tools.NAMES:
         result = await run_import(ctx, name, arguments)
     elif name == onboarding_guide.NAME:
@@ -400,6 +424,7 @@ async def handle(ctx: Context, message: Any) -> dict[str, Any] | None:
         tools = [
             *mcp_tools.descriptors(),
             *mcp_import_tools.descriptors(),
+            mcp_shared_tools.descriptor(),
             *onboarding_guide.descriptors(),
         ]
         return _result(message_id, {"tools": tools})

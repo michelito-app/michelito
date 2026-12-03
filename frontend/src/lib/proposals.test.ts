@@ -4,15 +4,22 @@ import {
   type ImportRow,
   type Proposal,
   type ProposalItem,
+  type SharedItem,
+  afterLine,
   initialTicks,
   itemChanges,
   kindLine,
   openProposals,
   outcomeLine,
+  paymentLine,
   proposalsLine,
   selectableIds,
+  sharedHeading,
+  sharesLine,
   withChosenFirst,
 } from './proposals'
+import { formatMoney } from './links'
+import type { Entry, Member, Payment } from './sharedApi'
 
 function item(id: number, status: ProposalItem['status']): ProposalItem {
   return {
@@ -52,6 +59,7 @@ function proposal(id: number, status: Proposal['status'], items: ProposalItem[] 
     items,
     rows: [],
     statement: null,
+    shared: [],
   }
 }
 
@@ -171,5 +179,80 @@ describe('itemChanges', () => {
       { kind: 'oneOff', text: t('connector.proposals.oneOffOff') },
       { kind: 'review', text: t('connector.proposals.reviewed', { kind: t('review.kind.priceUp') }) },
     ])
+  })
+})
+
+function sharedItem(id: number, error: string | null = null, status: SharedItem['status'] = 'open'): SharedItem {
+  return {
+    id,
+    reason: 'Rosa paid her half',
+    status,
+    message: '',
+    preview: {
+      error,
+      group_id: null,
+      group_name: 'Cena inventada',
+      new_group: true,
+      people: [{ contact_id: null, name: 'Rosa Ficticia', new: true, joins: false }],
+      entries: [],
+      payments: [],
+      after: [],
+    },
+  }
+}
+
+function member(cents: number[]): Member {
+  return {
+    id: 2,
+    name: 'Rosa Ficticia',
+    is_me: false,
+    written_off: false,
+    balance: cents.map((c, i) => ({ currency: i === 0 ? 'DOP' : 'USD', cents: c })),
+    leftover: [],
+    leftover_settled: true,
+    total: null,
+  }
+}
+
+describe('shared proposals', () => {
+  const shared: Proposal = { ...proposal(9, 'open'), kind: 'shared', shared: [sharedItem(1), sharedItem(2, 'already in another group')] }
+
+  it('ticks every group that still applies and counts groups', () => {
+    expect(selectableIds(shared)).toEqual([1, 2])
+    expect(initialTicks(shared)).toEqual([1])
+    expect(kindLine(shared)).toBe(t('connector.proposals.kind.shared', { count: 2 }))
+  })
+
+  it('counts the outcome of each group', () => {
+    const done: Proposal = { ...shared, status: 'applied', shared: [sharedItem(1, null, 'applied'), sharedItem(2, null, 'failed')] }
+    expect(outcomeLine(done)).toBe(
+      [t('connector.proposals.outcome.applied', { count: 1 }), t('connector.proposals.outcome.failed', { count: 1 })].join(' · '),
+    )
+  })
+
+  it('names a new group or the existing one', () => {
+    const preview = sharedItem(1).preview!
+    expect(sharedHeading(preview)).toBe(t('connector.proposals.shared.newGroup', { name: 'Cena inventada' }))
+    expect(sharedHeading({ ...preview, new_group: false, group_id: 4 })).toBe(
+      t('connector.proposals.shared.inGroup', { name: 'Cena inventada' }),
+    )
+  })
+
+  it('says everyone’s share, who paid whom and the balance after', () => {
+    const entry = {
+      currency: 'DOP',
+      splits: [
+        { contact_id: 1, name: 'me', is_me: true, cents: 100000 },
+        { contact_id: 2, name: 'Rosa Ficticia', is_me: false, cents: 100000 },
+      ],
+    } as Entry
+    const share = formatMoney(100000, 'DOP')
+    expect(sharesLine(entry)).toBe(`${t('shared.you')} ${share} · Rosa Ficticia ${share}`)
+    const paid = { to_me: true, from_name: 'Rosa Ficticia', to_name: 'me', amount_cents: 100000, currency: 'DOP' } as Payment
+    expect(paymentLine(paid)).toContain('Rosa Ficticia')
+    expect(paymentLine({ ...paid, to_me: false, to_name: 'Ana' })).toContain('Ana')
+    expect(afterLine(member([]))).toBe(t('connector.proposals.shared.even', { name: 'Rosa Ficticia' }))
+    expect(afterLine(member([50000]))).toContain(t('connector.proposals.shared.owesYou', { name: 'Rosa Ficticia', amount: '' }).trim())
+    expect(afterLine(member([-50000]))).not.toContain('-')
   })
 })

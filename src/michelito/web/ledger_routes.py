@@ -29,7 +29,7 @@ from michelito.analysis import (
 from michelito.analysis.links import AlreadyLinked, LinkError
 from michelito.analysis.spending import Movement
 from michelito.i18n import t
-from michelito.web import ledger_credit_routes, ledger_view
+from michelito.web import ledger_batch, ledger_batch_routes, ledger_credit_routes, ledger_view
 from michelito.web import links as links_view
 from michelito.web.ledger_schemas import (
     AfterOut,
@@ -305,18 +305,7 @@ def register(  # noqa: C901, PLR0915 (one closure per route, like `web.app`)
         return found
 
     def person_id(conn: sqlite3.Connection, person: NewPerson) -> int:
-        if person.contact_id is not None:
-            if (
-                conn.execute("SELECT 1 FROM contacts WHERE id = ?", (person.contact_id,)).fetchone()
-                is None
-            ):
-                raise LookupError(t("analysis.ledger.unknown_contact", id=person.contact_id))
-            if person.alias:
-                ledger_store.add_alias(conn, person.contact_id, person.alias)
-            return person.contact_id
-        if not person.name:
-            raise LinkError(t("analysis.ledger.name_required"))
-        return ledger_store.contact_for(conn, person.name, person.alias)
+        return ledger_batch.person_id(conn, person)
 
     # --- Reading ------------------------------------------------------------------------
 
@@ -851,4 +840,7 @@ def register(  # noqa: C901, PLR0915 (one closure per route, like `web.app`)
         ledger_credit_routes.Helpers(
             tracked, person_id, payment_tx, group_response, _day, load_book
         ),
+    )
+    ledger_batch_routes.register(
+        app, connection, load_flow, tracked, group_response, _group_name, errors
     )

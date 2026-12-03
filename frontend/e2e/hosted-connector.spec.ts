@@ -176,6 +176,39 @@ test('a note, the one-off flag and a review mark wait in Review, then apply', as
   expect(changed).toMatchObject({ note: 'Dinner with friends', one_off: true })
 })
 
+test('a shared expense proposed by Claude shows its group and people, then applies whole', async ({ page, baseURL }, info) => {
+  await signInPastTheGate(page, info)
+  const { tool } = await connectClaude(page, baseURL!)
+  const listed = (await tool('list_transactions', { kind: 'expense' })).data as {
+    items: { fingerprint: string; link: string; amount_cents: number }[]
+  }
+  const row = listed.items.find((r) => r.link === '' && r.amount_cents > 0)!
+  const sent = await tool('propose_shared_changes', {
+    title: 'Dinner with a friend',
+    items: [
+      {
+        new_group: { name: 'Made-up dinner' },
+        expenses: [{ fingerprint: row.fingerprint, people: [{ name: 'Rosa Ficticia' }] }],
+        reason: 'Split in half',
+      },
+    ],
+  })
+
+  await openLink(page, sent.link)
+  const proposal = page.getByTestId('proposal').filter({ hasText: 'Dinner with a friend' })
+  const item = proposal.getByTestId('proposal-shared')
+  await expect(item).toContainText(t('connector.proposals.shared.newGroup', { name: 'Made-up dinner' }))
+  await expect(item.getByTestId('proposal-shared-people')).toContainText(t('connector.proposals.shared.newPerson'))
+  await expect(item.getByTestId('proposal-shared-entry')).toHaveCount(1)
+  await expect(item.getByTestId('proposal-shared-after')).toContainText('Rosa Ficticia')
+  await proposal.getByRole('button', { name: t('connector.proposals.applyShared', { count: 1 }) }).click()
+  await expect(page.getByTestId('proposals').getByRole('status').first()).toContainText(
+    t('connector.proposals.outcome.applied', { count: 1 }),
+  )
+  const shared = (await (await page.request.get('/api/shared')).json()) as { groups: { name: string }[] }
+  expect(shared.groups.map((g) => g.name)).toEqual(['Made-up dinner'])
+})
+
 test('import cash, pending charges and a statement through Claude, approved in Review', async ({ page, baseURL }, info) => {
   await signInPastTheGate(page, info)
   const { claude, tool } = await connectClaude(page, baseURL!)

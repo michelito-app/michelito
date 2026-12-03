@@ -987,7 +987,7 @@ def create_app(
     reserve_routes.register(app, connection, load_flow, parse_accounts, today)
     insight_routes.register(app, connection, load_flow, lambda: holders.of(workspace()))
     dossier_routes.register(app, connection, load_flow)
-    proposal_routes.register(app, connection, load_flow)
+    proposal_routes.register(app, connection, load_flow, today)
     if mode.register is not None:
         mode.register(app, connection, load_flow)
 

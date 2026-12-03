@@ -11,7 +11,9 @@
   A statement (`web.imports`) is stored whole, like a document (if it no longer squares or is
   already stored, 409 and the proposal stays open); provisional charges become provisionals of
   their account (`alerts`, confirmed by their statement); cash rows go through
-  `POST /api/cash-box/entries` as `claude`, one entry each.
+  `POST /api/cash-box/entries` as `claude`, one entry each; a `shared` item (a group with its
+  expenses and payments, `web.proposals_shared`) is one `POST /api/shared/batch` as `claude`
+  (one change in the log, all or nothing). An open `shared` item is shown with a dry run of it.
 - `POST /api/proposals/{id}/dismiss`: answer it without changing anything.
 
 409 if the proposal was already answered or is being applied (it is claimed first, so two
@@ -24,6 +26,7 @@ import sqlite3
 from collections import defaultdict
 from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager
+from datetime import date
 from typing import Any
 
 import anyio
@@ -34,7 +37,8 @@ from michelito.analysis import accounts as account_data
 from michelito.analysis import cash_box, catalog, changelog
 from michelito.analysis.spending import Movement
 from michelito.i18n import t
-from michelito.web import imports, internal, proposals
+from michelito.web import imports, internal, proposals, proposals_shared
+from michelito.web.proposals_shared import SharedItemOut
 from michelito.web.workspace import CURRENT
 
 Connection = Callable[[], AbstractContextManager[sqlite3.Connection]]
@@ -108,6 +112,7 @@ class ProposalOut(BaseModel):
     items: list[ItemOut]
     rows: list[RowOut]
     statement: StatementOut | None
+    shared: list[SharedItemOut] = []
 
     @classmethod
     def of(
@@ -338,12 +343,61 @@ def _document_outcome(status: str) -> tuple[proposals.ItemStatus, str]:
     return "failed", t("web.proposals.failed")
 
 
-def register(app: FastAPI, connection: Connection, load_flow: LoadFlow) -> None:  # noqa: ARG001
+async def _apply_shared(
+    app: Any, request: Request, chosen: Sequence[proposals.SharedItem]
+) -> Outcomes:
+    """Each chosen item through the batch route (one change in the log each, all or nothing)."""
+    workspace = CURRENT.get()
+    if workspace is None:
+        raise HTTPException(401, t("web.no_session"))
+    host = request.headers.get("host", "localhost")
+    outcomes: Outcomes = {}
+    for item in chosen:
+        plan = proposals_shared.plan_of(item)
+        if plan is None:
+            outcomes[item.id] = ("failed", t("web.proposals.failed"))
+            continue
+        answer = await internal.call(
+            app,
+            workspace,
+            host,
+            "POST",
+            "/api/shared/batch",
+            body=plan.model_dump(mode="json", exclude_defaults=True),
+            author=AUTHOR,
+        )
+        outcomes[item.id] = ("applied", "") if answer.status == 201 else ("failed", _detail(answer))
+    return outcomes
+
+
+def register(
+    app: FastAPI,
+    connection: Connection,
+    load_flow: LoadFlow,
+    today: Callable[[], date] = date.today,
+) -> None:
     def labels(conn: sqlite3.Connection) -> dict[str, str]:
         return {info.key: info.label for info in account_data.account_infos(conn)}
 
+    def shared_out(conn: sqlite3.Connection, found: proposals.Proposal) -> list[SharedItemOut]:
+        flow = load_flow(conn) if found.status == "open" else ()
+        return [
+            SharedItemOut(
+                id=item.id,
+                reason=item.reason,
+                status=item.status,
+                message=item.message,
+                preview=proposals_shared.preview(conn, flow, item, today())
+                if found.status == "open"
+                else None,
+            )
+            for item in found.shared
+        ]
+
     def out(conn: sqlite3.Connection, found: proposals.Proposal) -> ProposalOut:
         shown = ProposalOut.of(found, catalog.load(conn), labels(conn))
+        if found.kind == "shared":
+            return shown.model_copy(update={"shared": shared_out(conn, found)})
         if shown.statement is None:
             return shown
         summaries = imports.section_summaries(
@@ -411,6 +465,9 @@ def register(app: FastAPI, connection: Connection, load_flow: LoadFlow) -> None:
             if state == "failed":  # it no longer squares: stays open, to dismiss
                 raise _Refused(message)
             return {}, {}  # stored, or already stored: answered either way
+        if found.kind == "shared":
+            chosen_shared = [i for i in found.shared if i.id in wanted]
+            return await _apply_shared(app, request, chosen_shared), {}
         rows = [r for r in found.rows if r.id in wanted]
         if found.kind == "cash":
             return await _apply_cash(app, request, rows), {}
@@ -425,7 +482,9 @@ def register(app: FastAPI, connection: Connection, load_flow: LoadFlow) -> None:
     async def post_apply(proposal_id: int, body: ApplyBody, request: Request) -> ProposalOut:
         found = await anyio.to_thread.run_sync(read_open, proposal_id)
         wanted = set(body.item_ids)
-        known_ids = {i.id for i in found.items} | {r.id for r in found.rows}
+        known_ids = (
+            {i.id for i in found.items} | {r.id for r in found.rows} | {s.id for s in found.shared}
+        )
         if not wanted <= known_ids:
             raise HTTPException(422, t("web.proposals.unknown_item"))
         if not await anyio.to_thread.run_sync(claim, proposal_id):

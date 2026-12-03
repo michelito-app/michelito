@@ -4,7 +4,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { t } from '@/i18n'
 import { type ReviewKind, request } from '@/lib/api'
+import { formatMoney } from '@/lib/links'
 import { KIND_LABELS } from '@/lib/review'
+import type { Entry, Member, Payment } from '@/lib/sharedApi'
 
 export const proposalsKey = ['proposals'] as const
 
@@ -67,7 +69,36 @@ export interface StatementInfo {
   sections: StatementSection[]
 }
 
-export type ProposalKind = 'category' | 'statement' | 'provisional' | 'cash'
+/** Someone a shared item names: an existing person, or a new one (created when applied). */
+export interface SharedPerson {
+  contact_id: number | null // null: new
+  name: string
+  new: boolean
+  joins: boolean // not yet a member of the existing group
+}
+
+/** What a shared item would do, from a dry run on the server (`error`: it no longer applies). */
+export interface SharedPreview {
+  error: string | null
+  group_id: number | null // the existing group (null for a new one)
+  group_name: string
+  new_group: boolean
+  people: SharedPerson[]
+  entries: Entry[]
+  payments: Payment[]
+  after: Member[] // each person's balance in the group once applied
+}
+
+/** One group of a shared proposal: its expenses and payments, applied whole. */
+export interface SharedItem {
+  id: number
+  reason: string
+  status: ItemStatus
+  message: string
+  preview: SharedPreview | null // only while the proposal is open
+}
+
+export type ProposalKind = 'category' | 'statement' | 'provisional' | 'cash' | 'shared'
 
 export interface Proposal {
   id: number
@@ -82,6 +113,7 @@ export interface Proposal {
   items: ProposalItem[]
   rows: ImportRow[]
   statement: StatementInfo | null
+  shared: SharedItem[]
 }
 
 export function useProposals() {
@@ -103,15 +135,19 @@ export function openProposals(all: readonly Proposal[]): Proposal[] {
   return all.filter((p) => p.status === 'open')
 }
 
-/** What can be ticked: the changes or the loose rows (a statement goes whole: none). */
+/** What can be ticked: the changes, the groups or the loose rows (a statement goes whole:
+ * none). */
 export function selectableIds(proposal: Proposal): number[] {
   if (proposal.kind === 'category') return proposal.items.map((i) => i.id)
+  if (proposal.kind === 'shared') return proposal.shared.map((i) => i.id)
   return proposal.rows.map((r) => r.id)
 }
 
-/** Ticked at first: every change, and every loose row except possible duplicates. */
+/** Ticked at first: every change, every group that still applies, and every loose row except
+ * possible duplicates. */
 export function initialTicks(proposal: Proposal): number[] {
   if (proposal.kind === 'category') return proposal.items.map((i) => i.id)
+  if (proposal.kind === 'shared') return proposal.shared.filter((i) => !i.preview?.error).map((i) => i.id)
   return proposal.rows.filter((r) => !r.duplicate_of).map((r) => r.id)
 }
 
@@ -125,6 +161,8 @@ export function kindLine(proposal: Proposal): string {
       return t('connector.proposals.kind.provisional', { account: proposal.account_label })
     case 'cash':
       return t('connector.proposals.kind.cash')
+    case 'shared':
+      return t('connector.proposals.kind.shared', { count: proposal.shared.length })
     default:
       return t('connector.proposals.changes', { count: proposal.items.length })
   }
@@ -155,7 +193,7 @@ export function outcomeLine(proposal: Proposal): string {
       ? t('connector.proposals.statementAlready')
       : t('connector.proposals.statementSaved')
   }
-  const all = [...proposal.items, ...proposal.rows]
+  const all = [...proposal.items, ...proposal.rows, ...(proposal.shared ?? [])]
   const count = (status: ItemStatus) => all.filter((i) => i.status === status).length
   return [
     t('connector.proposals.outcome.applied', { count: count('applied') }),
@@ -205,4 +243,41 @@ export function itemChanges(item: ProposalItem): ItemChange[] {
     lines.push({ kind: 'review', text })
   }
   return lines
+}
+
+/** A shared item's heading: a new group or the existing one it adds to. */
+export function sharedHeading(preview: SharedPreview): string {
+  return preview.new_group
+    ? t('connector.proposals.shared.newGroup', { name: preview.group_name })
+    : t('connector.proposals.shared.inGroup', { name: preview.group_name })
+}
+
+function who(name: string, isMe: boolean): string {
+  return isMe ? t('shared.you') : name
+}
+
+/** "You RD$ 1,000 · Rosa RD$ 1,000" (in the catalog's words): everyone's share of an expense. */
+export function sharesLine(entry: Entry): string {
+  return entry.splits.map((s) => `${who(s.name, s.is_me)} ${formatMoney(s.cents, entry.currency)}`).join(' · ')
+}
+
+/** "Rosa paid you RD$ 1,000" or "You paid Ana RD$ 300". */
+export function paymentLine(payment: Payment): string {
+  const amount = formatMoney(payment.amount_cents, payment.currency)
+  return payment.to_me
+    ? t('connector.proposals.shared.paidYou', { name: payment.from_name, amount })
+    : t('connector.proposals.shared.youPaid', { name: payment.to_name, amount })
+}
+
+/** "Rosa owes you RD$ 500", "You owe Ana RD$ 200" or "Rosa is even", per currency. */
+export function afterLine(member: Member): string {
+  const owed = member.balance.filter((b) => b.cents !== 0)
+  if (owed.length === 0) return t('connector.proposals.shared.even', { name: member.name })
+  return owed
+    .map((b) =>
+      b.cents > 0
+        ? t('connector.proposals.shared.owesYou', { name: member.name, amount: formatMoney(b.cents, b.currency) })
+        : t('connector.proposals.shared.youOwe', { name: member.name, amount: formatMoney(-b.cents, b.currency) }),
+    )
+    .join(' · ')
 }

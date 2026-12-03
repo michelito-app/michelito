@@ -19,6 +19,7 @@ import {
 } from '@/lib/proposals'
 import { cn } from '@/lib/utils'
 import { ImportRowView, ItemRow, StatementView } from './ProposalRows'
+import { SharedItemRow } from './SharedItemRow'
 
 /** Review → the AI's proposals: each open batch with its changes or imported rows (ticked,
  * except possible duplicates) or its statement, to apply or dismiss. Nothing shows when there is none. `chosen`: the one the AI's link
@@ -138,6 +139,9 @@ function ProposalCard({ proposal, focused, onAnswered }: CardProps) {
             {proposal.rows.map((row) => (
               <ImportRowView key={row.id} row={row} on={ticked.has(row.id)} onChange={(on) => toggle(row.id, on)} />
             ))}
+            {proposal.shared.map((item) => (
+              <SharedItemRow key={item.id} item={item} on={ticked.has(item.id)} onChange={(on) => toggle(item.id, on)} />
+            ))}
           </ul>
         </>
       )}
@@ -158,7 +162,9 @@ function ProposalCard({ proposal, focused, onAnswered }: CardProps) {
               ? t('connector.proposals.applyNone')
               : proposal.kind === 'category'
                 ? t('connector.proposals.apply', { count })
-                : t('connector.proposals.importRows', { count })}
+                : proposal.kind === 'shared'
+                  ? t('connector.proposals.applyShared', { count })
+                  : t('connector.proposals.importRows', { count })}
         </Button>
         <Button variant="ghost" className="h-11 px-4" disabled={busy} onClick={() => void act(() => dismissProposal(proposal.id))}>
           {t('connector.proposals.dismiss')}
