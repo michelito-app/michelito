@@ -425,3 +425,35 @@ def test_a_movement_month_is_year_and_month(day: date, month: str) -> None:
     )
 
     assert movement.month == month
+
+
+def test_waiting_for_another_requests_load_counts_as_lock(cache: FlowCache, database: Path) -> None:
+    import contextvars
+
+    from michelito import perf
+
+    started = threading.Event()
+    release = threading.Event()
+
+    def slow() -> tuple[int, ...]:
+        started.set()
+        assert release.wait(timeout=5)
+        return (1,)
+
+    first = threading.Thread(target=lambda: cache.get(database, "inputs", slow))
+    first.start()
+    assert started.wait(timeout=5)
+    with perf.tracing() as waiting:
+        second = threading.Thread(
+            target=contextvars.copy_context().run,
+            args=(lambda: cache.get(database, "inputs", slow),),
+        )
+        second.start()
+        time.sleep(0.05)  # the second request is now waiting for the first one's load
+        release.set()
+        second.join(timeout=5)
+    first.join(timeout=5)
+    assert waiting.parts["lock"].n == 1
+    with perf.tracing() as alone:
+        cache.get(database, "inputs", slow)
+    assert alone.parts["lock"].n == 0  # nobody was loading: no wait counted

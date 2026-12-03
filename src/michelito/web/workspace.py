@@ -24,6 +24,8 @@ from typing import Protocol
 from starlette.requests import Request
 from starlette.responses import Response
 
+from michelito.perf import Sink
+
 
 @dataclass(frozen=True)
 class Workspace:
@@ -97,7 +99,9 @@ class Mode:
     called (in a thread) with the request and `connection` once the request has its database,
     before the route; a response it returns stops the request (hosted mode: the upload gate).
     `landing`: HTML put inside the interface's `#root` on the home page only, which the interface
-    replaces when it starts (hosted mode: what the app is, for readers that run no JavaScript)."""
+    replaces when it starts (hosted mode: what the app is, for readers that run no JavaScript).
+    `perf`: where each request's timings go (`perf.Sink`; hosted mode: `ops/perf.db`); None:
+    nothing is measured."""
 
     name: str
     provider: WorkspaceProvider
@@ -112,3 +116,4 @@ class Mode:
     open_writes: frozenset[str] = frozenset()
     guard: Guard | None = None
     landing: str | None = None
+    perf: Sink | None = None

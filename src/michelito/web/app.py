@@ -16,10 +16,11 @@ from typing import Annotated
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi import Path as PathParam
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
+from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from michelito import config, db, holders, migrations_v19
+from michelito import config, db, holders, migrations_v19, perf
 from michelito.analysis import accounts as account_data
 from michelito.analysis import (
     billing,
@@ -213,10 +214,13 @@ def create_app(
     @contextmanager
     def connection() -> Iterator[sqlite3.Connection]:
         found = workspace()
-        with closing(db.connect(found.database, found.key)) as conn:
+        with perf.span("db"):
+            opened = db.connect(found.database, found.key)
+        with closing(opened) as conn:
             if mode.on_connect is not None:
                 mode.on_connect(conn)
-            _refresh_cash(conn)
+            with perf.span("cash"):
+                _refresh_cash(conn)
             yield conn
 
     def _refresh_cash(conn: sqlite3.Connection) -> None:
@@ -239,6 +243,8 @@ def create_app(
             if isinstance(inside, Workspace)
             else await mode.provider.resolve(request)
         )
+        if resolved.workspace is not None:
+            request.scope[PERF_DATABASE] = resolved.workspace.database
         try:
             if resolved.refusal is not None:
                 return resolved.refusal
@@ -262,6 +268,9 @@ def create_app(
         finally:
             if resolved.release is not None:
                 resolved.release()
+
+    if mode.perf is not None:
+        _measure_requests(app, mode.perf)
 
     # Added last so it is the outermost layer: the host is checked first.
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=list(mode.allowed_hosts))
@@ -293,13 +302,14 @@ def create_app(
         back, and never with another catalog (a preview of keywords)."""
         found = holders.of(workspace(), conn)
         day = today()
+
+        def computed() -> tuple[Movement, ...]:
+            with perf.span("flow"):
+                return spending.load_all(conn, found, known, day)
+
         if conn.in_transaction or (known is not None and known != catalog.load(conn)):
-            return spending.load_all(conn, found, known, day)
-        return flows.get(
-            workspace().database,
-            (repr(found), day),
-            lambda: spending.load_all(conn, found, known, day),
-        )
+            return computed()
+        return flows.get(workspace().database, (repr(found), day), computed)
 
     def load_spending(conn: sqlite3.Connection) -> tuple[Movement, ...]:
         """Only the expenses, with the same criteria as the Summary (holders included)."""
@@ -999,6 +1009,55 @@ def create_app(
     if static_dir is not None:
         _mount_spa(app, static_dir, mode.landing)
     return app
+
+
+# Where `require_local_header` leaves the request's database for `_measure_requests`.
+PERF_DATABASE = "michelito.perf_database"
+# Routes that only answer "not found" (an unknown API path, the interface's files): not measured.
+_UNMEASURED = frozenset({"/api/{rest:path}", "/{path:path}"})
+
+
+def _measure_requests(app: FastAPI, sink: perf.Sink) -> None:
+    """Time every request that reaches one of the app's routes and give it to `sink`, after the
+    answer is sent (a background task) so writing it never delays the answer. A call the app
+    makes to itself (`web.internal`) runs inside a request already measured: it adds to that
+    request's `internal` part instead of being one of its own. A request that fails is measured
+    too (status 500). The time stops when the answer's headers are ready: a streamed body is not
+    counted."""
+
+    def route_of(request: Request) -> str | None:
+        found = getattr(request.scope.get("route"), "path", None)
+        return found if isinstance(found, str) and found not in _UNMEASURED else None
+
+    def record(trace: perf.Trace, request: Request, status: int, total_ms: float) -> None:
+        route = route_of(request)
+        if route is not None:
+            database = request.scope.get(PERF_DATABASE)
+            sink.record(trace, route, request.method, status, total_ms, database)
+
+    @app.middleware("http")
+    async def measure(request: Request, call_next):  # noqa: ANN001, ANN202
+        if perf.current() is not None:
+            return await call_next(request)
+        with perf.tracing() as trace:
+            started = trace.clock()
+            try:
+                response = await call_next(request)
+            except Exception:
+                total_ms = (trace.clock() - started) * perf.MS_PER_SECOND
+                await run_in_threadpool(record, trace, request, 500, total_ms)
+                raise
+            total_ms = (trace.clock() - started) * perf.MS_PER_SECOND
+        if route_of(request) is None:
+            return response
+        if request.scope.get(PERF_DATABASE) is not None and request.url.path.startswith("/api"):
+            response.headers["Server-Timing"] = trace.server_timing(total_ms)
+        task = BackgroundTask(record, trace, request, response.status_code, total_ms)
+        if response.background is None:
+            response.background = task
+        else:  # never drop the route's own task: record before answering instead
+            await task()
+        return response
 
 
 def local_mode(fixed: Workspace) -> Mode:

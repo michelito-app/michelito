@@ -30,6 +30,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TypeVar
 
+from michelito import perf
+
 RACY_SECONDS = 2.0
 IDLE_SECONDS = 300.0
 MAX_ENTRIES = 8
@@ -136,7 +138,11 @@ class FlowCache:
         if found is None:
             return load()
         key = str(database)
-        with self._lock_of(key):
+        lock = self._lock_of(key)
+        if not lock.acquire(blocking=False):  # another request is loading it: wait for that load
+            with perf.span("lock"):
+                lock.acquire()
+        try:
             kept = self._fresh(key, found, inputs)
             if kept is not None:
                 return kept.value  # type: ignore[return-value]
@@ -146,6 +152,8 @@ class FlowCache:
             value = load()
             self._keep(key, _Entry(found, inputs, value, self._clock()), cleared)
             return value
+        finally:
+            lock.release()
 
     def _lock_of(self, key: str) -> threading.Lock:
         with self._guard:

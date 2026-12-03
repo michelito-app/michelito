@@ -18,6 +18,7 @@ from urllib.parse import urlencode
 
 from starlette.types import ASGIApp, Message
 
+from michelito import perf
 from michelito.web.workspace import Workspace
 
 SCOPE_KEY = "michelito.internal_workspace"
@@ -84,7 +85,8 @@ async def call(
         elif message["type"] == "http.response.body":
             chunks.append(message.get("body", b""))
 
-    await app(scope, receive, send)
+    with perf.span("internal"):
+        await app(scope, receive, send)
     raw = b"".join(chunks)
     try:
         return Answer(status, json.loads(raw) if raw else None)

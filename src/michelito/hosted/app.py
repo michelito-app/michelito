@@ -53,7 +53,7 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 from starlette.requests import Request
 
-from michelito import config
+from michelito import config, perf_store
 from michelito.demo import network
 from michelito.hosted import (
     connector_routes,
@@ -66,6 +66,7 @@ from michelito.hosted import (
     mailbox_routes,
     mcp_routes,
     onboarding_routes,
+    ops,
     pdf_worker,
     privacy,
     routes,
@@ -384,6 +385,8 @@ def create_hosted_app(
         proxies=proxies,
     )
 
+    recorder = _recorder(data)
+
     def register(app: FastAPI, connection, load_flow) -> None:  # noqa: ANN001
         routes.register(app, hooks)
         connector_routes.register(app, links)
@@ -418,6 +421,7 @@ def create_hosted_app(
             {onboarding_routes.SHARE_PATH, mcp_routes.MCP_PATH, *connector_routes.OPEN_WRITES}
         ),
         guard=onboarding_routes.gate_guard(gate),
+        perf=recorder,
     )
     # The path is never opened: with a mode, every database comes from the provider.
     app = create_app(data / "unused.db", static_dir, today, mode=mode, flows=flows)
@@ -427,7 +431,7 @@ def create_hosted_app(
     app.state.forwarding = mail
     app.state.mailbox = gmail
     if settings.sweep:
-        app.state.sweeper = Sweeper(gate, flows, connector)
+        app.state.sweeper = Sweeper(gate, flows, connector, recorder=recorder)
         if gmail.available:
             app.state.mailbox_sweeper = mailbox_routes.Sweeper(gmail)
 
@@ -444,9 +448,9 @@ def create_hosted_app(
 
 class Sweeper:
     """Every `every` seconds, drop expired upload jobs and shares (and their bytes), the
-    loaded flows nobody used for a while and the AI connector's expired requests, codes and idle
-    connections, even when no request comes. A daemon thread: it ends
-    with the process."""
+    loaded flows nobody used for a while, the request timings past their retention and the AI
+    connector's expired requests, codes and idle connections, even when no request comes. A
+    daemon thread: it ends with the process."""
 
     def __init__(
         self,
@@ -454,10 +458,12 @@ class Sweeper:
         flows: FlowCache,
         connector: Connector | None = None,
         every: float = 60.0,
+        recorder: perf_store.Recorder | None = None,
     ) -> None:
         self.gate = gate
         self.flows = flows
         self.connector = connector
+        self.recorder = recorder
         self.every = every
         self._stop = threading.Event()
         threading.Thread(target=self._run, name="michelito-sweeper", daemon=True).start()
@@ -472,9 +478,22 @@ class Sweeper:
                     self.connector.prune()
                 except sqlite3.Error as exc:  # the next minute tries again
                     LOG.warning("connector cleanup failed: %s", type(exc).__name__)
+            if self.recorder is not None:
+                self.recorder.prune()
 
     def stop(self) -> None:
         self._stop.set()
+
+
+def _recorder(data: Path) -> perf_store.Recorder | None:
+    """Each request's timings (no personal data: `perf_store`), kept on this server only. If the
+    file cannot be opened the server still starts, unmeasured."""
+    try:
+        store = perf_store.PerfStore(data / ops.FOLDER / perf_store.FILENAME)
+    except (OSError, sqlite3.Error) as error:
+        LOG.warning("request timings off: %s", type(error).__name__)
+        return None
+    return perf_store.Recorder(store, load_secret(data))
 
 
 def check_demo_url(url: str) -> None:

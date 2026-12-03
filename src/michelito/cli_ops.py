@@ -6,6 +6,7 @@
     michelito backup [--to DIR --keep N]                    (R2 by default)
     michelito restore (--from-r2 | --from-dir DIR) --date D --data EMPTY_DIR
     michelito ops-check [--to EMAIL]
+    michelito perf [--days N --route R --json]              (request timings per route)
     michelito forwarding-check                              (late statements, daily)
     michelito check-accounts                                (after a deploy: open every database)
     michelito pdf-worker --socket PATH                      (the `pdfworker` container)
@@ -32,6 +33,7 @@ MODE_ENV = "MICHELITO_MODE"
 CHECK_COULD_NOT_RUN = 4  # `check-accounts`: neither "all open" (0) nor "one does not" (1)
 OPS_EMAIL_ENV = "MICHELITO_OPS_EMAIL"
 BACKUP_KEEP = 10
+PERF_DAYS = 7  # `michelito perf`: the days it looks back by default
 # `seeding.STAGES`, repeated so the parser does not import the seeder (a test keeps them equal)
 SEED_STAGES = ("empty", "first-statement", "injected")
 
@@ -143,6 +145,13 @@ def add_commands(commands: Any) -> None:
     )
     _hosted_options(check)
     check.set_defaults(handler=cmd_ops_check, server=True)
+
+    timings = commands.add_parser("perf", help="request timings per route (ops/perf.db)")
+    timings.add_argument("--days", type=int, default=PERF_DAYS, help=f"how far back ({PERF_DAYS})")
+    timings.add_argument("--route", help="only this route (as the report shows it)")
+    timings.add_argument("--json", action="store_true", help="as JSON")
+    _hosted_options(timings)
+    timings.set_defaults(handler=cmd_perf, server=True)
 
     accounts = commands.add_parser(
         "check-accounts", help="open (and migrate) every account's database"
@@ -452,6 +461,56 @@ def cmd_ops_check(args: argparse.Namespace, paths: config.Paths) -> int:
         return _error(f"the alert email could not be sent: {error}")
     print("The owner was emailed.")
     return 1
+
+
+# perf
+
+
+def cmd_perf(args: argparse.Namespace, paths: config.Paths) -> int:
+    """The slowest routes first: p50/p95/max and each part's average time and count."""
+    import json
+    from datetime import UTC, datetime, timedelta
+
+    from michelito.hosted import ops
+    from michelito.perf_store import FILENAME, PerfStore
+
+    directory = _hosted_dir(args, paths)
+    if directory is None:
+        return 2
+    path = directory / ops.FOLDER / FILENAME
+    if not path.is_file():
+        print("No request timings yet (the hosted server writes them as it answers).")
+        return 0
+    store = PerfStore(path, read_only=True)
+    try:
+        since = datetime.now(UTC) - timedelta(days=args.days)
+        reports = store.report(since, args.route)
+    finally:
+        store.close()
+    if args.json:
+        shown = [
+            {
+                "route": r.route,
+                "count": r.count,
+                "p50_ms": r.p50_ms,
+                "p95_ms": r.p95_ms,
+                "max_ms": r.max_ms,
+                "parts": {name: {"ms": ms, "n": n} for name, (ms, n) in r.parts.items()},
+            }
+            for r in reports
+        ]
+        print(json.dumps(shown, indent=2))
+        return 0
+    if not reports:
+        print(f"No request timings in the last {args.days} days.")
+        return 0
+    print(f"Last {args.days} days, slowest p95 first (ms):")
+    for r in reports:
+        print(f"{r.route}  n={r.count}  p50={r.p50_ms:.0f}  p95={r.p95_ms:.0f}  max={r.max_ms:.0f}")
+        parts = [f"{name} {ms:.0f} ms ×{n:.1f}" for name, (ms, n) in r.parts.items() if n]
+        if parts:
+            print("    average: " + ", ".join(parts))
+    return 0
 
 
 # check-accounts

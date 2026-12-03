@@ -23,6 +23,7 @@
     michelito import-account --email E --from F   a hosted account from that export (server)
     michelito verify-import --months M1,M2,M3     figures to compare the local and hosted data
     michelito backup | restore | ops-check        hosted backups (R2), restore, failure email
+    michelito perf [--days N]                     the hosted server's request timings
     michelito alert-check [EML...]                a bank alert's structure (stdin; no values)
 
 `sync` and `report` exit with code 1 if there are alerts, 2 if a secret is missing.

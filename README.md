@@ -505,6 +505,12 @@ Operations commands (in the hosted container they are the only ones that run, wi
   something failed**: the last backup failed or is older than 26 hours, sign-in emails could
   not be sent, or statements failed to parse in the last day (counts and short fingerprints;
   never an address, a file name or an amount).
+- `michelito perf [--days N] [--route R] [--json]`: how long each route takes (p50, p95, max) and
+  where the time goes (opening the database, the cash pass, computing the flow, waiting for
+  another request's load, internal calls). The server keeps each request's timings in
+  `<data>/ops/perf.db` for 30 days: the route's template, the status, milliseconds and the
+  account as an 8-character keyed pseudonym (no amounts, texts or ids), and logs a warning for a
+  request over 2 s. Signed-in `/api` answers carry a `Server-Timing` header with the same parts.
 
 ### Moving your data in (the owner's import)
 

@@ -31,7 +31,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response
 from starlette.types import ASGIApp
 
-from michelito import config
+from michelito import config, perf
 from michelito.analysis.spending import Movement
 from michelito.demo import network
 from michelito.hosted import mcp_import_tools, mcp_shared_tools, mcp_tools, onboarding_guide, redact
@@ -390,6 +390,7 @@ async def call_tool(ctx: Context, params: Any) -> dict[str, Any]:
         result = await run_read(ctx, mcp_tools.BY_NAME[name], arguments)
     else:
         return _text(f"unknown tool {name[:60]}", is_error=True)
+    perf.label(f"mcp:{name}")  # a known tool's name only: an unknown one returned above
     log.info("mcp tool %s: %s", name, "error" if result.get("isError") else "ok")
     return result
 
