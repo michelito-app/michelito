@@ -39,6 +39,7 @@ from michelito.analysis.spending import Movement
 from michelito.i18n import t
 from michelito.web import imports, internal, proposals, proposals_shared
 from michelito.web.proposals_shared import SharedItemOut
+from michelito.web.schemas import EDITS_MAX
 from michelito.web.workspace import CURRENT
 
 Connection = Callable[[], AbstractContextManager[sqlite3.Connection]]
@@ -273,23 +274,8 @@ async def _apply_edits(
     log, undoable."""
     editing = [item for item in items if _edit_body(item)]
     failed: dict[int, str] = {}
-    if editing:
-        answer = await internal.call(
-            app,
-            workspace,
-            host,
-            "POST",
-            "/api/transaction-edits",
-            body={"edits": [{"fingerprint": i.fingerprint, **_edit_body(i)} for i in editing]},
-            author=AUTHOR,
-        )
-        results = answer.body.get("results") if isinstance(answer.body, dict) else None
-        if answer.status != 200 or not isinstance(results, list) or len(results) != len(editing):
-            failed = {item.id: _detail(answer) for item in editing}
-        else:
-            for item, result in zip(editing, results, strict=True):
-                if result.get("status") != "applied":
-                    failed[item.id] = str(result.get("detail") or t("web.proposals.failed"))
+    for start in range(0, len(editing), EDITS_MAX):
+        failed |= await _post_edits(app, workspace, host, editing[start : start + EDITS_MAX])
     outcomes: Outcomes = {}
     for item in items:
         if item.id in failed:
@@ -299,6 +285,29 @@ async def _apply_edits(
         else:
             outcomes[item.id] = ("applied", "")
     return outcomes
+
+
+async def _post_edits(
+    app: Any, workspace: Any, host: str, chunk: Sequence[proposals.Item]
+) -> dict[int, str]:
+    """One `POST /api/transaction-edits` call; the items that failed, with their reason."""
+    answer = await internal.call(
+        app,
+        workspace,
+        host,
+        "POST",
+        "/api/transaction-edits",
+        body={"edits": [{"fingerprint": i.fingerprint, **_edit_body(i)} for i in chunk]},
+        author=AUTHOR,
+    )
+    results = answer.body.get("results") if isinstance(answer.body, dict) else None
+    if answer.status != 200 or not isinstance(results, list) or len(results) != len(chunk):
+        return {item.id: _detail(answer) for item in chunk}
+    return {
+        item.id: str(result.get("detail") or t("web.proposals.failed"))
+        for item, result in zip(chunk, results, strict=True)
+        if result.get("status") != "applied"
+    }
 
 
 async def _mark_reviewed(

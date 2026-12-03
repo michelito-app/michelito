@@ -27,7 +27,6 @@ from michelito.web import recurring as recurring_view
 from michelito.web import summary as summary_view
 from michelito.web.installments import Tag
 from michelito.web.loans import Tag as LoanTag
-from michelito.web.proposals import ITEMS_MAX as EDITS_MAX  # an accepted proposal's items
 from michelito.web.receipts import ReceiptView
 from michelito.web.recurring_schemas import GroupKey
 from michelito.web.transactions import TxView
@@ -912,6 +911,11 @@ class EditBody(BaseModel):
 
 class EditItem(EditBody):
     fingerprint: Annotated[str, Field(min_length=1, max_length=64)]
+
+
+# Edits per `POST /api/transaction-edits` call: each one recomputes the flow, so a call is capped
+# and the demo charges it as this many requests (`demo.app.COSTS`); a bigger proposal is split.
+EDITS_MAX = 25
 
 
 class EditsBody(BaseModel):

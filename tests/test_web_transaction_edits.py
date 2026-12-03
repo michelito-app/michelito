@@ -226,3 +226,48 @@ def test_two_edits_of_one_transaction_see_each_other(path: Path) -> None:  # noq
     assert (row["note"], row["one_off"]) == ("first", True)
     with closing(db.connect(path)) as conn:
         assert len(changelog.load(conn, known)) == 2
+
+
+def test_a_call_carries_at_most_edits_max(path: Path) -> None:  # noqa: F811
+    from michelito.web.schemas import EDITS_MAX
+
+    client = _client(path, None)
+    edits = [{"fingerprint": f"made-up-{n}", "note": "x"} for n in range(EDITS_MAX + 1)]
+    assert client.post(URL, json={"edits": edits}, headers=WRITE).status_code == 422
+
+
+def test_a_bigger_proposal_is_split_into_several_calls(
+    path: Path,  # noqa: F811
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from datetime import date
+
+    from michelito.analysis import spending
+    from michelito.web import proposal_routes, proposals
+    from michelito.web.proposals import Change
+
+    monkeypatch.setattr(proposal_routes, "EDITS_MAX", 2)
+    with closing(db.connect(path)) as conn:
+        flow = spending.load_all(conn, (), None, date(2026, 2, 12))
+        picks = [m for m in flow if m.kind == "expense" and not m.link][:3]
+        changes = [Change(p.fingerprint, None, "transaction", "r", note="made-up") for p in picks]
+        proposal_id = proposals.propose(conn, flow, "Claude", "Title", "Because", changes)
+    sink = Fake()
+    client = _client(path, sink)
+    items = client.get("/api/proposals").json()[0]["items"]
+    sink.seen.clear()
+    answer = client.post(
+        f"/api/proposals/{proposal_id}/apply",
+        json={"item_ids": [i["id"] for i in items]},
+        headers=WRITE,
+    )
+    assert [i["status"] for i in answer.json()["items"]] == ["applied"] * 3
+    [seen] = sink.seen
+    assert seen.parts["internal"].n == 2  # two edits, then the third
+
+
+def test_the_demo_charges_a_call_as_its_most_edits() -> None:
+    from michelito.demo.app import cost_of
+    from michelito.web.schemas import EDITS_MAX
+
+    assert cost_of(URL) == EDITS_MAX

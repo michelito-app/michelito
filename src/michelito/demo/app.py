@@ -43,6 +43,7 @@ from michelito.demo import feedback_store, generate, network, routes
 from michelito.demo.copies import CopyStore, Limits, valid_id
 from michelito.i18n import t
 from michelito.web.app import create_app
+from michelito.web.schemas import EDITS_MAX
 from michelito.web.workspace import Mode, Resolution
 
 PRODUCT = "Michelito"
@@ -68,6 +69,8 @@ COSTS: tuple[tuple[re.Pattern[str], int], ...] = (
     (re.compile(r"/api/summary"), 3),
     (re.compile(r"/api/summary/pace"), 3),
     (re.compile(r"/api/demo/sample-statement"), 3),
+    # Up to EDITS_MAX edits, each about as much work as a PATCH of one transaction.
+    (re.compile(r"/api/transaction-edits"), EDITS_MAX),
 )
 # No database and no work: they neither wait for a turn nor spend budget.
 FREE = frozenset({"/api/health", "/api/mode"})
