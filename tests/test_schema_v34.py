@@ -57,7 +57,11 @@ def test_a_new_database_allows_shared_proposals(tmp_path: Path) -> None:
         conn.execute(
             "INSERT INTO ai_shared_items (proposal_id, reason, plan) VALUES (1, 'r', '{}')"
         )
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == migrations_v34.VERSION
+        assert (
+            conn.execute("PRAGMA user_version").fetchone()[0]
+            == db.SCHEMA_VERSION
+            >= migrations_v34.VERSION
+        )
 
 
 def test_schema_33_migrates_and_keeps_its_proposals(tmp_path: Path) -> None:
@@ -77,7 +81,7 @@ def test_schema_33_migrates_and_keeps_its_proposals(tmp_path: Path) -> None:
         )
         assert conn.execute("SELECT COUNT(*) FROM ai_proposal_items").fetchone()[0] == 1
         assert conn.execute("SELECT COUNT(*) FROM ai_shared_items").fetchone()[0] == 0
-        assert conn.execute("PRAGMA user_version").fetchone()[0] == 34
+        assert conn.execute("PRAGMA user_version").fetchone()[0] == db.SCHEMA_VERSION >= 34
     with closing(db.connect(path)) as again:  # idempotent
         assert conn is not again
         assert again.execute("SELECT COUNT(*) FROM ai_proposal_items").fetchone()[0] == 1

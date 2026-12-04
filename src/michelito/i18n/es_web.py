@@ -76,6 +76,7 @@ MESSAGES: dict[str, str] = {
     "web.rate_not_positive": "la tasa debe ser mayor que cero",
     # Month names, January first: `web.summary.month_label` capitalizes them ("Enero 2025") and
     # the trend chart uses their first three letters ("ene").
+    "web.summary.awaiting_statement": "Por categorizar",
     "web.summary.month_01": "enero",
     "web.summary.month_02": "febrero",
     "web.summary.month_03": "marzo",
@@ -117,6 +118,10 @@ MESSAGES: dict[str, str] = {
     "web.batch.several_categories": "varias categorías",
     # Review (`web.review`, `web.review_routes`).
     "web.review.rule_reason": "{merchant}: lo pusiste {count} veces en {category}. ¿Siempre?",
+    "web.review.brand_reason": (
+        "{brand}: pusiste {count} de sus sucursales en {category}. "
+        "¿Todas las que empiecen con {brand}?"
+    ),
     "web.review.reserve_reason": "¿Es de la reserva «{name}»? Vence en {month} {year}",
     "web.review.no_rule": "no hay una regla propuesta para ese comercio",
     "web.review.reviewed": "revisado",
@@ -146,6 +151,8 @@ MESSAGES: dict[str, str] = {
         "las cuentas no son las del dossier que se copió; vuelve a copiarlo"
     ),
     "web.insight.not_found": "no hay análisis de ese mes",
+    "web.insight.subject": "Lectura de {month}",
+    "web.insight.none": "sin lectura",
     # Dossier (`web.dossier_routes`).
     "web.dossier.account_key_too_long": "clave de cuenta de más de {max} caracteres",
     # Budget (`web.budget_routes`).
@@ -229,6 +236,10 @@ MESSAGES: dict[str, str] = {
     "web.log.unknown_entry": "entrada desconocida",
     # Transactions (`web.transactions`, `web.log_routes`).
     "web.tx.unknown_scope": "alcance desconocido: {scope}",
+    "web.tx.no_brand": (
+        "este comercio no tiene un nombre de marca que lo distinga: aplica la regla solo a este "
+        "comercio"
+    ),
     # Accounts: the payment warning (`web.accounts.due_text`).
     "web.account.due": "{label}: paga {amounts} antes del {day} {month} para no pagar intereses",
     "web.account.and": " y ",

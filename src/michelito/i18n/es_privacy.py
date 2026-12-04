@@ -118,7 +118,11 @@ MESSAGES: dict[str, str] = {
         "la app necesita para funcionar: la de tu sesión, una que reconoce un navegador donde ya "
         "entraste y una que se usa al compartir PDF desde el teléfono."
     ),
-    "privacy.others.6": "Ningún servicio de inteligencia artificial recibe tus datos.",
+    "privacy.others.6": (
+        "Michelito no manda tus datos a ningún servicio de inteligencia artificial. Si tú "
+        "conectas tu IA (Claude o Gemini), esa IA lee lo que le pidas, con las reglas de "
+        "Anthropic o de Google."
+    ),
     "privacy.keep.title": "Cuánto tiempo y cómo se borran",
     "privacy.keep.1": "Guardamos tus datos mientras exista tu cuenta.",
     "privacy.keep.2": (

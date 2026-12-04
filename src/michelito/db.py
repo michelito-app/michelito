@@ -30,12 +30,16 @@ from michelito import (
     migrations_v32,
     migrations_v33,
     migrations_v34,
+    migrations_v35,
+    migrations_v36,
 )
 from michelito.analysis import catalog
 from michelito.i18n import t
 from michelito.parsers import banreservas_account, bhd_savings, popular_web
 from michelito.parsers.common import Section, Statement, Transaction
 
+# 36: an AI proposal's category item can cover a whole brand (`migrations_v36`);
+# 35: the change log knows Gemini and the month readings (`migrations_v35`);
 # 34: an AI proposal can share expenses and record payments (`migrations_v34`);
 # 33: an AI proposal's item can set a note, the one-off flag or a review mark (`migrations_v33`);
 # 32: a loan's fixed charge per installment (`migrations_v32`);
@@ -52,7 +56,7 @@ from michelito.parsers.common import Section, Statement, Transaction
 # parts and payments on behalf of others (`migrations_v21`); 20: live sync
 # (`migrations_live`); 19: the shared ledger (`migrations_v19`); 18: stored values in English
 # (`migrations_v18`).
-SCHEMA_VERSION = migrations_v34.VERSION
+SCHEMA_VERSION = migrations_v36.VERSION
 DUPLICATE_PERIOD_INDEX = "statements_unique_period"
 DUPLICATE_PRINTOUT_INDEX = "statements_unique_printout"
 # Parser of Popular's printouts: the account's currency is given by hand (ingest).
@@ -392,8 +396,8 @@ INSIGHT_SCHEMA = (
 # `michelito new --mark-reviewed`, in `reviewed_fingerprints`. Also, `categories`, `links` and
 # `link_manual` move to `AUTOINCREMENT` (`AUTOINCREMENT_TABLES`): a deleted id is not reused, so
 # an undo never gives a row back to a foreign parent that inherited its id.
-LOG_AUTHORS = ("user", "claude")
-LOG_TARGETS = ("transaction", "merchant", "category", "link", "cash_box", "recurring")
+LOG_AUTHORS = migrations_v35.AUTHORS  # widened by schema 35
+LOG_TARGETS = migrations_v35.TARGETS
 LOG_SCHEMA = (
     """CREATE TABLE IF NOT EXISTS change_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -823,6 +827,8 @@ def _migrate_in_transaction(conn: sqlite3.Connection, rebuild: bool) -> None:
     migrations_v32.apply(conn)  # after the loans it extends
     migrations_v33.apply(conn)  # after the proposals it extends
     rebuilt.extend(migrations_v34.apply(conn, _rebuild_check))  # widens the proposals' kind
+    rebuilt.extend(migrations_v35.apply(conn, _rebuild_check))  # widens the log's author, target
+    rebuilt.extend(migrations_v36.apply(conn, _rebuild_check))  # widens the proposal items' scope
     conn.execute(HOLDERS_SCHEMA)
     # Only after rebuilding tables, and only the rebuilt ones (and the children of `links`): an
     # unrelated orphan (from another table, from before) must not prevent opening the database.
@@ -830,6 +836,10 @@ def _migrate_in_transaction(conn: sqlite3.Connection, rebuild: bool) -> None:
         touched = migrations_v21.TOUCHED if "ledger_entries" in rebuilt else ()
         if "ai_proposals" in rebuilt:
             touched = (*touched, *migrations_v34.TOUCHED)
+        if "change_log" in rebuilt:
+            touched = (*touched, *migrations_v35.TOUCHED)
+        if "ai_proposal_items" in rebuilt:
+            touched = (*touched, *migrations_v36.TOUCHED)
         for child in dict.fromkeys((*_LINK_CHILDREN, *rebuilt, *translated, *touched)):
             if conn.execute(f"PRAGMA foreign_key_check({child})").fetchone() is not None:
                 raise sqlite3.IntegrityError("the migration left rows without their parent row")
@@ -871,6 +881,8 @@ def _needs_rebuild(conn: sqlite3.Connection) -> bool:
         migrations_v18.needs_rebuild(conn)
         or migrations_v21.needs_rebuild(conn)
         or migrations_v34.needs_rebuild(conn)
+        or migrations_v35.needs_rebuild(conn)
+        or migrations_v36.needs_rebuild(conn)
     ):
         return True
     return any(_needs_autoincrement(conn, table) for table in AUTOINCREMENT_TABLES)

@@ -222,6 +222,9 @@ services:
       - "443:443"
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Extra sites kept only on the server (see the Caddyfile); both folders may be empty.
+      - ./sites:/etc/caddy/sites:ro
+      - ./static:/srv/static:ro
       - caddy_data:/data
       - caddy_config:/config
     networks:

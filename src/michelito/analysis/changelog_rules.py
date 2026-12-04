@@ -25,6 +25,7 @@ from michelito.i18n import t
 Row = dict[str, Any]
 
 SESSION_GAP = timedelta(minutes=30)
+BRAND_PREFIX = "brand:"
 RULE_MIN_TIMES = 2  # "only this one" with the same category on this many of the merchant's rows
 CATEGORY_KIND = "category"
 # Category change of several at once (`web.batch_edit`): it does not teach rules, but it does
@@ -208,6 +209,7 @@ class RuleSuggestion:
     merchant: str
     category_id: int
     fingerprints: tuple[str, ...]  # the corrected transactions, newest first
+    brand: str | None = None  # a rule for every branch of this brand word (a category keyword)
 
     @property
     def count(self) -> int:
@@ -218,29 +220,74 @@ def rule_suggestions(
     edits: Iterable[CategoryEdit],
     rules: Mapping[str, int],
     dismissed: Iterable[tuple[str, int]],
+    *,
+    brands: Mapping[str, str] | None = None,
+    keywords: Mapping[str, int] | None = None,
 ) -> list[RuleSuggestion]:
     """Merchants that got the same category by hand ("only this one") on at least
     `RULE_MIN_TIMES` transactions and no contrary correction (another category, or back to the
     automatic one; also one from a batch, which does not count toward the minimum). Not proposed
     when the merchant's rule is already that one (`rules`) or it was dismissed (`dismissed`:
-    merchant and category pairs). Never applied on its own."""
+    merchant and category pairs). Never applied on its own.
+
+    `brands`: merchant -> brand word (`categories.brand_word`, card merchants only). Branches of
+    one brand count together: two or more of them fixed to the same category propose a rule for
+    the brand (a category keyword) instead of one per branch. Not proposed when the word is
+    already that category's keyword (`keywords`: word -> category id) or it was dismissed
+    (`brand_dismissal`)."""
     skip = set(dismissed)
+    brands = brands or {}
+    keywords = keywords or {}
     by_merchant: dict[str, list[CategoryEdit]] = {}
     for edit in sorted(edits, key=lambda e: e.entry_id):
         if edit.merchant:
             by_merchant.setdefault(edit.merchant, []).append(edit)
     found: list[RuleSuggestion] = []
     for merchant, items in by_merchant.items():
-        chosen = {e.category_id for e in items}
-        if len(chosen) != 1:
-            continue
-        category = next(iter(chosen))
+        category = _single_category(items)
         if category is None or rules.get(merchant) == category or (merchant, category) in skip:
             continue
-        fingerprints = tuple(dict.fromkeys(e.fingerprint for e in reversed(items) if e.counts))
+        fingerprints = _counted(items)
         if len(fingerprints) >= RULE_MIN_TIMES:
             found.append(RuleSuggestion(merchant, category, fingerprints))
+    by_brand: dict[str, list[str]] = {}
+    for merchant in by_merchant:
+        if merchant in brands:
+            by_brand.setdefault(brands[merchant], []).append(merchant)
+    for word, merchants in by_brand.items():
+        if len(merchants) < 2:  # noqa: PLR2004 - a brand needs two branches
+            continue
+        items = sorted((e for m in merchants for e in by_merchant[m]), key=lambda e: e.entry_id)
+        category = _single_category(items)
+        if category is not None and keywords.get(word) == category:
+            # The brand keyword already does it: no branch needs its own rule either.
+            found = [s for s in found if s.merchant not in merchants or s.category_id != category]
+            continue
+        if category is None or (brand_dismissal(word), category) in skip:
+            continue
+        fingerprints = _counted(items)
+        if len(fingerprints) < RULE_MIN_TIMES:
+            continue
+        latest = next(e.merchant for e in reversed(items) if e.counts)
+        found = [s for s in found if s.merchant not in merchants]  # the brand covers them
+        found.append(RuleSuggestion(latest, category, fingerprints, brand=word))
     return sorted(found, key=lambda s: s.merchant)
+
+
+def brand_dismissal(word: str) -> str:
+    """The `rule_dismissals.merchant` of a dismissed brand rule: never a merchant key."""
+    return f"{BRAND_PREFIX}{word}"
+
+
+def _single_category(items: Sequence[CategoryEdit]) -> int | None:
+    """The one category all the fixes chose; None if they disagree or went back to automatic."""
+    chosen = {e.category_id for e in items}
+    return next(iter(chosen)) if len(chosen) == 1 else None
+
+
+def _counted(items: Sequence[CategoryEdit]) -> tuple[str, ...]:
+    """The transactions fixed by hand (not in a batch), newest first, each once."""
+    return tuple(dict.fromkeys(e.fingerprint for e in reversed(items) if e.counts))
 
 
 _ROLES = (

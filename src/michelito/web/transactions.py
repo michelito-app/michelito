@@ -23,8 +23,9 @@ from michelito.web.loans import Tag as LoanTag
 from michelito.web.receipts import ReceiptView
 from michelito.web.tag_view import TagChip
 
-Scope = Literal["transaction", "merchant"]
+Scope = Literal["transaction", "merchant", "brand"]
 SCOPES: tuple[str, ...] = get_args(Scope)
+CARD_KIND = "credit_card"
 # Shared-expense filter: all, or only those with something pending ("they owe you").
 SharedFilter = Literal["shared", "pending"]
 # "Type" filter: a category kind, or "neutral" (transfer kinds that count neither as spending nor
@@ -59,6 +60,8 @@ class TxView:
     provisional: bool = False  # from a bank alert, its statement has not arrived yet
     approved: bool = False  # hosted: it entered because the person approved an email
     cash_state: str = ""  # an unanswered scheduled cash occurrence: "pending" or "unconfirmed"
+    awaiting_statement: bool = False  # provisional nothing categorizes yet: "to categorize"
+    brand: str | None = None  # a card merchant's brand word (`brand_of`): "all its branches"
     receipts: tuple[ReceiptView, ...] = ()  # the merchant receipts linked to it (`web.receipts`)
     installment: Tag | None = None  # the installment plan it is part of (`web.installments`)
     loan: LoanTag | None = None  # the loan it pays (`web.loans`)
@@ -117,6 +120,7 @@ def list_transactions(
     """
     reasons = suggested or {}
     labels = {info.key: info.label for info in accounts}
+    cards = {info.key for info in accounts if info.kind == CARD_KIND}
     needle = _fold(filters.q or "").strip()
     # An old link may carry the former name of a renamed category.
     category = None if filters.category is None else categories.canonical(filters.category)
@@ -163,6 +167,8 @@ def list_transactions(
             links=rows.get(m.fingerprint, RowLinks()),
             provisional=m.provisional,
             cash_state=m.cash_state,
+            awaiting_statement=m.awaiting_statement,
+            brand=categories.brand_word(m.merchant) if m.account in cards else None,
         )
         for m in selected
     ]
@@ -226,8 +232,25 @@ def apply_edit(
     if scope == "merchant":
         corrections.set_transaction_category(conn, movement.fingerprint, None)
         corrections.set_merchant_category(conn, movement.merchant, category)
+    elif scope == "brand":
+        word = brand_of(conn, movement)
+        if word is None:
+            raise ValueError(t("web.tx.no_brand"))
+        # The branch's own rule and correction would keep winning over the keyword.
+        corrections.set_transaction_category(conn, movement.fingerprint, None)
+        corrections.set_merchant_category(conn, movement.merchant, None)
+        catalog.add_keyword(conn, category, word)
     else:
         corrections.set_transaction_category(conn, movement.fingerprint, category)
+
+
+def brand_of(conn: sqlite3.Connection, movement: Movement) -> str | None:
+    """The brand word a rule for all the branches would use (`categories.brand_word`); only
+    card merchants, whose key is the merchant's name and not a bank channel."""
+    row = conn.execute("SELECT kind FROM accounts WHERE key = ?", (movement.account,)).fetchone()
+    if row is None or row[0] != CARD_KIND:
+        return None
+    return categories.brand_word(movement.merchant)
 
 
 def _fold(text: str) -> str:

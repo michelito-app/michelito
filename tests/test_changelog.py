@@ -110,6 +110,31 @@ def test_rule_suggested_with_two_same_not_one_nor_contrary_nor_dismissed() -> No
     assert len(rule_suggestions(two, {"UBER EATS": 4}, set())) == 1  # a different rule: proposed
 
 
+def test_branches_of_a_brand_suggest_a_brand_rule() -> None:
+    mall, airport, other = "FICTOCAFE MALL", "FICTOCAFE AEROPUERTO", "OTRA TIENDA"
+    brands = {mall: "FICTOCAFE", airport: "FICTOCAFE"}
+    two = [_edit(1, FP, 2, mall), _edit(2, CASH, 2, airport)]
+
+    found = rule_suggestions(two, {}, set(), brands=brands)
+
+    assert [(s.merchant, s.brand, s.category_id, s.fingerprints) for s in found] == [
+        (airport, "FICTOCAFE", 2, (CASH, FP))
+    ]
+    assert rule_suggestions(two, {}, set()) == []  # without brands, one fix per merchant
+    assert rule_suggestions([*two, _edit(3, "x", 5, mall)], {}, set(), brands=brands) == []
+    assert rule_suggestions(two, {}, {("brand:FICTOCAFE", 2)}, brands=brands) == []  # dismissed
+    keywords = {"FICTOCAFE": 2}
+    assert rule_suggestions(two, {}, set(), brands=brands, keywords=keywords) == []  # in place
+    # With the brand keyword in place, a branch fixed twice is already covered too.
+    four = [*two, _edit(3, "z", 2, mall)]
+    assert rule_suggestions(four, {}, set(), brands=brands, keywords=keywords) == []
+    # One branch fixed twice is a merchant rule, not a brand one.
+    same = [_edit(1, FP, 2, mall), _edit(2, CASH, 2, mall), _edit(3, "y", 2, other)]
+    assert [(s.merchant, s.brand) for s in rule_suggestions(same, {}, set(), brands=brands)] == [
+        (mall, None)
+    ]
+
+
 def test_describe_links_and_rows() -> None:
     member = {"link_id": 1, "fingerprint": FP, "role": "stored", "added_at": "x"}
     change = Change("link_members", {"link_id": 1, "fingerprint": FP}, None, member, ("role",))

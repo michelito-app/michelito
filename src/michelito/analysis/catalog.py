@@ -347,6 +347,18 @@ def set_keywords(conn: sqlite3.Connection, category_id: int, keywords: Sequence[
     return _get(conn, category_id)
 
 
+def add_keyword(conn: sqlite3.Connection, category: str | int, keyword: str) -> Category:
+    """Give `keyword` to one category, taking it away from any other: a word in two categories
+    would leave the choice to the tie-break."""
+    category_id = resolve_ref(conn, category)
+    word = normalize_keyword(keyword)
+    for other in load(conn).items:
+        if other.id != category_id and word in other.keywords:
+            set_keywords(conn, other.id, [w for w in other.keywords if w != word])
+    current = _get(conn, category_id)
+    return set_keywords(conn, category_id, [*current.keywords, word])
+
+
 def _get(conn: sqlite3.Connection, category_id: int) -> Category:
     found = load(conn).by_id(category_id)
     if found is None:

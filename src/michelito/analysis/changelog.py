@@ -47,7 +47,7 @@ from michelito.analysis.changelog_rules import (
 )
 from michelito.i18n import t
 
-AUTHORS = ("user", "claude")
+AUTHORS = ("user", "claude", "gemini")  # `db.LOG_AUTHORS`
 REASON_MAX = 500
 # The author of the current request (the `X-Michelito-Author` header; see `web.app`).
 AUTHOR: ContextVar[str] = ContextVar("log_author", default="user")
@@ -110,6 +110,8 @@ TRACKED = (
     "tags",
     "transaction_tags",
     "tag_targets",
+    # Month readings (schema 35): one an AI replaced comes back with "undo".
+    "insights",
 )
 _CAPTURE = "changelog_capture"
 

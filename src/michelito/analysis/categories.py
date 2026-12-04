@@ -263,6 +263,13 @@ _KEYWORD_RULES: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         (r"^(AMZN|AMAZON)\b|\bALIEXPRESS\b|\bTEMU\b|\bSHEIN\b|\bEBAY\b", ONLINE),
         (r"\bSPOTIFY\b|\bNETFLIX\b|\bYOUTUBE|\bOPENAI\b|\bCHATGPT\b|\bANTHROPIC\b", SUBSCRIPTIONS),
         (r"^(DOMEX|BM CARGO|ALDEAMO|MAILBOXES)\b", COURIER),
+        # Places to eat that the bank files under a grocery MCC (5411, 5499). Not "CAFE" on its
+        # own: it also names shops that sell coffee (it stays a fallback word).
+        (
+            r"\bHELAD(O|OS|ERIA)\b|\bGELAT(O|OS|ERIA)\b|\bYOGURTH?\b|\bFROYO\b|\bCOFFEE\b"
+            r"|\bCAFETERIA\b|\bBAKERY\b|\bPANADERIA\b|\bREPOSTERIA\b|\bDONUTS?\b|\bCREPES?\b",
+            RESTAURANTS,
+        ),
     )
 )
 # Generic words: only when neither the MCC nor the learned merchant decides.
@@ -292,6 +299,109 @@ _MERCHANT_ALIASES: tuple[tuple[re.Pattern[str], str], ...] = tuple(
         (r"^(WAL MART|WALMART|WM SUPERCENTER)\b", "WALMART"),
     )
 )
+_ALIAS_NAMES = frozenset(name for _, name in _MERCHANT_ALIASES)
+# Their first words, and those of the variants they group ("WAL MART", "AMZN"): a brand
+# keyword on one would also take the merchants an alias keeps apart ("UBER" and "UBER EATS").
+_ALIAS_WORDS = frozenset(
+    word.split()[0]
+    for pattern, name in _MERCHANT_ALIASES
+    for word in (name, *re.findall(r"[A-Z]{2,}", pattern.pattern))
+)
+_BRAND_MIN = 4  # shorter first words ("MB", "BAR", "DLO") are channels or generic
+# First words that are not a brand: kinds of shop, bank channels and payment processors that
+# go in front of many unrelated merchants.
+# spanish-data: begin
+_NOT_BRANDS = frozenset(
+    {
+        "SUPERMERCADO",
+        "SUPER",
+        "MINIMARKET",
+        "MARKET",
+        "COLMADO",
+        "FARMACIA",
+        "FARM",
+        "TIENDA",
+        "TIENDAS",
+        "ALMACEN",
+        "RESTAURANT",
+        "RESTAURANTE",
+        "CAFE",
+        "PIZZERIA",
+        "HOTEL",
+        "CLUB",
+        "PLAZA",
+        "CENTRO",
+        "ESTACION",
+        "PARQUEO",
+        "GASOLINERA",
+        "BOMBA",
+        "AUTO",
+        "STORE",
+        "SHOP",
+        "COMERCIAL",
+        "INVERSIONES",
+        "SERVICIOS",
+        "GRUPO",
+        "CASA",
+        "PAGO",
+        "PAGOS",
+        "TRANSFERENCIA",
+        "DEPOSITO",
+        "RETIRO",
+        "LBTR",
+        "CARGO",
+        "COMISION",
+        "INTERES",
+        "BANCO",
+        "COMPRA",
+        "CONSUMO",
+        "DEBITO",
+        "CREDITO",
+        "ITBIS",
+        "TOKE",
+        "PAYPAL",
+        "GOOGLE",
+        "APPLE",
+        "SUMUP",
+        "STRIPE",
+        "NUEVA",
+        "NUEVO",
+        "CARIBE",
+        "DOMINICANA",
+        "DOMINICANO",
+        "CENTRAL",
+        "INTERNACIONAL",
+        "NACIONAL",
+        "FERRETERIA",
+        "CLINICA",
+        "LABORATORIO",
+        "CONSULTORIO",
+        "OPTICA",
+        "PANADERIA",
+        "CAFETERIA",
+        "HELADERIA",
+        "LIBRERIA",
+        "LAVANDERIA",
+        "SALON",
+        "BARBERIA",
+        "GIMNASIO",
+        "COLEGIO",
+        "UNIVERSIDAD",
+        "AGENCIA",
+        "DISTRIBUIDORA",
+        "IMPORTADORA",
+        "CORPORACION",
+        "EMPRESA",
+        "EMPRESAS",
+        "HERMANOS",
+        "PARADA",
+        "BOUTIQUE",
+        "MUEBLERIA",
+        "JOYERIA",
+        "ZAPATERIA",
+    }
+)
+# spanish-data: end
 # Bank account debits, in order. Whatever none recognizes is a transfer to third parties
 # (card payments and transfers between own accounts are detected in `transfers`).
 _BANK_DEBIT_RULES: tuple[tuple[re.Pattern[str], str], ...] = tuple(
@@ -412,6 +522,25 @@ def merchant_key(description: str) -> str:
             return name
     words = [word for word in text.split() if not word.isdigit()]
     return " ".join(words[:_KEY_WORDS]) or _NO_DESCRIPTION
+
+
+def brand_word(merchant: str) -> str | None:
+    """The first word of a card merchant (`merchant_key`) when it names a brand, so a rule can
+    cover all its branches ("CHAIN MALL", "CHAIN AIRPORT"). None when it is too short, not only
+    letters, a generic word or a payment processor (`_NOT_BRANDS`), or the merchant already
+    groups its variants (`_MERCHANT_ALIASES`)."""
+    words = merchant.split()
+    if not words or merchant in _ALIAS_NAMES:
+        return None
+    first = words[0]
+    if (
+        len(first) < _BRAND_MIN
+        or not first.isalpha()
+        or first in _NOT_BRANDS
+        or first in _ALIAS_WORDS
+    ):
+        return None
+    return first
 
 
 def bank_merchant_key(description: str) -> str:

@@ -1,11 +1,13 @@
 """The AI connector's OAuth 2.1 server (hosted mode; routes in `hosted.connector_routes`).
 
-An MCP client (Claude) connects to an account like this:
+An MCP client (Claude or the Gemini app) connects to an account like this:
 
 1. **Registration** (RFC 7591, `register_client`): the client registers itself with its name and
-   redirect URIs. Only the redirect URIs in `Policy.redirect_uris` (Claude's callback) are
-   accepted, so a code can only ever travel to Claude. It gets a random `client_id`; it is a
-   public client (no secret: PKCE protects the code).
+   redirect URIs. Only Claude's callbacks (`Policy.redirect_uris`, exact) and Google's
+   per-user Gemini callbacks (`GEMINI_CALLBACK`, one strict pattern) are accepted, so a code can
+   only ever travel to one of them, and every URI of a client must belong to the same one. The
+   **provider** (`claude` or `gemini`) comes from those URIs, never from the self-declared name.
+   It gets a random `client_id`; it is a public client (no secret: PKCE protects the code).
 2. **Authorization** (`start`): the client sends the person to `/oauth/authorize`; a valid
    request is kept for `REQUEST_SECONDS` under a random id and the person sees the consent
    screen in Michelito (signed in). `decide` answers it: approved, a one-time code for
@@ -34,6 +36,7 @@ import time
 import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from typing import Literal
 from urllib.parse import urlencode, urlsplit
 
 from michelito.hosted.store import Account, Store
@@ -45,6 +48,13 @@ CLAUDE_CALLBACKS = (
     "https://claude.ai/api/mcp/auth_callback",
     "https://claude.com/api/mcp/auth_callback",
 )
+# Google's callback is bound to each Google user: /r/user_bound_custom-mcp-<id>-<server>.
+GEMINI_CALLBACK = re.compile(
+    r"https://oauth-redirect\.googleusercontent\.com/r/[A-Za-z0-9_-]{1,200}"
+)
+Provider = Literal["claude", "gemini"]
+CLAUDE: Provider = "claude"
+GEMINI: Provider = "gemini"
 REQUEST_SECONDS = 10 * 60
 REQUESTS_PER_CLIENT = 10  # pending authorization requests one client may have at once
 REQUESTS_MAX = 2000  # and the whole server
@@ -76,10 +86,27 @@ class ConnectorError(Exception):
         self.code = code
 
 
+def provider_of(redirect_uri: str) -> Provider:
+    """`gemini` for Google's callback, else `claude` (the only other kind a policy accepts)."""
+    return GEMINI if GEMINI_CALLBACK.fullmatch(redirect_uri) else CLAUDE
+
+
+def _provider_of_client(redirect_uris: str | None) -> Provider:
+    """A stored client's provider (its URIs, as JSON); `claude` if the client is gone."""
+    uris = json.loads(redirect_uris) if redirect_uris else []
+    return provider_of(uris[0]) if uris else CLAUDE
+
+
 @dataclass(frozen=True)
 class Policy:
     redirect_uris: tuple[str, ...] = CLAUDE_CALLBACKS
     resource: str = ""  # the MCP endpoint's exact URL (the `resource` clients must name)
+
+    def allows(self, redirect_uri: object) -> bool:
+        return isinstance(redirect_uri, str) and (
+            redirect_uri in self.redirect_uris
+            or GEMINI_CALLBACK.fullmatch(redirect_uri) is not None
+        )
 
 
 @dataclass(frozen=True)
@@ -88,6 +115,10 @@ class Client:
     name: str
     redirect_uris: tuple[str, ...]
 
+    @property
+    def provider(self) -> Provider:
+        return provider_of(self.redirect_uris[0])
+
 
 @dataclass(frozen=True)
 class Pending:
@@ -95,6 +126,7 @@ class Pending:
 
     client_name: str
     redirect_host: str
+    provider: Provider = CLAUDE
 
 
 @dataclass(frozen=True)
@@ -113,6 +145,7 @@ class Grant:
     client_name: str
     created_at: int
     last_used_at: int
+    provider: Provider = CLAUDE
 
 
 @dataclass(frozen=True)
@@ -122,6 +155,7 @@ class Caller:
     account: Account
     grant_id: int
     client_name: str
+    provider: Provider = CLAUDE
 
 
 def _hash(value: str) -> str:
@@ -167,11 +201,13 @@ class Connector:
     # Registration ------------------------------------------------------------------------
 
     def register_client(self, name: object, redirect_uris: object) -> Client:
-        """A new public client. `invalid_redirect_uri` unless every URI is an allowed one;
-        `invalid_client_metadata` for a missing or malformed name or list."""
+        """A new public client. `invalid_redirect_uri` unless every URI is an allowed one, all
+        of the same provider; `invalid_client_metadata` for a malformed name."""
         if not isinstance(redirect_uris, list) or not 1 <= len(redirect_uris) <= REDIRECTS_MAX:
             raise ConnectorError("invalid_redirect_uri")
-        if not all(isinstance(u, str) and u in self.policy.redirect_uris for u in redirect_uris):
+        if not all(self.policy.allows(u) for u in redirect_uris):
+            raise ConnectorError("invalid_redirect_uri")
+        if len({provider_of(u) for u in redirect_uris}) != 1:
             raise ConnectorError("invalid_redirect_uri")
         shown = plain_name(name) if isinstance(name, str) else ""
         if name is not None and not isinstance(name, str):
@@ -265,7 +301,10 @@ class Connector:
         row = self._request(request_id)
         if row is None:
             return None
-        return Pending(row["name"], urlsplit(row["redirect_uri"]).hostname or "")
+        redirect_uri = row["redirect_uri"]
+        return Pending(
+            row["name"], urlsplit(redirect_uri).hostname or "", provider_of(redirect_uri)
+        )
 
     def _request(self, request_id: str):  # noqa: ANN202 - a sqlite3.Row or None
         if not request_id.startswith(REQUEST_PREFIX) or len(request_id) > TOKEN_MAX:
@@ -401,9 +440,11 @@ class Connector:
         now = self._now()
         with self.store.connect() as conn, conn:
             row = conn.execute(
-                f"SELECT {_ACCOUNT}, g.id AS grant_id, g.client_name, g.last_used_at "
-                "FROM connector_grants g "
-                "JOIN accounts a ON a.id = g.account_id WHERE g.access_hash = ? "
+                f"SELECT {_ACCOUNT}, g.id AS grant_id, g.client_name, g.last_used_at, "
+                "c.redirect_uris FROM connector_grants g "
+                "JOIN accounts a ON a.id = g.account_id "
+                "LEFT JOIN connector_clients c ON c.client_id = g.client_id "
+                "WHERE g.access_hash = ? "
                 "AND g.access_expires_at >= ? AND a.status = 'active' AND g.last_used_at >= ?",
                 (_hash(access_token), now, now - IDLE_SECONDS),
             ).fetchone()
@@ -415,7 +456,8 @@ class Connector:
                     (now, row["grant_id"]),
                 )
         account = Account(row["id"], row["email"], row["created_at"], row["status"], row["folder"])
-        return Caller(account, int(row["grant_id"]), row["client_name"])
+        provider = _provider_of_client(row["redirect_uris"])
+        return Caller(account, int(row["grant_id"]), row["client_name"], provider)
 
     # Settings ----------------------------------------------------------------------------
 
@@ -423,11 +465,23 @@ class Connector:
         """The account's live connections, the most recently used first."""
         with self.store.connect() as conn:
             rows = conn.execute(
-                "SELECT id, client_name, created_at, last_used_at FROM connector_grants "
-                "WHERE account_id = ? AND last_used_at >= ? ORDER BY last_used_at DESC, id DESC",
+                "SELECT g.id, g.client_name, g.created_at, g.last_used_at, c.redirect_uris "
+                "FROM connector_grants g "
+                "LEFT JOIN connector_clients c ON c.client_id = g.client_id "
+                "WHERE g.account_id = ? AND g.last_used_at >= ? "
+                "ORDER BY g.last_used_at DESC, g.id DESC",
                 (account_id, self._now() - IDLE_SECONDS),
             ).fetchall()
-        return [Grant(r["id"], r["client_name"], r["created_at"], r["last_used_at"]) for r in rows]
+        return [
+            Grant(
+                r["id"],
+                r["client_name"],
+                r["created_at"],
+                r["last_used_at"],
+                _provider_of_client(r["redirect_uris"]),
+            )
+            for r in rows
+        ]
 
     def revoke(self, account_id: int, grant_id: int) -> bool:
         """End one of the account's connections at once; whether it existed."""

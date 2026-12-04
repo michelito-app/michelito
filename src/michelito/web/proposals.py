@@ -18,12 +18,12 @@ from __future__ import annotations
 
 import sqlite3
 import unicodedata
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Literal
 
-from michelito.analysis import catalog, changelog, corrections
+from michelito.analysis import catalog, categories, changelog, corrections
 from michelito.analysis.review import KINDS as REVIEW_KINDS
 from michelito.analysis.spending import Movement
 from michelito.migrations_v28 import EXPLANATION_MAX, REASON_MAX, TITLE_MAX
@@ -32,8 +32,11 @@ from michelito.web import categories as categories_view
 
 ITEMS_MAX = 200
 OPEN_MAX = 50  # open proposals an account may have at once
+# Who proposed, as Review shows it: the connection's provider (`hosted.connector.provider_of`,
+# from its redirect URI), never the name the client gave itself.
+SOURCES = {"claude": "Claude", "gemini": "Gemini"}
 SOURCE_MAX = 80
-Scope = Literal["transaction", "merchant"]
+Scope = Literal["transaction", "merchant", "brand"]
 Status = Literal["open", "applying", "applied", "dismissed"]
 ItemStatus = Literal["open", "applied", "skipped", "failed"]
 
@@ -174,7 +177,10 @@ def _cents(amount: Decimal) -> int:
 
 
 def _check(
-    changes: Sequence[Change], flow: Sequence[Movement], known: catalog.Catalog
+    changes: Sequence[Change],
+    flow: Sequence[Movement],
+    known: catalog.Catalog,
+    cards: Collection[str] = (),
 ) -> list[tuple[Change, Movement]]:
     if not 1 <= len(changes) <= ITEMS_MAX:
         raise ProposalError("items", f"between 1 and {ITEMS_MAX}")
@@ -195,6 +201,10 @@ def _check(
             raise ProposalError("unknown_review", where)
         if change.category_id is not None:
             _check_category(change.category_id, movement, known, where)
+            if change.scope == "brand" and (
+                movement.account not in cards or categories.brand_word(movement.merchant) is None
+            ):
+                raise ProposalError("no_brand", where)
         checked.append((change, movement))
     return checked
 
@@ -216,6 +226,12 @@ def _note(note: str | None) -> str | None:
 
 def _flag(value: bool | None) -> int | None:
     return None if value is None else int(value)
+
+
+def author_of(source: str) -> str:
+    """The change log's author of what a proposal from `source` applies: `gemini` for Gemini's,
+    `claude` for any other (proposals saved before schema 35 carry the client's own name)."""
+    return "gemini" if source == SOURCES["gemini"] else "claude"
 
 
 def open_proposal(
@@ -256,7 +272,8 @@ def propose(
     if not plain(title, TITLE_MAX):
         raise ProposalError("title")
     known = catalog.load(conn)
-    checked = _check(changes, flow, known)
+    cards = {str(r[0]) for r in conn.execute("SELECT key FROM accounts WHERE kind = 'credit_card'")}
+    checked = _check(changes, flow, known, cards)
     with conn:
         proposal_id = open_proposal(conn, source, title, explanation)
         conn.executemany(

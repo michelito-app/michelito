@@ -70,6 +70,38 @@ def test_keyword_rules_win_over_mcc() -> None:
     assert cat.categorize("UBER *TRIP", "4121", {}) == cat.TRANSPORT
 
 
+@pytest.mark.parametrize(
+    "description",
+    [
+        "HELADOS FICTICIOS PIANTINI",
+        "HELADERIA INVENTADA",
+        "GELATO FICTICIO",
+        "YOGURT LAND FICTICIO",
+        "YOGURTH FICTICIO SANTO DOMINGO",
+        "FROYO CORNER",
+        "FICTICIO COFFEE NACO",
+        "CAFETERIA INVENTADA",
+        "BAKERY FICTICIA",
+        "PANADERIA Y REPOSTERIA INVENTADA",
+        "FICTICIO DONUTS",
+        "CREPES INVENTADAS",
+    ],
+)
+def test_places_to_eat_beat_a_grocery_mcc(description: str) -> None:
+    # The bank files ice cream parlors, coffee shops and bakeries under grocery MCCs.
+    assert cat.categorize(description, "5411", {}) == cat.RESTAURANTS
+    assert cat.categorize(description, "5499", {}) == cat.RESTAURANTS
+    assert cat.categorize(description, None, {}) == cat.RESTAURANTS
+
+
+@pytest.mark.parametrize(
+    "description",
+    ["SUPERMERCADO INVENTADO", "CAFE TIENDA GOURMET", "COFFEEHOUSE SUPPLY", "YOGI MARKET"],
+)
+def test_supermarkets_are_not_places_to_eat(description: str) -> None:
+    assert cat.categorize(description, "5411", {}) == cat.GROCERIES
+
+
 def test_mcc_then_learned_merchant_then_other() -> None:
     learned = {"TIENDA ONLINE": cat.BOOKS}
     assert cat.categorize("COLMADO INVENTADO", "5411", learned) == cat.GROCERIES

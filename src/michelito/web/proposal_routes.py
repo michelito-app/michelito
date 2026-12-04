@@ -44,7 +44,6 @@ from michelito.web.workspace import CURRENT
 
 Connection = Callable[[], AbstractContextManager[sqlite3.Connection]]
 LoadFlow = Callable[[sqlite3.Connection], Sequence[Movement]]
-AUTHOR = "claude"
 DETAIL_MAX = 200  # a failed or skipped item's reason, cut short
 
 
@@ -217,6 +216,7 @@ async def _apply_items(
         raise HTTPException(401, t("web.no_session"))
     host = request.headers.get("host", "localhost")
     reason = f"{found.source}: {found.title}"[: changelog.REASON_MAX]
+    author = proposals.author_of(found.source)
     outcomes: Outcomes = {}
     by_category: dict[int, list[proposals.Item]] = defaultdict(list)
     rest: list[proposals.Item] = []
@@ -225,7 +225,7 @@ async def _apply_items(
             by_category[item.category_id].append(item)
         else:
             rest.append(item)
-    outcomes.update(await _apply_edits(app, workspace, host, rest))
+    outcomes.update(await _apply_edits(app, workspace, host, rest, author))
     for category_id, items in by_category.items():
         answer = await internal.call(
             app,
@@ -238,7 +238,7 @@ async def _apply_items(
                 "category_id": category_id,
                 "reason": reason,
             },
-            author=AUTHOR,
+            author=author,
         )
         if answer.status != 200 or not isinstance(answer.body, dict):
             for item in items:
@@ -266,7 +266,7 @@ def _edit_body(item: proposals.Item) -> dict[str, Any]:
 
 
 async def _apply_edits(
-    app: Any, workspace: Any, host: str, items: Sequence[proposals.Item]
+    app: Any, workspace: Any, host: str, items: Sequence[proposals.Item], author: str
 ) -> Outcomes:
     """The items' own fields together, on one connection (`POST /api/transaction-edits`: the
     flow is computed once per change, not several times per change), then each one's review
@@ -275,20 +275,22 @@ async def _apply_edits(
     editing = [item for item in items if _edit_body(item)]
     failed: dict[int, str] = {}
     for start in range(0, len(editing), EDITS_MAX):
-        failed |= await _post_edits(app, workspace, host, editing[start : start + EDITS_MAX])
+        failed |= await _post_edits(
+            app, workspace, host, editing[start : start + EDITS_MAX], author
+        )
     outcomes: Outcomes = {}
     for item in items:
         if item.id in failed:
             outcomes[item.id] = ("failed", failed[item.id][:DETAIL_MAX])
         elif item.review_kind is not None:
-            outcomes[item.id] = await _mark_reviewed(app, workspace, host, item)
+            outcomes[item.id] = await _mark_reviewed(app, workspace, host, item, author)
         else:
             outcomes[item.id] = ("applied", "")
     return outcomes
 
 
 async def _post_edits(
-    app: Any, workspace: Any, host: str, chunk: Sequence[proposals.Item]
+    app: Any, workspace: Any, host: str, chunk: Sequence[proposals.Item], author: str
 ) -> dict[int, str]:
     """One `POST /api/transaction-edits` call; the items that failed, with their reason."""
     answer = await internal.call(
@@ -298,7 +300,7 @@ async def _post_edits(
         "POST",
         "/api/transaction-edits",
         body={"edits": [{"fingerprint": i.fingerprint, **_edit_body(i)} for i in chunk]},
-        author=AUTHOR,
+        author=author,
     )
     results = answer.body.get("results") if isinstance(answer.body, dict) else None
     if answer.status != 200 or not isinstance(results, list) or len(results) != len(chunk):
@@ -311,7 +313,7 @@ async def _post_edits(
 
 
 async def _mark_reviewed(
-    app: Any, workspace: Any, host: str, item: proposals.Item
+    app: Any, workspace: Any, host: str, item: proposals.Item, author: str
 ) -> tuple[proposals.ItemStatus, str]:
     answer = await internal.call(
         app,
@@ -320,13 +322,13 @@ async def _mark_reviewed(
         "PUT",
         f"/api/review/{item.review_kind}/{item.fingerprint}",
         body={"reviewed": True},
-        author=AUTHOR,
+        author=author,
     )
     return ("applied", "") if answer.status == 200 else ("failed", _detail(answer))
 
 
 async def _apply_cash(
-    app: Any, request: Request, chosen: Sequence[proposals.ImportRow]
+    app: Any, request: Request, chosen: Sequence[proposals.ImportRow], author: str
 ) -> Outcomes:
     """Each chosen row as a cash entry, through the cash route (logged, undoable)."""
     workspace = CURRENT.get()
@@ -336,7 +338,7 @@ async def _apply_cash(
     outcomes: Outcomes = {}
     for row in chosen:
         try:
-            answer = await _post_cash(app, workspace, host, row)
+            answer = await _post_cash(app, workspace, host, row, author)
         except Exception as exc:  # noqa: BLE001 - the rest are answered; never applied twice
             outcomes[row.id] = ("failed", type(exc).__name__)
             continue
@@ -346,7 +348,7 @@ async def _apply_cash(
 
 
 async def _post_cash(
-    app: Any, workspace: Any, host: str, row: proposals.ImportRow
+    app: Any, workspace: Any, host: str, row: proposals.ImportRow, author: str
 ) -> internal.Answer:
     return await internal.call(
         app,
@@ -362,7 +364,7 @@ async def _post_cash(
             "category_id": row.category_id,
             "concept": row.description[: cash_box.CONCEPT_MAX],
         },
-        author=AUTHOR,
+        author=author,
     )
 
 
@@ -375,7 +377,7 @@ def _document_outcome(status: str) -> tuple[proposals.ItemStatus, str]:
 
 
 async def _apply_shared(
-    app: Any, request: Request, chosen: Sequence[proposals.SharedItem]
+    app: Any, request: Request, chosen: Sequence[proposals.SharedItem], author: str
 ) -> Outcomes:
     """Each chosen item through the batch route (one change in the log each, all or nothing)."""
     workspace = CURRENT.get()
@@ -395,7 +397,7 @@ async def _apply_shared(
             "POST",
             "/api/shared/batch",
             body=plan.model_dump(mode="json", exclude_defaults=True),
-            author=AUTHOR,
+            author=author,
         )
         outcomes[item.id] = ("applied", "") if answer.status == 201 else ("failed", _detail(answer))
     return outcomes
@@ -487,6 +489,7 @@ def register(
         request: Request, found: proposals.Proposal, wanted: set[int]
     ) -> tuple[Outcomes, dict[int, str]]:
         """What applying does for each kind: (outcomes by item or row id, fingerprints made)."""
+        author = proposals.author_of(found.source)
         if found.kind == "category":
             chosen = [i for i in found.items if i.id in wanted]
             return await _apply_items(app, request, found, chosen), {}
@@ -498,10 +501,10 @@ def register(
             return {}, {}  # stored, or already stored: answered either way
         if found.kind == "shared":
             chosen_shared = [i for i in found.shared if i.id in wanted]
-            return await _apply_shared(app, request, chosen_shared), {}
+            return await _apply_shared(app, request, chosen_shared, author), {}
         rows = [r for r in found.rows if r.id in wanted]
         if found.kind == "cash":
-            return await _apply_cash(app, request, rows), {}
+            return await _apply_cash(app, request, rows, author), {}
         made = await anyio.to_thread.run_sync(add_provisionals, found, [r.id for r in rows])
         return {r.id: ("applied", "") for r in rows if r.id in made}, made
 

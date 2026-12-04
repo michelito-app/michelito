@@ -35,7 +35,7 @@ from fastapi.responses import JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, ConfigDict, StrictBool
 
 from michelito.demo import network
-from michelito.hosted.connector import KNOWN_SCOPES, SCOPE, Connector, ConnectorError
+from michelito.hosted.connector import KNOWN_SCOPES, SCOPE, Connector, ConnectorError, Provider
 from michelito.hosted.limits import Window
 from michelito.hosted.routes import current
 from michelito.i18n import t
@@ -82,6 +82,7 @@ class DecisionIn(BaseModel):
 class RequestOut(BaseModel):
     client_name: str
     redirect_host: str
+    provider: Provider  # from the redirect URI, not from the name
 
 
 class DecisionOut(BaseModel):
@@ -91,8 +92,9 @@ class DecisionOut(BaseModel):
 class ConnectionOut(BaseModel):
     id: int
     client_name: str
+    provider: Provider  # from the redirect URI, not from the name
     created_at: str
-    last_used_at: str
+    last_used_at: str  # the list is ordered by it, most recent first
 
 
 def _iso(seconds: int) -> str:
@@ -244,7 +246,11 @@ def register(app: FastAPI, hooks: Hooks) -> None:
         found = connector.pending(request_id)
         if found is None:
             raise HTTPException(404, t("connector.request_gone"))
-        return RequestOut(client_name=found.client_name, redirect_host=found.redirect_host)
+        return RequestOut(
+            client_name=found.client_name,
+            redirect_host=found.redirect_host,
+            provider=found.provider,
+        )
 
     @app.post("/api/connector/requests/{request_id}")
     def post_request(request_id: str, body: DecisionIn, request: Request) -> DecisionOut:
@@ -263,6 +269,7 @@ def register(app: FastAPI, hooks: Hooks) -> None:
             ConnectionOut(
                 id=g.id,
                 client_name=g.client_name,
+                provider=g.provider,
                 created_at=_iso(g.created_at),
                 last_used_at=_iso(g.last_used_at),
             )

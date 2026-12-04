@@ -196,7 +196,7 @@ READ_TOOLS: tuple[ReadTool, ...] = (
         "/api/log",
         {
             "q": {"type": "string", "maxLength": 200},
-            "author": {"type": "string", "enum": ["user", "claude"]},
+            "author": {"type": "string", "enum": ["user", "claude", "gemini"]},
             "offset": {"type": "integer", "minimum": 0},
             "limit": {"type": "integer", "minimum": 1, "maximum": 200},
         },
@@ -309,9 +309,11 @@ _EXPLANATION = {
 }
 _SCOPE = {
     "type": "string",
-    "enum": ["transaction", "merchant"],
+    "enum": ["transaction", "merchant", "brand"],
     "description": "With category_id: transaction, only this one; merchant, a rule for every "
-    "transaction of its merchant, now and later.",
+    "transaction of its merchant, now and later; brand, a rule for every merchant whose text "
+    "has the row's brand word (list_transactions shows it as brand; only card rows that have "
+    "one), all its branches now and later.",
 }
 _REASON = {"type": "string", "maxLength": 300}
 _CHANGE: dict[str, Any] = {
@@ -373,7 +375,8 @@ PROPOSE_DESCRIPTION = (
     "change sets at least one. Nothing changes until they accept it in Michelito's Review, "
     "where they can untick any change; the answer has the link to give them. Use "
     "list_categories for the ids and fingerprints from list_transactions. Prefer scope "
-    "'merchant' only when every transaction of that merchant belongs in the category."
+    "'merchant' only when every transaction of that merchant belongs in the category, and "
+    "'brand' only when every branch of the brand does (several branches of one chain)."
 )
 PROPOSE_CATEGORIES_DESCRIPTION = (
     "Older name of propose_transaction_changes, for categories only: use "

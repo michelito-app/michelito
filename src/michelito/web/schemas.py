@@ -110,6 +110,10 @@ class CategoryLineOut(BaseModel):
     one_offs_cents: int
     purchases: int
     habitual_purchases: int | None
+    # Provisionals no rule could categorize ("to categorize", `web.summary.awaiting_statement`),
+    # completed by the statement.
+    # Not a category: it has no id and cannot be filtered or budgeted.
+    awaiting_statement: bool = False
 
 
 class ChangeOut(BaseModel):
@@ -237,6 +241,7 @@ class SummaryOut(BaseModel):
                     one_offs_cents=to_cents(c.one_offs),
                     purchases=c.purchases,
                     habitual_purchases=c.habitual_purchases,
+                    awaiting_statement=c.awaiting_statement,
                 )
                 for c in s.categories
             ],
@@ -575,6 +580,12 @@ class TxOut(BaseModel):
     # A scheduled cash occurrence nobody answered: "pending" (in "To review") or
     # "unconfirmed" (a payment kept as paid after a week); empty otherwise.
     cash_state: str = ""
+    # A card merchant's brand word: a category can go to "all that start with" it (scope
+    # "brand"). Null: only "this one" or "this merchant".
+    brand: str | None = None
+    # A provisional no rule could categorize: shown as "to categorize" (its category is still
+    # "Other"); the statement's MCC completes it.
+    awaiting_statement: bool = False
     # The merchant receipts linked to it (order confirmations, shipments).
     receipts: list[ReceiptOut] = Field(default_factory=list)
     # The installment plan it is part of ("installment 3/6 · Phone").
@@ -596,6 +607,8 @@ class TxOut(BaseModel):
             provisional=v.provisional,
             approved=v.approved,
             cash_state=v.cash_state,
+            brand=v.brand,
+            awaiting_statement=v.awaiting_statement,
             day=v.day.isoformat(),
             merchant=v.merchant,
             description=v.description,
@@ -905,7 +918,7 @@ class EditBody(BaseModel):
     category: str | None = None  # by name (as before); `category_id` wins if both come
     category_id: int | None = None
     one_off: bool | None = None
-    scope: Literal["transaction", "merchant"] = "transaction"
+    scope: Literal["transaction", "merchant", "brand"] = "transaction"
     note: str | None = Field(default=None, max_length=corrections.NOTE_MAX)  # "" clears it
 
 

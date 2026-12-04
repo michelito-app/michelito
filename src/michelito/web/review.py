@@ -172,8 +172,13 @@ def _rule_items(ctx: Context, mine: Sequence[Movement], month: str) -> list[revi
                     merchant=found.merchant,
                     count=found.count,
                     category=name,
+                )
+                if found.brand is None
+                else t(
+                    "web.review.brand_reason", brand=found.brand, count=found.count, category=name
                 ),
                 category_id=found.category_id,
+                brand=found.brand,
             )
         )
     return items

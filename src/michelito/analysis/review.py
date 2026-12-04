@@ -111,6 +111,7 @@ class Item:
     reviewed: bool = False
     investment_id: int | None = None  # possible contribution or return: the proposed investment
     category_id: int | None = None  # possible rule: the proposed category
+    brand: str | None = None  # possible rule: for every branch of this brand word
     reserve_id: int | None = None  # possible reserve: the proposed reserve
     # Possible payment: the group, who seems to pay (None: unattributed) and, if it reconciles
     # one already written down, that payment.

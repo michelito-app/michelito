@@ -152,6 +152,8 @@ Copy `deploy/docker-compose.yml`, `deploy/Caddyfile` and `deploy/deploy.sh` from
 sudo install -d -o deploy -g deploy -m 750 /opt/michelito
 sudo install -o deploy -g deploy -m 644 docker-compose.yml Caddyfile /opt/michelito/
 sudo install -o deploy -g deploy -m 750 deploy.sh /opt/michelito/
+# Folders for extra sites that live only on the server (they may stay empty):
+sudo install -d -o deploy -g deploy -m 755 /opt/michelito/sites /opt/michelito/static
 sudo -u deploy tee /opt/michelito/.env >/dev/null <<'EOF'
 MICHELITO_HOST=demo.michelito.app
 MICHELITO_IMAGE=ghcr.io/michelito-app/michelito
@@ -167,6 +169,11 @@ echo 'command="/opt/michelito/deploy.sh",restrict ssh-ed25519 AAAA…(contents o
 sudo chmod 600 "$DEPLOY_HOME/.ssh/authorized_keys"
 ```
 
+- Extra sites: Caddy imports `/opt/michelito/sites/*.caddy` and can serve files from
+  `/opt/michelito/static` (mounted read-only as `/srv/static`). They are not part of Michelito and
+  are not in this repository; with both folders empty nothing changes. Files there need the same
+  **644** (folders **755**) as the `Caddyfile`. Run `caddy validate` before `caddy reload` after
+  changing one.
 - `Caddyfile` and `docker-compose.yml` must be **644**, not 640: Caddy runs with `cap_drop: [ALL]`
   (so not even its root can bypass file permissions) and could not read a 640 `Caddyfile`
   mounted into the container. `.env` stays **600** (only `deploy` reads it; compose reads it as

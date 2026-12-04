@@ -216,3 +216,61 @@ def test_a_client_can_only_keep_a_few_requests_waiting(connector: Connector) -> 
         connector.start(client, _query(client.client_id))
 
     assert error.value.code == "temporarily_unavailable"
+
+
+GEMINI = "https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-123-app_example"
+
+
+@pytest.mark.parametrize(
+    "uri",
+    [
+        "http://oauth-redirect.googleusercontent.com/r/abc",
+        "https://oauth-redirect.googleusercontent.com.evil.test/r/abc",
+        "https://evil.test/oauth-redirect.googleusercontent.com/r/abc",
+        "https://OAUTH-REDIRECT.googleusercontent.com/r/abc",
+        "https://oauth-redirect.googleusercontent.com:8443/r/abc",
+        "https://:@oauth-redirect.googleusercontent.com/r/abc",
+        "https://oauth-redirect.googleusercontent.com/r/",
+        "https://oauth-redirect.googleusercontent.com/r/../x",
+        "https://oauth-redirect.googleusercontent.com/r/abc/x",
+        "https://oauth-redirect.googleusercontent.com/r/abc?next=https://evil.test",
+        "https://oauth-redirect.googleusercontent.com/r/abc#x",
+        "https://oauth-redirect.googleusercontent.com/x/abc",
+        "https://oauth-redirect.googleusercontent.com/r/" + "a" * 201,
+    ],
+)
+def test_only_googles_own_callbacks_pass_as_gemini(connector: Connector, uri: str) -> None:
+    with pytest.raises(ConnectorError) as error:
+        connector.register_client("Gemini", [uri])
+    assert error.value.code == "invalid_redirect_uri"
+
+
+def test_geminis_callback_registers_as_gemini(connector: Connector) -> None:
+    gemini = connector.register_client("Gemini", [GEMINI])
+    claude = connector.register_client("Claude", [CALLBACK])
+
+    assert gemini.provider == oauth.GEMINI
+    assert claude.provider == oauth.CLAUDE
+    assert connector.check_client(gemini.client_id, GEMINI) == gemini
+
+
+def test_one_client_cannot_mix_providers(connector: Connector) -> None:
+    with pytest.raises(ConnectorError) as error:
+        connector.register_client("Both", [CALLBACK, GEMINI])
+    assert error.value.code == "invalid_redirect_uri"
+
+
+def test_a_connection_knows_its_provider(connector: Connector, store: Store) -> None:
+    account_id = _account(store)
+    client = connector.register_client("Anything it likes", [GEMINI])
+    request_id = connector.start(client, _query(client.client_id, redirect_uri=GEMINI))
+    redirect = connector.decide(request_id, account_id, approve=True)
+    assert redirect is not None and redirect.startswith(GEMINI + "?")
+    code = parse_qs(urlsplit(redirect).query)["code"][0]
+    tokens = connector.exchange_code(client.client_id, code, GEMINI, VERIFIER)
+
+    caller = connector.caller(tokens.access_token)
+    assert caller is not None and caller.provider == oauth.GEMINI
+    (grant,) = connector.connections(account_id)
+    assert grant.provider == oauth.GEMINI
+    assert grant.client_name == "Anything it likes"

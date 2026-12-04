@@ -29,7 +29,7 @@ class SideOut(BaseModel):
 class EntryOut(BaseModel):
     id: int
     at: str  # ISO with zone (UTC)
-    author: str  # "user" | "claude"
+    author: str  # "user" | "claude" | "gemini"
     kind: str
     target_type: str
     target: str
@@ -149,6 +149,7 @@ class RuleHintOut(BaseModel):
     category_id: int
     category: str
     count: int
+    brand: str | None = None  # a rule for every branch of this brand (scope "brand")
 
 
 class HistoryOut(BaseModel):

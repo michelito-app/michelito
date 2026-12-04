@@ -412,6 +412,7 @@ def test_history_of_a_transaction_and_rule_suggestion(client: TestClient) -> Non
         "category_id": delivery,
         "category": categories.DELIVERY,
         "count": 2,
+        "brand": None,
     }
     assert client.get("/api/transactions/missing-fp/history").status_code == 404
 

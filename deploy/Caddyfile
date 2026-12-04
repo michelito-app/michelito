@@ -38,6 +38,10 @@
 	header_up -Forwarded
 }
 
+# Extra sites that live only on the server (/opt/michelito/sites/*.caddy, served from
+# /opt/michelito/static, both read-only). Not part of Michelito; an empty folder imports nothing.
+import /etc/caddy/sites/*.caddy
+
 {$MICHELITO_HOST} {
 	import strict_headers
 

@@ -10,7 +10,7 @@ from __future__ import annotations
 import sqlite3
 from collections.abc import Sequence
 
-from michelito.analysis import catalog, changelog
+from michelito.analysis import catalog, categories, changelog
 from michelito.analysis.changelog_rules import CATEGORY_KIND
 from michelito.analysis.spending import Movement
 from michelito.i18n import t
@@ -117,6 +117,9 @@ def edit_transaction(
         ):
             transactions.apply_edit(conn, target, chosen, None, scope)
         return
+    if scope == "brand":
+        _edit_brand(conn, target, known, chosen, flow)
+        return
     with changelog.track(
         conn,
         CATEGORY_KIND,
@@ -129,3 +132,34 @@ def edit_transaction(
         fingerprints=[fp],
     ):
         transactions.apply_edit(conn, target, chosen, None, scope)
+
+
+def _edit_brand(
+    conn: sqlite3.Connection,
+    target: Movement,
+    known: catalog.Catalog,
+    chosen: int,
+    flow: Sequence[Movement],
+) -> None:
+    """A "keywords" entry, like editing the category's keywords: the brand word becomes one of
+    them. It affects every transaction whose text has the word."""
+    word = transactions.brand_of(conn, target)
+    if word is None:
+        raise ValueError(t("web.tx.no_brand"))
+    found = known.by_id(chosen)
+    before = found.keywords if found is not None else ()
+    padded = f" {word} "
+    with changelog.track(
+        conn,
+        "keywords",
+        "category",
+        str(chosen),
+        found.name if found is not None else str(chosen),
+        before=", ".join(before) if before else NOTHING,
+        after=", ".join(dict.fromkeys((*before, word))),
+        merchant=target.merchant,
+        fingerprints=[
+            m.fingerprint for m in flow if padded in f" {categories.clean(m.description)} "
+        ],
+    ):
+        transactions.apply_edit(conn, target, chosen, None, "brand")

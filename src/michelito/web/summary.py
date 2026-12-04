@@ -6,7 +6,7 @@ import calendar
 import statistics
 from collections import defaultdict
 from collections.abc import Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -46,6 +46,10 @@ class Coverage:
     complete: bool
 
 
+# The group key of `Movement.awaiting_statement` (never a category name: it has a NUL).
+_AWAITING = "\0awaiting"
+
+
 @dataclass(frozen=True)
 class CategoryLine:
     category: str
@@ -57,6 +61,9 @@ class CategoryLine:
     one_offs: Decimal
     purchases: int
     habitual_purchases: int | None
+    # The provisionals that wait for their statement to be categorized
+    # (`Movement.awaiting_statement`): counted, but not as "Other".
+    awaiting_statement: bool = False
 
 
 @dataclass(frozen=True)
@@ -561,13 +568,19 @@ def _category_lines(
     lines = [
         _line(name, now.get(name, []), before.get(name, []), baseline, total) for name in names
     ]
+    lines = [
+        replace(line, category=t("web.summary.awaiting_statement"), awaiting_statement=True)
+        if line.category == _AWAITING
+        else line
+        for line in lines
+    ]
     return sorted(lines, key=lambda line: (-line.amount, line.category))
 
 
 def _group(items: Iterable[_Converted]) -> dict[str, list[_Converted]]:
     groups: defaultdict[str, list[_Converted]] = defaultdict(list)
     for item in items:
-        groups[item.move.category].append(item)
+        groups[_AWAITING if item.move.awaiting_statement else item.move.category].append(item)
     return groups
 
 

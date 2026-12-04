@@ -3,7 +3,8 @@
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Annotated
 
@@ -14,7 +15,7 @@ from pydantic import BaseModel, Field
 
 from michelito import dossier
 from michelito.analysis import accounts as account_data
-from michelito.analysis import insights, transfers
+from michelito.analysis import changelog, insights, transfers
 from michelito.analysis.spending import Movement
 from michelito.i18n import t
 from michelito.web.dossier_routes import HASH_PATTERN, AccountKey
@@ -33,6 +34,37 @@ class InsightOut(BaseModel):
     created_at: str
     updated_at: str
     stale: bool  # the data changed since this insight
+
+
+# The change log (schema 35): every reading saved, edited, replaced or deleted is an entry, so a
+# reading an AI replaced (`save_month_reading`) comes back with "undo".
+LOG_KIND = "reading"
+LOG_TARGET = "insight"
+SNIPPET_MAX = 80
+
+
+def _snippet(text: str | None) -> str:
+    """The start of a reading for the log's before / after line."""
+    if text is None or not text.strip():
+        return t("web.insight.none")
+    flat = " ".join(text.split())
+    return flat if len(flat) <= SNIPPET_MAX else flat[: SNIPPET_MAX - 1] + "…"
+
+
+def _text_of(conn: sqlite3.Connection, month: str) -> str:
+    found = insights.get(conn, month)
+    return _snippet(found.text if found else None)
+
+
+@contextmanager
+def _tracked(conn: sqlite3.Connection, month: str) -> Iterator[changelog.Draft]:
+    """One change-log entry for the month's reading; its before is read once the write lock is
+    held, and the caller sets its after once the reading is written."""
+    with changelog.track(
+        conn, LOG_KIND, LOG_TARGET, month, t("web.insight.subject", month=month)
+    ) as draft:
+        draft.before = _text_of(conn, month)
+        yield draft
 
 
 class InsightBody(BaseModel):
@@ -113,7 +145,7 @@ def register(app: FastAPI, connection: Connection, load_flow: LoadFlow, holders:
         with connection() as conn:
             flow = load_flow(conn)
             try:
-                with conn:
+                with conn, _tracked(conn, month) as draft:
                     if body.fresh:
                         raw, keys = _pasted(body, month)
                         text = insights.clean_text(raw)
@@ -130,6 +162,7 @@ def register(app: FastAPI, connection: Connection, load_flow: LoadFlow, holders:
                         insights.clean_text(body.text)
                         built = dossier.build(conn, month, holders=holders(), flow=flow)
                         insights.save(conn, month, body.text, built.data_hash, None, now)
+                    draft.after = _text_of(conn, month)
             except LookupError:
                 raise HTTPException(404, t("web.no_data")) from None
             except ValueError as exc:
@@ -140,8 +173,9 @@ def register(app: FastAPI, connection: Connection, load_flow: LoadFlow, holders:
 
     @app.delete("/api/insights/{month}", status_code=204)
     def delete_insight(month: Month) -> Response:
-        with connection() as conn, conn:
+        with connection() as conn, conn, _tracked(conn, month) as draft:
             removed = insights.delete(conn, month)
+            draft.after = _text_of(conn, month)
         if not removed:
             raise HTTPException(404, t("web.insight.not_found"))
         return Response(status_code=204)

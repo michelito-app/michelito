@@ -4,7 +4,7 @@ Only an access token from `hosted.connector` opens it (`Authorization: Bearer`);
 cookie never does, and the token opens nothing else. Without a valid token: 401 with the
 `WWW-Authenticate` pointer to the resource metadata, which is how the client starts signing in.
 Requests from a browser page of another origin are refused (DNS rebinding); token failures are
-limited per source network (an expired but well-formed token does not count: Claude refreshes
+limited per source network (an expired but well-formed token does not count: the AI refreshes
 from shared addresses) and each `tools/call` per connection.
 
 JSON-RPC methods: `initialize`, `ping`, `tools/list` and `tools/call` (`hosted.mcp_tools`, the
@@ -34,7 +34,14 @@ from starlette.types import ASGIApp
 from michelito import config, perf
 from michelito.analysis.spending import Movement
 from michelito.demo import network
-from michelito.hosted import mcp_import_tools, mcp_shared_tools, mcp_tools, onboarding_guide, redact
+from michelito.hosted import (
+    mcp_import_tools,
+    mcp_reading_tool,
+    mcp_shared_tools,
+    mcp_tools,
+    onboarding_guide,
+    redact,
+)
 from michelito.hosted.auth import SignIn
 from michelito.hosted.connector import ACCESS_PREFIX, Caller, Connector
 from michelito.hosted.limits import Window
@@ -56,7 +63,10 @@ INSTRUCTIONS = (
     "propose_transaction_changes; to share expenses in a group or record someone's payment, "
     "propose_shared_changes; and to bring in transactions (a statement "
     "Michelito could not read, loose charges, cash) the import_ tools; give the person the "
-    "link they return, so they approve it in Michelito. When the person wants to set up "
+    "link they return, so they approve it in Michelito. The one thing you save directly is a "
+    "month reading: when the person asks you to analyze a month, read it with "
+    "get_month_dossier and save your analysis with save_month_reading. When the person wants to "
+    "set up "
     "Michelito, call get_onboarding and follow its guide. "
     + mcp_tools.DATA_NOTE
     + " Answer the person in their language."
@@ -110,7 +120,7 @@ class Gate:
             await anyio.to_thread.run_sync(self.connector.caller, found.group(1)) if found else None
         )
         if caller is None:
-            # An expired token is normal (Claude refreshes once an hour, from shared addresses):
+            # An expired token is normal (the AI refreshes once an hour, from shared addresses):
             # only requests without a well-formed token count against the source.
             if not (found and found.group(1).startswith(ACCESS_PREFIX)):
                 keys = network.quota_keys(network.client_ip(request, self.proxies))
@@ -261,7 +271,12 @@ async def run_propose(ctx: Context, name: str, arguments: Any) -> dict[str, Any]
     def save() -> int:
         with ctx.connection() as conn:
             return proposals.propose(
-                conn, ctx.load_flow(conn), ctx.caller.client_name, title, explanation, changes
+                conn,
+                ctx.load_flow(conn),
+                proposals.SOURCES[ctx.caller.provider],
+                title,
+                explanation,
+                changes,
             )
 
     try:
@@ -306,7 +321,12 @@ async def run_shared(ctx: Context, arguments: Any) -> dict[str, Any]:
     def save() -> int:
         with ctx.connection() as conn:
             return proposals_shared.propose(
-                conn, ctx.load_flow(conn), ctx.caller.client_name, title, explanation, changes
+                conn,
+                ctx.load_flow(conn),
+                proposals.SOURCES[ctx.caller.provider],
+                title,
+                explanation,
+                changes,
             )
 
     try:
@@ -335,7 +355,7 @@ async def run_import(ctx: Context, name: str, arguments: Any) -> dict[str, Any]:
             return _text("unknown account: use a key list_accounts shows", is_error=True)
         account = real
     title, explanation = found["title"], found.get("explanation", "")
-    source = ctx.caller.client_name
+    source = proposals.SOURCES[ctx.caller.provider]
 
     def save() -> tuple[int, int]:
         today = config.local_today()
@@ -373,6 +393,40 @@ async def run_import(ctx: Context, name: str, arguments: Any) -> dict[str, Any]:
     return _saved(ctx, proposal_id, extra)
 
 
+async def run_reading(ctx: Context, arguments: Any) -> dict[str, Any]:
+    """`save_month_reading`: through the app's own route, logged with the connection's provider
+    as the author (undoable from the change log)."""
+    try:
+        month, text = mcp_reading_tool.arguments_of(arguments)
+    except mcp_tools.ToolInputError as error:
+        return _text(str(error), is_error=True)
+    workspace = CURRENT.get()
+    assert workspace is not None
+    answer = await internal.call(
+        ctx.app,
+        workspace,
+        ctx.host,
+        "PUT",
+        f"/api/insights/{month}",
+        body={"text": text, "fresh": True},
+        author=ctx.caller.provider,
+    )
+    if answer.status != 200:
+        detail = answer.body.get("detail") if isinstance(answer.body, dict) else None
+        reason = detail if isinstance(detail, str) else f"failed ({answer.status})"
+        return _text(f"not saved: {redact.mask_text(reason)}", is_error=True)
+    return _text(
+        json.dumps(
+            {
+                "saved": month,
+                "link": f"{ctx.url}/?month={month}",
+                "next": "Saved: the person sees it on that month's summary and can undo it "
+                "from the change log.",
+            }
+        )
+    )
+
+
 async def call_tool(ctx: Context, params: Any) -> dict[str, Any]:
     if not isinstance(params, dict) or not isinstance(params.get("name"), str):
         return _text("tools/call needs a tool name", is_error=True)
@@ -386,6 +440,8 @@ async def call_tool(ctx: Context, params: Any) -> dict[str, Any]:
         result = await run_import(ctx, name, arguments)
     elif name == onboarding_guide.NAME:
         result = await run_onboarding(ctx, arguments)
+    elif name == mcp_reading_tool.NAME:
+        result = await run_reading(ctx, arguments)
     elif name in mcp_tools.BY_NAME:
         result = await run_read(ctx, mcp_tools.BY_NAME[name], arguments)
     else:
@@ -427,6 +483,7 @@ async def handle(ctx: Context, message: Any) -> dict[str, Any] | None:
             *mcp_import_tools.descriptors(),
             mcp_shared_tools.descriptor(),
             *onboarding_guide.descriptors(),
+            mcp_reading_tool.descriptor(),
         ]
         return _result(message_id, {"tools": tools})
     if method == "tools/call":

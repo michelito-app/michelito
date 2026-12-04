@@ -9,16 +9,24 @@ from __future__ import annotations
 
 import sqlite3
 import unicodedata
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Collection, Mapping, Sequence
 from contextlib import AbstractContextManager
 from typing import Annotated
 
 from fastapi import FastAPI, HTTPException, Query
 
-from michelito.analysis import catalog, changelog, changelog_ledger, changelog_rules, live_match
+from michelito.analysis import (
+    catalog,
+    categories,
+    changelog,
+    changelog_ledger,
+    changelog_rules,
+    live_match,
+)
 from michelito.analysis.spending import Movement
 from michelito.i18n import t
 from michelito.web.log_schemas import EntryOut, HistoryOut, LogOut, ReasonBody, RuleHintOut, Toggle
+from michelito.web.transactions import CARD_KIND
 
 Connection = Callable[[], AbstractContextManager[sqlite3.Connection]]
 LoadFlow = Callable[[sqlite3.Connection], Sequence[Movement]]
@@ -57,10 +65,21 @@ def rule_suggestions(
     ]
     merchants = {m.fingerprint: m.merchant for m in flow}
     edits = changelog.category_edits(entries, changelog.undone(conn), merchants)
-    found = changelog_rules.rule_suggestions(
-        edits, changelog.merchant_rules(conn), changelog.rule_dismissals(conn)
-    )
     known = catalog.load(conn)
+    cards = _cards(conn)
+    brands = {
+        m.merchant: word
+        for m in flow
+        if m.account in cards and (word := categories.brand_word(m.merchant)) is not None
+    }
+    keywords = {word: c.id for c in known.items for word in c.keywords}
+    found = changelog_rules.rule_suggestions(
+        edits,
+        changelog.merchant_rules(conn),
+        changelog.rule_dismissals(conn),
+        brands=brands,
+        keywords=keywords,
+    )
     usable = {c.id for c in known.selectable()}
     return [s for s in found if s.category_id in usable]
 
@@ -145,7 +164,7 @@ def register(app: FastAPI, connection: Connection, load_flow: LoadFlow) -> None:
     @app.get("/api/log")
     def get_log(
         kind: Annotated[str | None, Query(max_length=400)] = None,
-        author: Annotated[str | None, Query(pattern="^(user|claude)$")] = None,
+        author: Annotated[str | None, Query(pattern="^(user|claude|gemini)$")] = None,
         q: Annotated[str | None, Query(max_length=200)] = None,
         offset: Annotated[int, Query(ge=0)] = 0,
         limit: Annotated[int, Query(ge=1, le=200)] = PAGE,
@@ -231,7 +250,7 @@ def register(app: FastAPI, connection: Connection, load_flow: LoadFlow) -> None:
         for found in rule_suggestions(conn, flow):
             category = known.by_id(found.category_id)
             if (
-                found.merchant != target.merchant
+                not _suggested_for(found, target, _cards(conn))
                 or target.fingerprint in found.fingerprints
                 or category is None
                 or category.ref == target.ref
@@ -242,9 +261,27 @@ def register(app: FastAPI, connection: Connection, load_flow: LoadFlow) -> None:
                 category_id=category.id,
                 category=category.name,
                 count=found.count,
+                brand=found.brand,
             )
         return None
 
 
 def _touches_provisional(entry: changelog.Entry) -> bool:
     return any(change.table == "provisional_decisions" for change in entry.changes)
+
+
+def _suggested_for(
+    found: changelog_rules.RuleSuggestion, target: Movement, cards: Collection[str]
+) -> bool:
+    """The suggestion is about this transaction's merchant, or about its brand (card
+    transactions only: a brand rule cannot be applied from a bank one)."""
+    if found.brand is not None:
+        return target.account in cards and categories.brand_word(target.merchant) == found.brand
+    return found.merchant == target.merchant
+
+
+def _cards(conn: sqlite3.Connection) -> set[str]:
+    """The keys of the card accounts."""
+    return {
+        str(r[0]) for r in conn.execute("SELECT key FROM accounts WHERE kind = ?", (CARD_KIND,))
+    }

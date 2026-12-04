@@ -65,6 +65,7 @@ def test_february_has_one_item_of_each_kind_found(client: TestClient) -> None:
         "reviewed",
         "investment_id",
         "category_id",
+        "brand",
         "reserve_id",
         "group_id",
         "contact_id",

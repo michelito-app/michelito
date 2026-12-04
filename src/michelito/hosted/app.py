@@ -401,8 +401,9 @@ def create_hosted_app(
         name="hosted",
         provider=provider,
         allowed_hosts=(settings.public_host, *LOOPBACK),
-        # `claude` only labels the change log entry; the session still decides whose data it is.
-        authors=("user", "claude"),
+        # `claude` / `gemini` only label the change log entry (what an AI's proposal applies);
+        # the session still decides whose data it is.
+        authors=("user", "claude", "gemini"),
         blocked=BLOCKED,
         max_body=settings.max_body,
         info={"name": PRODUCT, "demo_url": settings.demo_url},

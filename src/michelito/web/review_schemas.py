@@ -24,6 +24,8 @@ class ReviewItemOut(BaseModel):
     reviewed: bool
     investment_id: int | None = None  # possible contribution or return: the proposed investment
     category_id: int | None = None  # possible rule: the proposed category
+    # Possible rule for every branch of a brand (scope "brand"); null: for the merchant.
+    brand: str | None = None
     reserve_id: int | None = None  # possible reserve: the proposed reserve
     group_id: int | None = None  # possible payment: the group
     contact_id: int | None = None  # possible payment: who pays (null: unattributed)
@@ -53,6 +55,7 @@ class ReviewItemOut(BaseModel):
             reviewed=item.reviewed,
             investment_id=item.investment_id,
             category_id=item.category_id,
+            brand=item.brand,
             reserve_id=item.reserve_id,
             group_id=item.group_id,
             contact_id=item.contact_id,

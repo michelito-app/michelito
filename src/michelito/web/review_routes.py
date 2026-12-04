@@ -13,7 +13,9 @@ from fastapi import FastAPI, HTTPException, Query
 from michelito.analysis import accounts as account_data
 from michelito.analysis import (
     catalog,
+    categories,
     changelog,
+    changelog_rules,
     installment_match,
     installment_store,
     ledger_store,
@@ -205,6 +207,7 @@ def register(
         found = next(
             (s for s in log_routes.rule_suggestions(conn, flow) if s.merchant == merchant), None
         )
+        brand = None if found is None else found.brand
         if reviewed and found is None:
             raise HTTPException(404, t("web.review.no_rule"))
         with (
@@ -224,9 +227,16 @@ def register(
             ),
         ):
             if found is not None and reviewed:
-                changelog.dismiss_rule(conn, merchant, found.category_id)
+                key = merchant if brand is None else changelog_rules.brand_dismissal(brand)
+                changelog.dismiss_rule(conn, key, found.category_id)
             elif not reviewed:
                 conn.execute("DELETE FROM rule_dismissals WHERE merchant = ?", (merchant,))
+                word = categories.brand_word(merchant)
+                if word is not None:
+                    conn.execute(
+                        "DELETE FROM rule_dismissals WHERE merchant = ?",
+                        (changelog_rules.brand_dismissal(word),),
+                    )
 
 
 def _receipt_proposals(

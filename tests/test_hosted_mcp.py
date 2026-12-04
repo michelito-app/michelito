@@ -39,11 +39,16 @@ def alice(h: Hosted) -> TestClient:
     return client
 
 
-def _connect(h: Hosted, alice: TestClient) -> tuple[str, str]:
-    """Sign in like Claude; the client id and the access token."""
+GEMINI_CALLBACK = "https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-1-app"
+
+
+def _connect(
+    h: Hosted, alice: TestClient, callback: str = CLAUDE_CALLBACKS[0], name: str = "Claude"
+) -> tuple[str, str]:
+    """Sign in like Claude (or like the Gemini app); the client id and the access token."""
     plain = h.client()
     registered = plain.post(
-        "/oauth/register", json={"client_name": "Claude", "redirect_uris": [CLAUDE_CALLBACKS[0]]}
+        "/oauth/register", json={"client_name": name, "redirect_uris": [callback]}
     )
     assert registered.status_code == 201, registered.text
     client_id = registered.json()["client_id"]
@@ -52,7 +57,7 @@ def _connect(h: Hosted, alice: TestClient) -> tuple[str, str]:
         params={
             "response_type": "code",
             "client_id": client_id,
-            "redirect_uri": CLAUDE_CALLBACKS[0],
+            "redirect_uri": callback,
             "code_challenge": s256(VERIFIER),
             "code_challenge_method": "S256",
             "state": "abc",
@@ -66,7 +71,13 @@ def _connect(h: Hosted, alice: TestClient) -> tuple[str, str]:
     assert f"{consent.scheme}://{consent.netloc}{consent.path}" == URL + "/connect"
     request_id = parse_qs(consent.query)["request"][0]
     shown = alice.get(f"/api/connector/requests/{request_id}")
-    assert shown.json() == {"client_name": "Claude", "redirect_host": "claude.ai"}
+    host = urlsplit(callback).hostname
+    provider = "gemini" if host == "oauth-redirect.googleusercontent.com" else "claude"
+    assert shown.json() == {
+        "client_name": name,
+        "redirect_host": host,
+        "provider": provider,
+    }
     decided = alice.post(
         f"/api/connector/requests/{request_id}", json={"approve": True}, headers=WRITE
     )
@@ -77,7 +88,7 @@ def _connect(h: Hosted, alice: TestClient) -> tuple[str, str]:
         data={
             "grant_type": "authorization_code",
             "code": back["code"][0],
-            "redirect_uri": CLAUDE_CALLBACKS[0],
+            "redirect_uri": callback,
             "client_id": client_id,
             "code_verifier": VERIFIER,
         },
@@ -331,6 +342,31 @@ def test_transaction_changes_carry_a_note_one_off_and_review(h: Hosted, alice: T
     assert item["one_off"] is True and item["review_kind"] == "price_up"
 
 
+def test_what_gemini_proposes_is_logged_as_gemini(h: Hosted, alice: TestClient) -> None:
+    _, token = _connect(h, alice, GEMINI_CALLBACK, name="Claude")  # its name proves nothing
+    fingerprint, _, _ = _a_change(h, token)
+    _tool(
+        h,
+        token,
+        "propose_transaction_changes",
+        title="Notes",
+        changes=[{"fingerprint": fingerprint, "note": "Lunch", "reason": "Asked"}],
+    )
+    (proposal,) = alice.get("/api/proposals").json()
+    assert proposal["source"] == "Gemini"
+
+    applied = alice.post(
+        f"/api/proposals/{proposal['id']}/apply",
+        json={"item_ids": [proposal["items"][0]["id"]]},
+        headers=WRITE,
+    )
+
+    assert applied.status_code == 200, applied.text
+    entry = alice.get("/api/log").json()["items"][0]
+    assert entry["author"] == "gemini"
+    assert alice.get("/api/log", params={"author": "gemini"}).json()["items"] == [entry]
+
+
 def test_a_transaction_change_with_nothing_to_change_is_refused(
     h: Hosted, alice: TestClient
 ) -> None:
@@ -362,6 +398,15 @@ def test_the_old_name_stays_as_an_alias_for_categories(h: Hosted, alice: TestCli
     old = listed["propose_category_changes"]
     assert "propose_transaction_changes" in old["description"]
     assert "note" not in old["inputSchema"]["properties"]["changes"]["items"]["properties"]
+
+
+def test_connections_say_which_ai_they_are(h: Hosted, alice: TestClient) -> None:
+    _connect(h, alice)
+    _connect(h, alice, GEMINI_CALLBACK, name="Claude")  # the name proves nothing
+
+    listed = alice.get("/api/connector/connections").json()
+
+    assert sorted(c["provider"] for c in listed) == ["claude", "gemini"]
 
 
 def test_a_revoked_connection_stops_at_once(h: Hosted, alice: TestClient) -> None:
@@ -596,3 +641,94 @@ def test_a_shared_proposal_that_would_not_apply_tells_the_ai_why(
     unknown = [{"new_group": {"name": "X"}, "expenses": [{"fingerprint": "nope"}]}]
     assert refused(unknown).startswith("not saved: invalid_item")
     assert alice.get("/api/proposals").json() == []
+
+
+def test_gemini_saves_a_month_reading_the_person_can_undo(h: Hosted, alice: TestClient) -> None:
+    _, token = _connect(h, alice, GEMINI_CALLBACK)
+    alice.put("/api/insights/2026-01", json={"text": "Old reading."}, headers=WRITE)
+
+    saved = _tool(h, token, "save_month_reading", month="2026-01", text="## Enero\nCalm month.")
+
+    assert saved["saved"] == "2026-01" and saved["link"] == URL + "/?month=2026-01"
+    assert alice.get("/api/insights/2026-01").json()["text"] == "## Enero\nCalm month."
+    entry = alice.get("/api/log").json()["items"][0]
+    assert (entry["author"], entry["target_type"]) == ("gemini", "insight")
+    assert alice.post(f"/api/log/{entry['id']}/undo", headers=WRITE).status_code == 200
+    assert alice.get("/api/insights/2026-01").json()["text"] == "Old reading."
+
+
+def test_a_month_reading_needs_a_month_and_some_text(h: Hosted, alice: TestClient) -> None:
+    _, token = _connect(h, alice)
+    for arguments in (
+        {"month": "2026-13", "text": "x"},
+        {"month": "2026-01", "text": "  "},
+        {"month": "2026-01", "text": "x" * 4001},
+        {"month": "2026-01", "text": "x", "extra": 1},
+    ):
+        result = _rpc(
+            h, token, "tools/call", {"name": "save_month_reading", "arguments": arguments}
+        )["result"]
+        assert result["isError"] is True
+    assert alice.get("/api/insights").json() == []
+
+
+def test_a_brand_rule_is_proposed_and_applied_as_a_keyword(h: Hosted, alice: TestClient) -> None:
+    workspace = h.service.workspace_of(h.service.store.account_by_email(ALICE))
+    with closing(db.connect(workspace.database, workspace.key)) as conn, conn:
+        conn.execute(
+            "INSERT INTO transactions (statement_id, sequence, transacted_on, description, "
+            "amount_cents, direction, currency, mcc, raw_line) SELECT s.id, 9000, "
+            "(SELECT MAX(transacted_on) FROM transactions WHERE statement_id = s.id), "
+            "'FICTOCAFE MALL SANTO DOMINGO', 25000, 'debit', 'DOP', '5411', 'x' "
+            "FROM statements s JOIN accounts a ON a.id = s.account_id "
+            "WHERE a.kind = 'credit_card' ORDER BY s.id LIMIT 1"
+        )
+    _, token = _connect(h, alice)
+    months = sorted(m["month"] for m in alice.get("/api/months").json())
+    span = {"from": months[0], "to": months[-1]}
+    rows = _tool(h, token, "list_transactions", kind="expense", **span)["data"]["items"]
+    branded = next(r for r in rows if r["link"] == "" and r.get("brand"))
+    plain_row = next(r for r in rows if r["link"] == "" and not r.get("brand"))
+    target = next(
+        c["id"]
+        for c in _tool(h, token, "list_categories")["data"]
+        if c["kind"] == "expense" and c["id"] != branded["category_id"] and not c.get("hidden")
+    )
+    refused = _rpc(
+        h,
+        token,
+        "tools/call",
+        {
+            "name": "propose_transaction_changes",
+            "arguments": {
+                "title": "x",
+                "changes": [
+                    {
+                        "fingerprint": plain_row["fingerprint"],
+                        "category_id": target,
+                        "scope": "brand",
+                    }
+                ],
+            },
+        },
+    )["result"]
+    assert refused["isError"] is True
+
+    _tool(
+        h,
+        token,
+        "propose_transaction_changes",
+        title="Brand",
+        changes=[{"fingerprint": branded["fingerprint"], "category_id": target, "scope": "brand"}],
+    )
+    (proposal,) = alice.get("/api/proposals").json()
+    applied = alice.post(
+        f"/api/proposals/{proposal['id']}/apply",
+        json={"item_ids": [proposal["items"][0]["id"]]},
+        headers=WRITE,
+    )
+
+    assert applied.status_code == 200, applied.text
+    words = {c["id"]: c["keywords"] for c in alice.get("/api/categories").json()}
+    assert branded["brand"] in words[target]
+    assert alice.get(f"/api/transactions/{branded['fingerprint']}").json()["category_id"] == target

@@ -1,23 +1,24 @@
 """The AI connector's onboarding tool, `get_onboarding` (pure): where the account is in its setup
-and a script for Claude to guide the person through the rest, in a conversation in claude.ai.
+and a script for the person's AI (Claude or Gemini) to guide them through the rest, in a
+conversation in that AI's own app.
 
 `build` takes the answers of `GET /api/onboarding` and `GET /api/onboarding/merchants` (the same
 state the first review card and the checklist show, from `hosted.onboarding`) and gives:
 
 - `stage`: `first_statement` (the gate is closed: the first statement is uploaded in Michelito,
-  never through Claude), `merchants` (top merchants still to handle), `checklist` (the rest of
+  never through the AI), `merchants` (top merchants still to handle), `checklist` (the rest of
   the setup) or `done`;
 - `merchants`: only the pending ones; `handled`: how many are already done;
-- `todo`: the checklist items left; `links`: the Michelito screens Claude may point to;
+- `todo`: the checklist items left; `links`: the Michelito screens the AI may point to;
 - `guide`: what to do now, in English (it is for the model, like every tool description).
 
 `read` is the only function that touches the database: it builds those two answers from
 `hosted.onboarding` (the MCP endpoint cannot call the session routes) and calls `build`; each
 merchant's total is in whole RD$ cents (`total_cents`), like every amount the connector gives.
 
-In this version Claude only writes through `propose_transaction_changes` (one batch of merchant
+In this version the AI only writes through `propose_transaction_changes` (one batch of merchant
 rules; a confirmation is a rule with the current category). The checklist is explained and
-linked, never done by Claude.
+linked, never done by the AI.
 """
 
 from __future__ import annotations

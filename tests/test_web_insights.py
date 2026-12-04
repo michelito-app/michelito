@@ -90,3 +90,31 @@ def test_errors(client: TestClient) -> None:
     assert client.put("/api/insights/2026-02", json=long, headers=WRITE).status_code == 422
     # No data, nothing to analyze.
     assert client.put("/api/insights/2030-01", json={"text": "x"}, headers=WRITE).status_code == 404
+
+
+def test_a_replaced_reading_comes_back_with_undo(client: TestClient, db_path: Path) -> None:
+    _save_from_cli(db_path)
+    replaced = client.put(
+        f"/api/insights/{FEBRUARY}",
+        json={"text": "A new reading.", "fresh": True},
+        headers={**WRITE, "X-Michelito-Author": "gemini"},
+    )
+    assert replaced.status_code == 200
+
+    entry = client.get("/api/log").json()["items"][0]
+    assert (entry["author"], entry["target_type"]) == ("gemini", "insight")
+    assert entry["before"]["text"] == "February: big trip."
+    assert entry["after"]["text"] == "A new reading."
+    assert client.post(f"/api/log/{entry['id']}/undo", headers=WRITE).status_code == 200
+
+    assert client.get(f"/api/insights/{FEBRUARY}").json()["text"] == "February: big trip."
+
+
+def test_a_deleted_reading_comes_back_with_undo(client: TestClient, db_path: Path) -> None:
+    _save_from_cli(db_path)
+    assert client.delete(f"/api/insights/{FEBRUARY}", headers=WRITE).status_code == 204
+
+    entry = client.get("/api/log").json()["items"][0]
+    assert (entry["author"], entry["after"]["text"]) == ("user", "sin lectura")  # spanish-ui
+    assert client.post(f"/api/log/{entry['id']}/undo", headers=WRITE).status_code == 200
+    assert client.get(f"/api/insights/{FEBRUARY}").json()["text"] == "February: big trip."

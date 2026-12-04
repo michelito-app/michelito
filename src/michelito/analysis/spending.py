@@ -125,6 +125,10 @@ class Movement:
     # From a bank alert, still waiting for its statement (`live_store`): it counts like any
     # other transaction, but never in a statement's validation.
     provisional: bool = False
+    # A provisional that only the final fallback (`OTHER`) categorized: no correction, rule,
+    # keyword, learned merchant or word decides it, so its statement's MCC will. Shown as "to
+    # categorize" instead of "Other" (`_awaiting`).
+    awaiting_statement: bool = False
     # A scheduled cash occurrence nobody answered (`cash_box.entry_state`): "pending" (within the
     # first days) or "unconfirmed" (a payment kept as paid); empty otherwise.
     cash_state: str = ""
@@ -247,7 +251,7 @@ def load_all(
     ]
     # At the end: a reversal takes the debit's final category (detected or corrected).
     reversed_ = reversals.pair_reversals(found, infos)
-    paired = [_with_reversal(m, reversed_.get(m.fingerprint), fixes) for m in found]
+    paired = [_awaiting(_with_reversal(m, reversed_.get(m.fingerprint), fixes)) for m in found]
     # What was entered by hand in the cash box, after detecting transfers and reversals: it
     # doesn't come from a statement (see `cash_box`).
     day = today or config.local_today()
@@ -493,7 +497,15 @@ def _relabeled(item: Movement, ref: str, known: catalog.Catalog, link: str) -> M
         category_kind=known.kind_of(ref),
         corrected=False,
         link=link,
+        awaiting_statement=False,  # a link decided it
     )
+
+
+def _awaiting(item: Movement) -> Movement:
+    """Mark a provisional nothing could categorize yet (`Movement.awaiting_statement`)."""
+    if item.provisional and not item.corrected and item.ref == categories.OTHER:
+        return replace(item, awaiting_statement=True)
+    return item
 
 
 def _with_keyword(item: Movement, known: catalog.Catalog, account_kind: str | None) -> Movement:

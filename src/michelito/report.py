@@ -8,7 +8,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-from michelito.analysis import live_store
+from michelito.analysis import accounts, category_stats, changelog, live_store, spending
 from michelito.config import COMMIT_FROM, NOTICE_LOOKBACK_DAYS, OVERDUE_DAYS
 from michelito.db import FAILED_PART_STATUSES, PRINTOUT_PARSERS
 
@@ -47,6 +47,7 @@ def build_report(
         _failures(conn, commit_from),
         _notices(conn, today),
         _live(conn),
+        _categorizing(conn),
     )
     return Report(
         lines=tuple(line for lines, _ in parts for line in lines),
@@ -208,4 +209,20 @@ def _live(conn: sqlite3.Connection) -> Part:
     for failure in live_store.failures(conn):
         fields = ", ".join(f"{key}={value}" for key, value in sorted(failure.items()))
         lines.append(f"  not read: {clean(fields)}")
+    return lines, []
+
+
+def _categorizing(conn: sqlite3.Connection) -> Part:
+    """How often card categories still need a hand (`category_stats`) and how many alerts wait
+    for their statement to be categorized. Informational: no alerts."""
+    flow = spending.load_all(conn)
+    kinds = {info.key: info.kind for info in accounts.account_infos(conn)}
+    cards = {m.fingerprint for m in flow if kinds.get(m.account) == "credit_card"}
+    fixes = category_stats.card_fixes(changelog.load(conn), changelog.undone(conn), cards)
+    awaiting = sum(1 for m in flow if m.awaiting_statement)
+    if not fixes and not awaiting:
+        return [], []
+    lines = ["", "Card category fixes (newest month first):"]
+    lines += [f"  {f.month}: by you {f.by_person}, by an AI {f.by_ai}" for f in fixes] or ["  none"]
+    lines.append(f"Awaiting their statement to be categorized: {awaiting}")
     return lines, []

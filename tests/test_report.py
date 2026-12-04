@@ -89,3 +89,33 @@ def test_terminal_control_sequences_are_neutralized(conn) -> None:
     text = build_report(conn, date(2026, 11, 13)).text
     assert "\x1b" not in text and "\x07" not in text
     assert "Hello?]0;fake??[2J" in text
+
+
+def test_card_category_fixes_and_alerts_awaiting_their_statement(tmp_path) -> None:
+    from contextlib import closing
+
+    from michelito.analysis import categories, changelog, corrections, spending
+    from tests.live_helpers import alert, known_card
+
+    with closing(db.connect(tmp_path / "m.db")) as connection:
+        known_card(connection)
+        alert(connection, "m1", merchant="COMERCIO NUEVO FICTICIO")
+        card = next(m for m in spending.load_all(connection) if not m.provisional)
+        with changelog.track(
+            connection,
+            "category",
+            "transaction",
+            card.fingerprint,
+            "x",
+            fingerprints=[card.fingerprint],
+        ):
+            corrections.set_transaction_category(connection, card.fingerprint, categories.HEALTH)
+        connection.commit()
+
+        report = build_report(connection, date(2026, 2, 20))
+
+    text = "\n".join(report.lines)
+    assert "Card category fixes" in text
+    assert "by you 1, by an AI 0" in text
+    assert "Awaiting their statement to be categorized: 1" in text
+    assert not any("categor" in a for a in report.alerts)  # informational only
