@@ -118,11 +118,15 @@ export const queryKeys = {
 /** Months with data, newest to oldest; which one is in progress depends on the selected
  * accounts. When the selection changes, the previous ones stay visible. */
 export function useMonths(selection: Selection = null, enabled = true) {
-  return useQuery({
+  return useQuery({ ...monthsOptions(selection), enabled, placeholderData: keepPreviousData })
+}
+
+/** The months' question on its own: the screens ask it, and the menu asks it ahead of them
+ * (`navPrefetch`). */
+export function monthsOptions(selection: Selection = null) {
+  return queryOptions({
     queryKey: queryKeys.months(selection),
     queryFn: () => request<MonthOption[]>(withAccounts('/api/months', selection)),
-    enabled,
-    placeholderData: keepPreviousData,
   })
 }
 
@@ -209,7 +213,11 @@ export function useTransactions(month: string | null, filters: ListFilters) {
 
 /** Accounts (for the filter labels). */
 export function useAccounts() {
-  return useQuery({
+  return useQuery(accountsOptions())
+}
+
+export function accountsOptions() {
+  return queryOptions({
     queryKey: queryKeys.accounts,
     queryFn: () => request<Account[]>('/api/accounts'),
   })
@@ -217,7 +225,11 @@ export function useAccounts() {
 
 /** Net worth today, per group and holding, and its monthly history. */
 export function useNetWorth() {
-  return useQuery({
+  return useQuery(netWorthOptions())
+}
+
+export function netWorthOptions() {
+  return queryOptions({
     queryKey: queryKeys.netWorth,
     queryFn: () => request<NetWorth>('/api/net-worth'),
   })
@@ -226,7 +238,11 @@ export function useNetWorth() {
 /** Categories (hidden ones too), with their kind, color and keywords. They change only when
  * edited or when transactions are corrected (the year's count): they are invalidated there. */
 export function useCategories() {
-  return useQuery({
+  return useQuery(categoriesOptions())
+}
+
+export function categoriesOptions() {
+  return queryOptions({
     queryKey: queryKeys.categories,
     queryFn: () => request<Category[]>('/api/categories'),
     staleTime: Infinity,

@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from michelito.analysis.review import KINDS as REVIEW_KINDS
+from michelito.web.pace import REFERENCE_PATTERN
 
 MONTH = {"type": "string", "pattern": r"^\d{4}-(0[1-9]|1[0-2])$", "description": "YYYY-MM"}
 ACCOUNTS = {
@@ -121,7 +122,9 @@ READ_TOOLS: tuple[ReadTool, ...] = (
     ReadTool(
         "get_month_pace",
         "Month pace",
-        "How the month's spending is going day by day against the usual pace.",
+        "How the month's spending is going day by day against the previous month up to the "
+        "same day, without one-off expenses: both cumulative curves, the average of the three "
+        "months before to the same day and each category in both months.",
         "/api/summary/pace",
         {"month": MONTH, "accounts": ACCOUNTS},
         ("month",),
@@ -241,9 +244,34 @@ READ_TOOLS: tuple[ReadTool, ...] = (
     ReadTool(
         "compare_months",
         "Compare months",
-        "Spending by category across a range of months.",
+        "Spending by category across a range of months (whole months, one-off expenses "
+        "included; a month in progress is partial). To compare one month against another to "
+        "the same day use get_month_changes.",
         "/api/reports/compare",
         {"from": MONTH, "to": MONTH, "accounts": ACCOUNTS},
+    ),
+    ReadTool(
+        "get_month_changes",
+        "Month changes",
+        "What changed in a month's spending against a reference, per category and in total, "
+        "without one-off expenses (total_cents has them): the month before (previous, the "
+        "default), the average of the three months before (average), the same month a year "
+        "earlier (last_year) or any other month (YYYY-MM). While either month is in progress "
+        "every month counts up to the same day (through_day); finished says whole months are "
+        "compared. reference_months lists the months compared with: when empty there is "
+        "nothing on record to compare with and the reference amounts are zero. Categories come "
+        "with the largest change first.",
+        "/api/reports/changes",
+        {
+            "month": MONTH,
+            "reference": {
+                "type": "string",
+                "pattern": REFERENCE_PATTERN,
+                "description": "previous, average, last_year or a month (YYYY-MM).",
+            },
+            "accounts": ACCOUNTS,
+        },
+        ("month",),
     ),
     ReadTool(
         "list_loans",

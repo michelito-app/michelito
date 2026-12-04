@@ -1,7 +1,7 @@
 // Shared (the ledger) queries and writes. The keys live under `transactions`: every change of a
 // transaction or a link refetches them, and a ledger write refetches everything (a group
 // movement counts in Transactions, Summary, Budget, Pending and To review).
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { t } from '@/i18n'
 import { type Candidate, type LinkedTx, request, type ReviewItem } from './api'
 import type { CreditGroupBody, CreditPlan } from './creditGroup'
@@ -86,7 +86,14 @@ export function useProposal(query: ProposalQuery | null) {
 }
 
 export function useSharedHome() {
-  return useQuery({ queryKey: sharedKeys.home, queryFn: () => request<SharedHome>('/api/shared') })
+  return useQuery(sharedHomeOptions())
+}
+
+export function sharedHomeOptions() {
+  return queryOptions({
+    queryKey: sharedKeys.home,
+    queryFn: () => request<SharedHome>('/api/shared'),
+  })
 }
 
 export function useContacts(enabled = true) {

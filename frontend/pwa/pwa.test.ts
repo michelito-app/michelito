@@ -1,7 +1,8 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { crc32, iconPixels, iconPng } from './icon.ts'
 import { isShell, manifest, SHARE_TARGET, THEME_COLOR } from './plugin.ts'
-import { CACHE_PREFIX, serviceWorkerSource } from './sw.ts'
+import { APP_ROOTS, CACHE_PREFIX, isAppPage, serviceWorkerSource } from './sw.ts'
 
 describe('icon', () => {
   it('is a PNG of the requested size', () => {
@@ -79,6 +80,47 @@ describe('app shell', () => {
     expect(source).toContain('["/","/assets/a.js"]')
     expect(source).toContain("url.pathname.startsWith('/api/')")
     expect(source).not.toMatch(/indexedDB/i)
+  })
+
+  it('opens the app from the cached page at once, falling back to the network without it', () => {
+    const source = serviceWorkerSource('v1', ['/'])
+    const navigate = source.slice(source.indexOf("request.mode === 'navigate'"))
+    expect(navigate).toContain('cachedPage().then((page) => page || fetch(request))')
+    // Anything else goes to the network first.
+    expect(navigate).toContain('fetch(request).catch(() => cachedPage()')
+    // The worker is plain JavaScript that parses, with the same test of what a screen is.
+    expect(() => new Function(source)).not.toThrow()
+    expect(source).toContain(JSON.stringify(APP_ROOTS))
+  })
+
+  it('only the app’s own screens open from the cache, not the pages the server writes', () => {
+    for (const path of ['/', '/transactions', '/transactions/abc123', '/shared/people/3']) {
+      expect(isAppPage(path, APP_ROOTS)).toBe(true)
+    }
+    for (const path of [
+      '/oauth/authorize',
+      '/privacy',
+      '/.well-known/oauth-authorization-server',
+      '/icons/icon-192.png',
+      '/share-target',
+      '/unknown',
+    ]) {
+      expect(isAppPage(path, APP_ROOTS)).toBe(false)
+    }
+  })
+
+  it('knows every screen the router has', () => {
+    const app = readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
+    const roots = [...app.matchAll(/<Route path="([^"*/:]+)/g)].map((match) => match[1])
+    expect(roots.length).toBeGreaterThan(10)
+    expect([...new Set(roots)].sort()).toEqual([...APP_ROOTS].sort())
+  })
+
+  it('keeps the plain index.html as the page, not the server’s home with its landing', () => {
+    const source = serviceWorkerSource('v1', ['/', '/assets/a.js'])
+    expect(source).toContain("const PAGE_SOURCE = '/index.html'")
+    expect(source).toContain('cache.put(PAGE, response)')
+    expect(source).toContain('PRECACHE.filter((path) => path !== PAGE)')
   })
 
   it('leaves the share target to the network, before looking at the method', () => {

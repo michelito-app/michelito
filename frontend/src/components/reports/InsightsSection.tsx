@@ -16,11 +16,19 @@ import { cn } from '@/lib/utils'
 const SMALL = 'h-10 rounded-xl px-4 text-sm font-semibold'
 const SECONDARY = cn(SMALL, 'border-[#D6D6D0] bg-card text-ink-2')
 
-/** Saved analyses (newest first): read, edit and delete. For the months without an analysis, the
- * command to ask Claude Code for one. On each month, "Copy for Claude" with the screen's
- * accounts. */
-export function InsightsSection({ months, selection }: { months: MonthOption[]; selection: Selection }) {
+interface InsightsSectionProps {
+  /** The months it covers (Reports' breakdown passes the month in view alone). */
+  months: MonthOption[]
+  selection: Selection
+}
+
+/** Saved analyses of `months` (newest first): read, edit and delete. For the months without an
+ * analysis, the command to ask Claude Code for one. On each month, "Copy for Claude" with the
+ * screen's accounts. */
+export function InsightsSection({ months, selection }: InsightsSectionProps) {
   const insights = useInsights()
+  const covered = new Set(months.map((m) => m.month))
+  const saved = (insights.data ?? []).filter((insight) => covered.has(insight.month))
   return (
     <section aria-labelledby="insights-title" className={cn(PANEL, 'flex min-w-0 flex-col gap-3 px-6 py-5')}>
       <div className="flex flex-col gap-1">
@@ -40,9 +48,9 @@ export function InsightsSection({ months, selection }: { months: MonthOption[]; 
         <Skeleton className="h-24 rounded-xl" />
       ) : (
         <>
-          {insights.data.length > 0 && (
+          {saved.length > 0 && (
             <ul aria-label={t('reports.insights.savedLabel')} className="flex flex-col">
-              {insights.data.map((insight) => (
+              {saved.map((insight) => (
                 <InsightRow key={insight.month} insight={insight} selection={selection} />
               ))}
             </ul>

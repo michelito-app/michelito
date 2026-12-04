@@ -1,5 +1,20 @@
 import { describe, expect, it } from 'vitest'
-import { formatDop, formatDopNumber, formatSignedDop, formatUsd } from './money'
+import {
+  formatDop,
+  formatDopNumber,
+  formatSignedDop,
+  formatUsd,
+  NBSP,
+  unbreakableDop,
+} from './money'
+
+describe('unbreakableDop', () => {
+  it('keeps every RD$ with its amount on one line', () => {
+    expect(NBSP).toBe(String.fromCharCode(0xa0))
+    expect(unbreakableDop('RD$ 8,200 · RD$ 2,150')).toBe(`RD$${NBSP}8,200 · RD$${NBSP}2,150`)
+    expect(unbreakableDop('US$ 9.99')).toBe('US$ 9.99')
+  })
+})
 
 describe('formatDopNumber', () => {
   it('shows RD$ amounts without the prefix (the column already says it)', () => {

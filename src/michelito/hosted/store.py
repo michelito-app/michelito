@@ -359,6 +359,11 @@ class Store:
             row = conn.execute("SELECT * FROM accounts WHERE email = ?", (email,)).fetchone()
         return _account(row) if row else None
 
+    def account_by_id(self, account_id: int) -> Account | None:
+        with self.connect() as conn:
+            row = conn.execute("SELECT * FROM accounts WHERE id = ?", (account_id,)).fetchone()
+        return _account(row) if row else None
+
     def create_account(
         self,
         email: str,

@@ -7,6 +7,21 @@ export const common = {
   'common.close': 'Cerrar',
   'common.retry': 'Reintentar',
   'common.loadError': 'No se pudo cargar {what}.',
+  // No connection: a request that got no answer, the banner while the app is open, the screen
+  // when it opens without signal, and a change that could not be saved.
+  'common.offline.requestFailed': 'Sin conexión. Inténtalo de nuevo cuando vuelva la señal.',
+  'common.offline.banner': 'Sin conexión · lo que ves puede estar desactualizado',
+  'common.offline.title': 'Sin conexión',
+  'common.offline.body':
+    'Michelito no guarda tus datos en este dispositivo: los trae cada vez que lo abres. Cuando vuelva la señal, aparecerán aquí.',
+  'common.offline.retrying': 'Probando…',
+  'common.offline.stillOffline': 'Todavía no hay conexión.',
+  'common.offline.notSaved': 'No se guardó: no hay conexión.',
+  'common.offline.notSavedHint': 'Tu cambio no llegó al servidor.',
+  'common.offline.maybeSaved': 'No hubo respuesta del servidor.',
+  'common.offline.maybeSavedHint': 'Puede que el cambio sí se haya guardado: revísalo antes de repetirlo.',
+  'common.offline.dismiss': 'Descartar aviso',
+  'common.starting': 'Abriendo Michelito',
   'common.allYourAccounts': 'todas tus cuentas',
   // aria-label of the Transactions list (also used to find its checkboxes).
   'common.transactionListLabel': 'Lista de transacciones',

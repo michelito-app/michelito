@@ -1,31 +1,30 @@
 import { LoadError } from '@/components/LoadError'
-import { MonthHeader } from '@/components/MonthHeader'
 import { ByAccount } from '@/components/summary/ByAccount'
 import { CategoryTable } from '@/components/summary/CategoryTable'
 import { InterestCard } from '@/components/summary/InterestCard'
 import { Kpis } from '@/components/summary/Kpis'
 import { MonthReading } from '@/components/summary/MonthReading'
-import { TrendBars } from '@/components/summary/TrendBars'
+import { Disclosure } from '@/components/ui/disclosure'
 import { Skeleton } from '@/components/ui/skeleton'
 import { t } from '@/i18n'
-import { type AccountRef, includesCard, scopeText, type Selection } from '@/lib/accountFilter'
+import { type AccountRef, includesCard, type Selection } from '@/lib/accountFilter'
 import type { Coverage, MonthOption } from '@/lib/api'
-import { neighbors, returnTarget } from '@/lib/months'
 import { useSummary } from '@/lib/queries'
 import { partialNote } from '@/lib/summary'
 import { cn } from '@/lib/utils'
+import { InsightsSection } from './InsightsSection'
 
-interface MonthDetailProps {
+interface BreakdownTabProps {
   month: string
   months: MonthOption[]
-  onMonth: (month: string | null) => void
   selection: Selection
   accounts: readonly AccountRef[]
 }
 
-/** The month in detail, in Reports (where the Summary's «Flow» card leads): the figures, the
- * last months, the month's reading, the categories table and the spending by account. */
-export function MonthDetail({ month, months, onMonth, selection, accounts }: MonthDetailProps) {
+/** «Breakdown»: where the month's money went (where the Summary's «Flow» card leads). The
+ * figures, the month's reading, the categories table, the spending by account and, folded, the
+ * month's saved analysis. */
+export function BreakdownTab({ month, months, selection, accounts }: BreakdownTabProps) {
   const summary = useSummary(month, selection)
   const option = months.find((o) => o.month === month) ?? months[0]
   return (
@@ -33,17 +32,6 @@ export function MonthDetail({ month, months, onMonth, selection, accounts }: Mon
       <h2 id="month-detail" className="sr-only">
         {t('reports.month.title')}
       </h2>
-      <MonthHeader
-        month={month}
-        label={option.label}
-        months={months}
-        neighbors={neighbors(months, month)}
-        onNavigate={onMonth}
-        home={returnTarget(months, month)}
-        onReturn={() => onMonth(null)}
-        scope={scopeText(selection, accounts)}
-        title={t('reports.month.title')}
-      />
       {summary.isError ? (
         <LoadError what={t('summary.page.summary')} error={summary.error} onRetry={() => summary.refetch()} />
       ) : summary.data ? (
@@ -55,7 +43,6 @@ export function MonthDetail({ month, months, onMonth, selection, accounts }: Mon
           )}
         >
           <Kpis key={month} summary={summary.data} selection={selection} />
-          <TrendBars trend={summary.data.trend} month={month} onSelect={onMonth} />
           <MonthReading
             key={`reading-${month}`}
             month={month}
@@ -83,6 +70,9 @@ export function MonthDetail({ month, months, onMonth, selection, accounts }: Mon
       ) : (
         <Skeleton className="h-[420px] rounded-2xl" />
       )}
+      <Disclosure key={`analysis-${month}`} summary={t('reports.breakdown.analysis', { label: option.label })}>
+        <InsightsSection months={[option]} selection={selection} />
+      </Disclosure>
     </section>
   )
 }

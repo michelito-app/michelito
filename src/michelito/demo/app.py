@@ -68,6 +68,7 @@ COSTS: tuple[tuple[re.Pattern[str], int], ...] = (
     (re.compile(r"/api/dossier"), 4),
     (re.compile(r"/api/summary"), 3),
     (re.compile(r"/api/summary/pace"), 3),
+    (re.compile(r"/api/reports/changes"), 3),
     (re.compile(r"/api/demo/sample-statement"), 3),
     # Up to EDITS_MAX edits, each about as much work as a PATCH of one transaction.
     (re.compile(r"/api/transaction-edits"), EDITS_MAX),

@@ -3,11 +3,48 @@
 // It keeps only the static interface (the "app shell"): index.html, the hashed JS/CSS/fonts and
 // the icons. Nothing under /api is ever answered from a cache or stored (neither Cache Storage nor
 // IndexedDB): those requests are not even handled here, nor is the share target (/share-target,
-// the PDFs shared from the phone), which always goes to the network. Pages are fetched from the network first,
-// so after a deploy the next load gets the new interface; the cached shell only answers offline.
-// A new build has a new version: it installs, takes over at once and deletes the old caches.
+// the PDFs shared from the phone), which always goes to the network.
+//
+// Opening one of the app's screens answers with the cached page at once, with or without signal:
+// the shell paints before the network says anything. The browser still asks for sw.js on every
+// visit, so after a deploy the new worker installs behind the open app, takes over and deletes the
+// old caches; the page then reloads itself the next time nobody is looking
+// (src/lib/serviceWorker.ts). Any other address (a page the server writes itself: the privacy
+// policy, the connector's authorization) goes to the network first, as before, and only falls back
+// to the cached page without signal.
+//
+// The cached page is the plain index.html, stored as "/": in hosted mode the server's "/" carries
+// the landing text for readers without JavaScript, which must not flash on every screen.
 
 export const CACHE_PREFIX = 'michelito-shell-'
+
+/** The first path segment of every screen of the app (src/App.tsx; a test keeps them in step).
+ * Only these open from the cached page: an address missing here still works, from the network. */
+export const APP_ROOTS = [
+  'accounts',
+  'budget',
+  'categories',
+  'connect',
+  'import',
+  'installments',
+  'investments',
+  'log',
+  'pending',
+  'recurring',
+  'reports',
+  'review',
+  'settings',
+  'shared',
+  'tags',
+  'transactions',
+] as const
+
+/** Whether `pathname` is a screen of the app (the home page or under one of `roots`). Runs inside
+ * the worker too: plain JavaScript, with nothing from outside its own body. */
+export function isAppPage(pathname: string, roots: readonly string[]): boolean {
+  if (pathname === '/') return true
+  return roots.includes(pathname.split('/')[1])
+}
 
 /** The worker's code for this build. */
 export function serviceWorkerSource(version: string, precache: readonly string[]): string {
@@ -16,12 +53,31 @@ export function serviceWorkerSource(version: string, precache: readonly string[]
 const CACHE = ${JSON.stringify(CACHE_PREFIX + version)}
 const PRECACHE = ${JSON.stringify(precache)}
 const SHELL = new Set(PRECACHE)
+const PAGE = '/'
+const PAGE_SOURCE = '/index.html'
+
+const APP_ROOTS = ${JSON.stringify(APP_ROOTS)}
+const isAppPage = ${isAppPage.toString()}
+
+function cachedPage() {
+  return caches.open(CACHE).then((cache) => cache.match(PAGE))
+}
+
+function storePage(cache) {
+  return fetch(PAGE_SOURCE, { cache: 'no-cache' }).then((response) => {
+    // A redirected answer cannot answer a navigation: better no new worker than a broken page.
+    if (!response.ok || response.redirected) throw new Error('index.html: ' + response.status)
+    return cache.put(PAGE, response)
+  })
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE)
-      .then((cache) => cache.addAll(PRECACHE))
+      .then((cache) =>
+        Promise.all([cache.addAll(PRECACHE.filter((path) => path !== PAGE)), storePage(cache)]),
+      )
       .then(() => self.skipWaiting()),
   )
 })
@@ -52,9 +108,9 @@ self.addEventListener('fetch', (event) => {
   if (url.pathname === '/api' || url.pathname.startsWith('/api/')) return
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request).catch(() =>
-        caches.open(CACHE).then((cache) => cache.match('/')).then((page) => page || Response.error()),
-      ),
+      isAppPage(url.pathname, APP_ROOTS)
+        ? cachedPage().then((page) => page || fetch(request))
+        : fetch(request).catch(() => cachedPage().then((page) => page || Response.error())),
     )
     return
   }

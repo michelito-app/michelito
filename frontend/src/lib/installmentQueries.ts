@@ -2,7 +2,7 @@
 // the screens choose from, and the writes. A write changes the rows' tags, Recurring's
 // forecast, To review, the people (a new one may be created) and the shared groups: all of
 // them are invalidated.
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   type InstallmentBody,
   type InstallmentCharge,
@@ -33,8 +33,11 @@ function linkPath(id: number, fingerprint: string): string {
 }
 
 export function useInstallments(enabled = true) {
-  return useQuery({
-    enabled,
+  return useQuery({ ...installmentsOptions(), enabled })
+}
+
+export function installmentsOptions() {
+  return queryOptions({
     queryKey: installmentKeys.all,
     queryFn: () => request<InstallmentPlan[]>('/api/installments'),
   })

@@ -68,6 +68,9 @@ export function AccountsPage() {
   ) {
     return <NoAccounts />
   }
+  // The list is built from four answers of very different heights: it waits for all of them
+  // behind one placeholder, instead of growing (and pushing what is being read) as each arrives.
+  if (worth.isPending || loans.isPending || cash.isPending) return <PageSkeleton />
 
   return (
     <>

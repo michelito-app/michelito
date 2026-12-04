@@ -24,6 +24,8 @@ interface MonthHeaderProps {
   scope?: string | null
   /** Screen name, only for screen readers, before the month in the title. */
   title?: string
+  /** The month title's level (`h2` where the screen has its own `h1`). */
+  heading?: 'h1' | 'h2'
   children?: ReactNode
 }
 
@@ -64,6 +66,7 @@ export function MonthHeader({
   picker,
   scope = t('common.allYourAccounts'),
   title,
+  heading,
   children,
 }: MonthHeaderProps) {
   return (
@@ -79,6 +82,7 @@ export function MonthHeader({
             options={months}
             onNavigate={onNavigate}
             title={title}
+            heading={heading}
           />
           <Arrow target={neighbors.newer} label={t('months.next')} onNavigate={onNavigate}>
             <ChevronRight size={16} strokeWidth={2.2} aria-hidden="true" />

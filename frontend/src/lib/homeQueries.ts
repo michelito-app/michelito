@@ -6,6 +6,13 @@ import { request } from './api'
 import { DISMISSED_KEY, type Invitation, parseDismissed } from './home'
 import { FRESH_MS } from './queries'
 
+/** A category's spending without one-offs: this month against last month to the same day. */
+export interface CategoryPace {
+  category: string
+  current_cents: number
+  previous_same_day_cents: number
+}
+
 /** GET /api/summary/pace: cumulative spending per day against last month, up to today. */
 export interface Pace {
   month: string
@@ -20,6 +27,11 @@ export interface Pace {
   finished: boolean // the month is over: compared with the whole of last month
   one_offs: { fingerprint: string; day: string; merchant: string; amount_cents: number }[]
   today: string // the server's today
+  // Mean of the months before (at most three, without one-offs) to the same day; null when
+  // there is no earlier month on record (then `average_months` is 0).
+  average_same_day_cents: number | null
+  average_months: number
+  categories: CategoryPace[] // both months per category, the largest change first
 }
 
 /** Under the Summary's key: whatever invalidates the Summary also refreshes the pace. Shared by

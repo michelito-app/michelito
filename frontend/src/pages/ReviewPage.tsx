@@ -4,7 +4,9 @@ import { AccountPicker } from '@/components/filters/AccountPicker'
 import { LoadError } from '@/components/LoadError'
 import { MonthHeader } from '@/components/MonthHeader'
 import { NoMonths } from '@/components/cards/NoMonths'
+import { ReviewHistory } from '@/components/reports/ReviewHistory'
 import { ReviewCard } from '@/components/summary/ReviewCard'
+import { Disclosure } from '@/components/ui/disclosure'
 import { Skeleton } from '@/components/ui/skeleton'
 import { t } from '@/i18n'
 import { ACCOUNTS_PARAM, scopeText } from '@/lib/accountFilter'
@@ -14,7 +16,8 @@ import { useAccountSelection } from '@/lib/useAccountSelection'
 
 /** The review list (`/review?month=…`), where the Summary's «To review» card leads: every item of
  * the month with its actions. Same month and accounts as the Summary. Above it, the AI's open
- * proposals (`?proposal=…` is the one its link named). */
+ * proposals (`?proposal=…` is the one its link named); below it, folded, the history of the last
+ * twelve months (pending and reviewed), where an item can be reviewed again. */
 export function ReviewPage() {
   const [params, setParams] = useSearchParams()
   const { selection, accounts, ready, select } = useAccountSelection()
@@ -55,6 +58,9 @@ export function ReviewPage() {
       />
       <ProposalsPanel chosen={proposal} />
       <ReviewCard key={`${month}-${selection?.join(',') ?? 'all'}`} month={month} selection={selection} expanded />
+      <Disclosure summary={t('reports.history.show')}>
+        <ReviewHistory selection={selection} />
+      </Disclosure>
     </>
   )
 }

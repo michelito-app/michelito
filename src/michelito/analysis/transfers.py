@@ -182,6 +182,11 @@ def _by_day(item: Movement) -> tuple[object, str]:
     return (item.day, item.fingerprint)
 
 
+def names_card_payment(description: str) -> bool:
+    """Whether a bank row's text talks about paying a card ("PAGO ... TC")."""
+    return _CARD_PAYMENT_WORDING.search(categories.clean(description)) is not None
+
+
 def _by_wording(item: Movement, kinds: Mapping[str, str]) -> str | None:
     if _is_bank_debit(item, kinds) and _CARD_PAYMENT_WORDING.search(
         categories.clean(item.description)

@@ -14,12 +14,10 @@ import {
   fillRows,
   latest,
   OTHERS_COLOR,
-  paceChange,
   parseDismissed,
   recurringSource,
   sliceHref,
   slices,
-  spendingLine,
   upcoming,
   type UpcomingItem,
   visibleInvitations,
@@ -42,47 +40,6 @@ describe('coverage pill', () => {
 })
 
 describe('month spending', () => {
-  it('compares with last month at the same date', () => {
-    expect(paceChange(80, 100)?.tone).toBe('less')
-    expect(paceChange(80, 100)?.text).toBe(t('home.spending.less', { percent: 20 }))
-    expect(paceChange(150, 100)?.text).toBe(t('home.spending.more', { percent: 50 }))
-    expect(paceChange(100, 100)?.tone).toBe('same')
-    expect(paceChange(100, 0)).toBeNull()
-  })
-
-  const pace = {
-    through_day: 3,
-    current_cents: [100, 200, 800],
-    total_to_date_cents: 5800,
-    previous_same_day_cents: 1000,
-    previous_same_day_total_cents: 1200,
-    finished: false,
-  }
-
-  it('a finished month compares month against month, not «at this date»', () => {
-    expect(paceChange(80, 100, true)?.text).toBe(t('home.spending.lessWhole', { percent: 20 }))
-    expect(paceChange(150, 100, true)?.text).toBe(t('home.spending.moreWhole', { percent: 50 }))
-    expect(paceChange(100, 100, true)?.text).toBe(t('home.spending.sameWhole'))
-    expect(spendingLine({ ...pace, finished: true }, 800, 0)).toBe(
-      t('home.spending.lessWhole', { percent: 20 }),
-    )
-  })
-
-  it('shows the spending without one-offs only when there were one-offs', () => {
-    const line = spendingLine(pace, 5800, 5000)
-    expect(line).toContain(t('home.spending.regular', { amount: 'RD$ 8' }))
-    expect(line).toContain(t('home.spending.less', { percent: 20 }))
-    expect(spendingLine(pace, 800, 0)).toBe(t('home.spending.less', { percent: 20 }))
-  })
-
-  it('says honestly when the month has no spending yet', () => {
-    const empty = { ...pace, current_cents: [0], total_to_date_cents: 0 }
-    expect(spendingLine(empty, 0, 0)).toBe(t('home.spending.empty', { amount: 'RD$ 12' }))
-    expect(spendingLine({ ...empty, previous_same_day_total_cents: 0 }, 0, 0)).toBe(
-      t('home.spending.emptyNoPrevious'),
-    )
-  })
-
   it('lines both curves up by day, this month only up to today', () => {
     const points = curvePoints([1, 2], [5, 6, 7], 3)
     expect(points).toEqual([

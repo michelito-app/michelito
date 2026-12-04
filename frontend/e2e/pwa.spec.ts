@@ -63,4 +63,23 @@ test('the service worker keeps the interface and never the data', async ({ page 
   expect(stored.urls.some((path) => path.startsWith('/assets/'))).toBe(true)
   expect(stored.urls.filter((path) => path.startsWith('/api'))).toEqual([])
   expect(stored.databases).toEqual([])
+
+  // Nor anywhere else the browser keeps things: no row's identifier, description or amount is
+  // in local or session storage.
+  const kept = await page.evaluate(() => {
+    const rows = [...document.querySelectorAll<HTMLElement>('[data-fingerprint]')]
+    const dump = (storage: Storage) =>
+      Object.entries({ ...storage })
+        .map(([key, value]) => `${key}=${value}`)
+        .join('\n')
+    return {
+      text: `${dump(window.localStorage)}\n${dump(window.sessionStorage)}`,
+      fingerprints: rows.map((row) => row.dataset.fingerprint ?? ''),
+      lines: rows.flatMap((row) => row.innerText.split('\n').map((line) => line.trim())),
+    }
+  })
+  expect(kept.fingerprints.length).toBeGreaterThan(0)
+  const financial = [...kept.fingerprints, ...kept.lines].filter((piece) => piece.length >= 4)
+  expect(financial.filter((piece) => kept.text.includes(piece))).toEqual([])
+  expect(kept.text).not.toMatch(/RD\$|US\$/)
 })

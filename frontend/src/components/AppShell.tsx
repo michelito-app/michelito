@@ -10,22 +10,27 @@ import {
   PiggyBank,
   Repeat,
   Settings,
+  Shapes,
   Sprout,
   Tags,
   Users,
 } from 'lucide-react'
-import { type ReactNode, useEffect, useMemo, useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { type ReactNode, type SyntheticEvent, useEffect, useMemo, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
 import { CrashScreen } from '@/components/CrashScreen'
 import { DemoBanner } from '@/components/demo/DemoBanner'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
+import { OfflineBanner } from '@/components/OfflineBanner'
+import { SaveFailedToast } from '@/components/SaveFailedToast'
 import { SampleBand } from '@/components/onboarding/SampleBand'
 import { FOCUS } from '@/components/summary/styles'
 import { BottomSheet } from '@/components/ui/bottom-sheet'
 import { t } from '@/i18n'
 import { countVisit, isDemo, isHosted, productName, useMode } from '@/lib/demo'
 import { type NavMonthContext, navHref } from '@/lib/navMonth'
-import { useScrollToTopOnNewScreen } from '@/lib/scrollMemory'
+import { linkPath, prefetchScreen } from '@/lib/navPrefetch'
+import { useScrollMemory, useScrollToTopOnNewScreen } from '@/lib/scrollMemory'
 import { cn } from '@/lib/utils'
 
 const ICON = {
@@ -124,7 +129,7 @@ const NAV: NavItem[] = [
   {
     to: '/categories',
     label: t('shell.nav.categories'),
-    icon: <Tags size={18} strokeWidth={2} aria-hidden="true" />,
+    icon: <Shapes size={18} strokeWidth={2} aria-hidden="true" />,
   },
   {
     to: '/log',
@@ -185,8 +190,8 @@ function Logo({ name }: { name: string }) {
   )
 }
 
-/** The phone's bottom bar: these four, then "More" with the rest. */
-const BAR_PATHS = ['/', '/transactions', '/shared', '/investments']
+/** The phone's bottom bar: these four in this order, then "More" with the rest. */
+const BAR_PATHS = ['/', '/transactions', '/budget', '/reports']
 const BAR_LABELS: Record<string, string> = {
   '/transactions': t('shell.nav.barTransactions'),
 }
@@ -201,13 +206,27 @@ export function AppShell() {
   const demo = isDemo(mode)
   const { pathname, search } = useLocation()
   useScrollToTopOnNewScreen()
+  // Every screen: going back returns to where its list was.
+  useScrollMemory()
+  const queryClient = useQueryClient()
+  // A link pressed or pointed at (the menu, the bottom bar, a card): its screen's first question
+  // is asked before the screen is there.
+  const fetchAhead = (event: SyntheticEvent) => {
+    const path = linkPath(event.target, window.location.origin)
+    if (path !== null && path !== pathname) prefetchScreen(queryClient, path)
+  }
   useEffect(() => {
     if (demo) countVisit(pathname)
   }, [demo, pathname])
   const hosted = isHosted(mode)
   const nav = demo ? [...NAV, IMPORT_NAV] : hosted ? [...NAV, IMPORT_NAV, SETTINGS_NAV] : NAV
   const shell = (
-    <div className={cn('flex flex-wrap items-stretch', demo ? 'flex-1' : 'min-h-screen')}>
+    <div
+      className={cn('flex flex-wrap items-stretch', demo ? 'flex-1' : 'min-h-screen')}
+      onPointerDown={fetchAhead}
+      onMouseOver={fetchAhead}
+      onFocus={fetchAhead}
+    >
       <nav
         aria-label={t('shell.nav.label')}
         className="flex max-w-full max-md:hidden flex-[1_1_232px] flex-col gap-1 border-r border-border bg-card px-4 py-6"
@@ -236,11 +255,13 @@ export function AppShell() {
         </div>
       </nav>
       <main className="flex min-w-0 flex-[999_1_560px] flex-col gap-6 px-4 pt-6 pb-12 max-md:pb-[calc(var(--bottom-bar)+env(safe-area-inset-bottom)+1.5rem)] sm:px-10 sm:pt-8">
+        <OfflineBanner />
         <ErrorBoundary resetKey={`${pathname}${search}`} fallback={(error) => <CrashScreen error={error} />}>
           <Outlet context={context} />
         </ErrorBoundary>
       </main>
       <BottomBar nav={nav} navMonth={navMonth} demo={demo} hosted={hosted} />
+      <SaveFailedToast />
     </div>
   )
   if (!demo) return shell
@@ -265,11 +286,11 @@ const BAR_ITEM =
   'flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-[10px] px-0.5 text-[10.5px] leading-tight tracking-tight no-underline'
 
 /** Phone navigation, fixed at the bottom (above the home indicator): Summary, Transactions,
- * Shared, Investments and "More", a sheet with the other sections. */
+ * Budget, Reports and "More", a sheet with the other sections. */
 function BottomBar({ nav, navMonth, demo, hosted }: BottomBarProps) {
   const [open, setOpen] = useState(false)
   const { pathname } = useLocation()
-  const main = nav.filter((item) => BAR_PATHS.includes(item.to))
+  const main = BAR_PATHS.flatMap((path) => nav.filter((item) => item.to === path))
   const rest = nav.filter((item) => !BAR_PATHS.includes(item.to))
   const inRest = rest.some((item) => pathname === item.to || pathname.startsWith(`${item.to}/`))
   return (

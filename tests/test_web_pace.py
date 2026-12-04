@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from michelito import db
+from michelito.analysis import categories as cat
 from michelito.analysis.accounts import AccountInfo
 from michelito.analysis.rates import Rate
 from michelito.web import pace
@@ -21,8 +22,19 @@ CARDS = [
 ]
 
 
-def movement(day, amount, *, account="A", one_off=False, currency="DOP", fingerprint=""):
-    base = replace(_movement(day, amount, currency=currency), account=account, one_off=one_off)
+def movement(
+    day,
+    amount,
+    *,
+    account="A",
+    one_off=False,
+    currency="DOP",
+    fingerprint="",
+    category=cat.GROCERIES,
+):
+    base = replace(
+        _movement(day, amount, category, currency=currency), account=account, one_off=one_off
+    )
     return replace(base, fingerprint=fingerprint or f"fp-{day}-{amount}")
 
 
@@ -95,6 +107,207 @@ def test_selection_and_usd_conversion():
     assert found.current[-1] == Decimal(160)  # 40 + 120 (US$ 2 at 60), not B's 60
 
 
+# Four months of history for the averages and the per-category comparison (October in progress).
+HISTORY = [
+    movement("2026-06-03", "900"),  # before the three months that count
+    movement("2026-07-04", "300"),
+    movement("2026-07-20", "80"),
+    movement("2026-08-09", "600", category=cat.RESTAURANTS),
+    movement("2026-08-10", "5000", one_off=True),
+    movement("2026-09-02", "100"),
+    movement("2026-09-08", "200", category=cat.RESTAURANTS),
+    movement("2026-09-09", "50", category=cat.TRANSPORT),
+    movement("2026-09-10", "1000", category=cat.TRAVEL, one_off=True),
+    movement("2026-09-25", "400", category=cat.RESTAURANTS),
+    movement("2026-10-01", "40"),
+    movement("2026-10-04", "500", category=cat.RESTAURANTS),
+    movement("2026-10-06", "700", category=cat.TRAVEL, one_off=True),
+    movement("2026-10-07", "90", category=cat.HEALTH),
+    movement("2026-10-25", "70"),
+    movement("2026-10-09", "8000", category=cat.CARD_PAYMENT),  # not an expense
+]
+
+
+def test_average_of_the_three_months_before_up_to_the_same_day():
+    found = pace.build_pace(HISTORY, CARDS, {}, "2026-10", date(2026, 10, 10))
+    # July 300, August 600 (its one-off left out), September 350: June is too far back.
+    assert found.average_months == 3
+    assert found.average_same_day == Decimal(1250) / 3
+
+
+def test_average_counts_only_months_since_the_first_expense():
+    found = pace.build_pace(HISTORY[3:], CARDS, {}, "2026-10", date(2026, 10, 10))
+    assert found.average_months == 2  # August and September: nothing on record before
+    assert found.average_same_day == Decimal(475)
+    first = pace.build_pace(HISTORY[10:], CARDS, {}, "2026-10", date(2026, 10, 10))
+    assert first.average_months == 0
+    assert first.average_same_day is None
+
+
+def test_average_of_a_finished_month_uses_whole_months():
+    found = pace.build_pace(HISTORY, CARDS, {}, "2026-09", date(2026, 10, 10))
+    # June 900, July 380, August 600.
+    assert found.average_same_day == Decimal(1880) / 3
+
+
+def test_average_follows_the_selection():
+    moves = [*HISTORY, movement("2026-08-02", "999", account="B")]
+    found = pace.build_pace(moves, CARDS, {}, "2026-10", date(2026, 10, 10), {"A"})
+    assert found.average_same_day == Decimal(1250) / 3
+
+
+def test_categories_compare_up_to_the_same_day_without_one_offs():
+    found = pace.build_pace(HISTORY, CARDS, {}, "2026-10", date(2026, 10, 10))
+    lines = [(c.category, c.current, c.previous_same_day) for c in found.categories]
+    # Largest change first; Travel only has one-offs (left out) and the card payment is no
+    # expense; September's Restaurants of the 25th and October's Groceries of the 25th are
+    # after the 10th.
+    assert lines == [
+        (cat.RESTAURANTS, Decimal(500), Decimal(200)),
+        (cat.HEALTH, Decimal(90), Decimal(0)),
+        (cat.GROCERIES, Decimal(40), Decimal(100)),
+        (cat.TRANSPORT, Decimal(0), Decimal(50)),
+    ]
+    assert sum(c.current for c in found.categories) == found.current[-1]
+    assert sum(c.previous_same_day for c in found.categories) == found.previous_same_day
+
+
+def test_categories_of_a_finished_month_are_whole_months():
+    found = pace.build_pace(HISTORY, CARDS, {}, "2026-09", date(2026, 10, 10))
+    by_name = {c.category: (c.current, c.previous_same_day) for c in found.categories}
+    assert by_name[cat.RESTAURANTS] == (Decimal(600), Decimal(600))
+    assert by_name[cat.GROCERIES] == (Decimal(100), Decimal(0))
+
+
+def test_categories_are_grouped_by_reference_not_by_name():
+    renamed = replace(movement("2026-10-02", "30"), category="Renamed", category_key="groceries")
+    old = replace(movement("2026-09-02", "10"), category_key="groceries")
+    found = pace.build_pace([old, renamed], CARDS, {}, "2026-10", date(2026, 10, 10))
+    assert [(c.category, c.current, c.previous_same_day) for c in found.categories] == [
+        ("Renamed", Decimal(30), Decimal(10))
+    ]
+
+
+def test_a_month_whose_only_expense_has_no_rate_is_not_on_record():
+    # September's only expense is US$ without a rate: left out like in the Summary, so October
+    # is still the first month on record and nothing is averaged.
+    moves = [movement("2026-09-05", "20", currency="USD"), movement("2026-10-03", "40")]
+    found = pace.build_pace(moves, CARDS, {}, "2026-10", date(2026, 10, 10))
+    assert (found.average_months, found.average_same_day) == (0, None)
+    # With a rate it counts.
+    rates = {"2026-09": Rate(Decimal(60), "2026-09", "manual")}
+    rated = pace.build_pace(moves, CARDS, rates, "2026-10", date(2026, 10, 10))
+    assert (rated.average_months, rated.average_same_day) == (1, Decimal(1200))
+
+
+@pytest.mark.parametrize(
+    ("year", "day", "expected"),
+    [
+        (2026, 29, "110"),  # February 2026 has 28 days: all of it
+        (2026, 30, "110"),
+        (2026, 31, "110"),  # March is over: month against month
+        (2028, 29, "111"),  # leap year: the 29th of February counts on the 29th
+        (2028, 30, "111"),
+        (2028, 31, "111"),
+        (2026, 28, "110"),
+        (2026, 27, "10"),
+    ],
+)
+def test_late_march_compares_with_the_whole_of_a_shorter_february(year, day, expected):
+    moves = [
+        movement(f"{year}-02-10", "10"),
+        movement(f"{year}-02-28", "100"),
+        movement(f"{year}-03-01", "5"),
+    ]
+    if year == 2028:
+        moves.append(movement("2028-02-29", "1"))
+    found = pace.build_pace(moves, CARDS, {}, f"{year}-03", date(year, 3, day))
+    assert found.finished is (day == 31)
+    assert found.previous_same_day == Decimal(expected)
+    assert len(found.previous) == (29 if year == 2028 else 28)
+
+
+def test_average_clamps_each_month_to_its_own_length():
+    # On the 30th of March: February (28 days) whole, January and December up to their 30th.
+    moves = [
+        movement("2025-12-30", "30"),
+        movement("2025-12-31", "1000"),
+        movement("2026-01-30", "60"),
+        movement("2026-01-31", "1000"),
+        movement("2026-02-28", "90"),
+        movement("2026-03-02", "5"),
+    ]
+    found = pace.build_pace(moves, CARDS, {}, "2026-03", date(2026, 3, 30))
+    assert found.average_months == 3
+    assert found.average_same_day == Decimal(60)
+
+
+def test_january_averages_the_last_months_of_the_year_before():
+    moves = [
+        movement("2025-09-05", "999"),  # too far back
+        movement("2025-10-05", "30"),
+        movement("2025-11-05", "60"),
+        movement("2025-12-05", "90"),
+        movement("2026-01-03", "7"),
+    ]
+    found = pace.build_pace(moves, CARDS, {}, "2026-01", date(2026, 1, 10))
+    assert found.previous_month == "2025-12"
+    assert found.previous_same_day == Decimal(90)
+    assert (found.average_months, found.average_same_day) == (3, Decimal(60))
+
+
+def test_categories_convert_us_dollars_and_leave_out_what_has_no_rate():
+    moves = [
+        movement("2026-09-03", "3", currency="USD", category=cat.SUBSCRIPTIONS),
+        movement("2026-10-03", "2", currency="USD", category=cat.SUBSCRIPTIONS),
+        movement("2026-10-04", "10"),
+    ]
+    rates = {"2026-10": Rate(Decimal(60), "2026-10", "manual")}
+    found = pace.build_pace(moves, CARDS, rates, "2026-10", date(2026, 10, 10))
+    # September has no rate: its US$ 3 is left out, like in the curve.
+    assert [(c.category, c.current, c.previous_same_day) for c in found.categories] == [
+        (cat.SUBSCRIPTIONS, Decimal(120), Decimal(0)),
+        (cat.GROCERIES, Decimal(10), Decimal(0)),
+    ]
+    assert found.previous_same_day == Decimal(0)
+
+
+def test_future_month_has_no_categories_and_a_zero_average():
+    found = pace.build_pace(HISTORY, CARDS, {}, "2026-11", date(2026, 10, 10))
+    assert found.through_day == 0
+    assert not found.finished
+    assert found.categories == ()
+    assert (found.average_months, found.average_same_day) == (3, Decimal(0))
+
+
+def test_an_empty_previous_month_still_counts_when_older_months_have_data():
+    moves = [movement("2026-07-04", "300"), movement("2026-08-05", "600")]
+    moves.append(movement("2026-10-02", "40"))
+    found = pace.build_pace(moves, CARDS, {}, "2026-10", date(2026, 10, 10))
+    assert found.previous == [Decimal(0)] * 30
+    assert found.previous_same_day == Decimal(0)
+    # September spent nothing: a real zero in the average, not a missing month.
+    assert (found.average_months, found.average_same_day) == (3, Decimal(300))
+    assert [(c.category, c.current, c.previous_same_day) for c in found.categories] == [
+        (cat.GROCERIES, Decimal(40), Decimal(0))
+    ]
+
+
+def test_a_month_with_only_one_offs_compares_as_zero():
+    moves = [
+        movement("2026-09-05", "200"),
+        movement("2026-10-03", "900", one_off=True, fingerprint="only"),
+    ]
+    found = pace.build_pace(moves, CARDS, {}, "2026-10", date(2026, 10, 10))
+    assert found.current[-1] == Decimal(0)
+    assert found.total_to_date == Decimal(900)
+    assert found.previous_same_day == Decimal(200)
+    assert [o.fingerprint for o in found.one_offs] == ["only"]
+    assert [(c.category, c.current, c.previous_same_day) for c in found.categories] == [
+        (cat.GROCERIES, Decimal(0), Decimal(200))
+    ]
+
+
 def test_january_compares_with_december():
     assert pace.previous_month("2026-01") == "2025-12"
 
@@ -115,6 +328,17 @@ def test_route_matches_the_summary_total(client: TestClient) -> None:
     assert body["through_day"] == body["days_in_month"]
     assert body["total_to_date_cents"] == summary["total_cents"]
     assert body["current_cents"][-1] == summary["regular_total_cents"]
+    assert sum(line["current_cents"] for line in body["categories"]) == body["current_cents"][-1]
+    assert (
+        sum(line["previous_same_day_cents"] for line in body["categories"])
+        == (body["previous_same_day_cents"])
+    )
+    # The oldest month has nothing before it to average; the newest does.
+    assert (body["average_months"], body["average_same_day_cents"]) == (0, None)
+    newest = client.get("/api/months").json()[0]["month"]
+    latest = client.get("/api/summary/pace", params={"month": newest}).json()
+    assert latest["average_months"] >= 1
+    assert isinstance(latest["average_same_day_cents"], int)
 
 
 def test_route_validates_month_and_accounts(client: TestClient) -> None:

@@ -23,6 +23,8 @@ sign-in service (`hosted.auth`) and the hosted `Mode` for `create_app`:
   connected mailboxes are read every hour (`mailbox_routes.Sweeper`);
 - the browser extension that brings Amazon item names (`hosted.extension_routes`): linked
   with a one-time code from Settings, it writes with its own scoped token, without a session;
+- notifications (`hosted.notify_routes`): the Settings switches, and the links in the daily
+  email (`michelito notify-digest`), which carry a signed token instead of a session;
 - the public privacy page (`hosted.privacy`, `/privacy`), which opens no database.
 
 Folder layout (`settings.data`): `accounts.db`, `secret.key` (unless `MICHELITO_HOSTED_SECRET_FILE`
@@ -65,6 +67,7 @@ from michelito.hosted import (
     mailbox,
     mailbox_routes,
     mcp_routes,
+    notify_routes,
     onboarding_routes,
     ops,
     pdf_worker,
@@ -103,6 +106,7 @@ OPEN = frozenset(
         forwarding_routes.INBOUND_PATH,  # signed by the Email Worker instead
         mailbox.CALLBACK_PATH,  # Google's redirect: without a session it only redirects back
         *extension_routes.OPEN_PATHS,  # the browser extension: a code or its own token instead
+        *notify_routes.OPEN_PATHS,  # links in notification emails: a signed token instead
     }
 )
 # `__Host-`: the browser keeps it only with `Secure`, `Path=/` and no `Domain`, so no subdomain
@@ -385,6 +389,10 @@ def create_hosted_app(
         proxies=proxies,
     )
 
+    notifications = notify_routes.Hooks(
+        service=service, secret=load_secret(data), proxies=proxies, clock=clock
+    )
+
     recorder = _recorder(data)
 
     def register(app: FastAPI, connection, load_flow) -> None:  # noqa: ANN001
@@ -395,6 +403,7 @@ def create_hosted_app(
         forwarding_routes.register(app, mail, connection)
         mailbox_routes.register(app, gmail, connection)
         extension_routes.register(app, browser, connection)
+        notify_routes.register(app, notifications, connection)
         privacy.register(app, privacy.contact())
 
     mode = Mode(
@@ -419,7 +428,12 @@ def create_hosted_app(
         # The share target opens no database; the OAuth and MCP endpoints use no cookie (their
         # callers send a token or a code instead), so no other page can write through them.
         open_writes=frozenset(
-            {onboarding_routes.SHARE_PATH, mcp_routes.MCP_PATH, *connector_routes.OPEN_WRITES}
+            {
+                onboarding_routes.SHARE_PATH,
+                mcp_routes.MCP_PATH,
+                *connector_routes.OPEN_WRITES,
+                *notify_routes.OPEN_WRITES,  # the one-click unsubscribe a mail provider sends
+            }
         ),
         guard=onboarding_routes.gate_guard(gate),
         perf=recorder,

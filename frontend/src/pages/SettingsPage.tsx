@@ -7,6 +7,7 @@ import { ForwardingSettings } from '@/components/forwarding/ForwardingSettings'
 import { DeleteAccount } from '@/components/hosted/DeleteAccount'
 import { StepUpSheet } from '@/components/hosted/StepUpSheet'
 import { MailboxSettings } from '@/components/mailbox/MailboxSettings'
+import { NotificationSettings } from '@/components/notifications/NotificationSettings'
 import { LoadError } from '@/components/LoadError'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -35,7 +36,7 @@ function signedOut() {
   window.dispatchEvent(new Event(SIGNED_OUT_EVENT))
 }
 
-/** Hosted mode only: the account, email forwarding, the connected Gmail, the Amazon extension, the
+/** Hosted mode only: the account, notifications, email forwarding, the connected Gmail, the Amazon extension, the
  * connected AIs and its devices (sign out this one, or everywhere after a fresh verification), and deleting the
  * account. */
 export function SettingsPage() {
@@ -79,6 +80,7 @@ export function SettingsPage() {
           </p>
         )}
       </section>
+      <NotificationSettings />
       {me.data && <ForwardingSettings email={me.data.email} />}
       <MailboxSettings />
       <ExtensionSettings />

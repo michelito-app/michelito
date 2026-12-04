@@ -501,6 +501,18 @@ Operations commands (in the hosted container they are the only ones that run, wi
   (number and class of error only). A database newer than the running version is refused.
 - `michelito forwarding-check` (daily): emails each person whose forwarded statement is later
   than usual, once per late statement (data-free, see "Email forwarding").
+- `michelito notify-digest` (daily, in the morning): emails each account what is new for it, in
+  **one** email at most and none when there is nothing new: a card's payment coming due (5 days
+  before and the day before; on by default) and, if the person turned them on in Settings, a
+  statement that arrived or did not square, things to review and upcoming recurring, installment
+  and loan payments. The email never carries an amount or a merchant: the kind, the account's
+  label and dates, with a link into the app. Each item is sent once (the sent log lives in the
+  account's encrypted database). A reminder is dropped once a payment after the cut-off is in
+  the data or the person follows the email's "I already paid" link. Every email can stop each
+  of its kinds in one click and carries `List-Unsubscribe` headers; those links hold a signed,
+  expiring token in the URL fragment and only act after the person confirms on the page (the
+  one-click header endpoint only on `POST`). It sends at most `--max-emails` (60) per run and
+  never uses the last 20 emails of the day's cap.
 - `michelito ops-check`: emails the owner (`MICHELITO_OPS_EMAIL`, through the mailer) **only when
   something failed**: the last backup failed or is older than 26 hours, sign-in emails could
   not be sent, or statements failed to parse in the last day (counts and short fingerprints;

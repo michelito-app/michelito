@@ -1,7 +1,8 @@
 import { t } from '@/i18n'
 import type { Selection } from '@/lib/accountFilter'
 import type { Summary } from '@/lib/api'
-import { flowBar, reportsMonthHref } from '@/lib/home'
+import { flowBar } from '@/lib/home'
+import { reportsHref } from '@/lib/reportTabs'
 import { formatDop } from '@/lib/money'
 import { incomeThroughNote, NO_FLOW_NOTE } from '@/lib/summary'
 import { cn } from '@/lib/utils'
@@ -20,7 +21,7 @@ interface FlowCardProps {
  * month's income is in: while a bank account ends earlier ("through 15 Jan") the figure stays
  * neutral. */
 export function FlowCard({ summary, selection }: FlowCardProps) {
-  const href = reportsMonthHref(summary.option.month, selection)
+  const href = reportsHref('breakdown', summary.option.month, selection)
   const net = summary.net_cents
   if (net === null) {
     return (

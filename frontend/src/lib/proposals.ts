@@ -15,7 +15,7 @@ export type ItemStatus = 'open' | 'applied' | 'skipped' | 'failed'
 export interface ProposalItem {
   id: number
   fingerprint: string
-  scope: 'transaction' | 'merchant'
+  scope: 'transaction' | 'merchant' | 'brand'
   reason: string
   day: string
   merchant: string
@@ -226,6 +226,14 @@ const LASTING_REVIEWS: Partial<Record<ReviewKind, string>> = {
 
 /** The lines of an item: its category (from → to), note (before → after), one-off flag and
  * review mark, in that order, only the ones it changes. */
+/** What a category change reaches: only this transaction, the merchant's rule, or every branch of
+ * the brand (a keyword of the category). */
+export function scopeLabel(scope: ProposalItem['scope']): string {
+  if (scope === 'merchant') return t('connector.proposals.rule')
+  if (scope === 'brand') return t('connector.proposals.brandRule')
+  return t('connector.proposals.onlyThis')
+}
+
 export function itemChanges(item: ProposalItem): ItemChange[] {
   const lines: ItemChange[] = []
   if (item.sets_category) {

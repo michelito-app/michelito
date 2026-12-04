@@ -13,6 +13,7 @@ import {
   outcomeLine,
   paymentLine,
   proposalsLine,
+  scopeLabel,
   selectableIds,
   sharedHeading,
   sharesLine,
@@ -254,5 +255,14 @@ describe('shared proposals', () => {
     expect(afterLine(member([]))).toBe(t('connector.proposals.shared.even', { name: 'Rosa Ficticia' }))
     expect(afterLine(member([50000]))).toContain(t('connector.proposals.shared.owesYou', { name: 'Rosa Ficticia', amount: '' }).trim())
     expect(afterLine(member([-50000]))).not.toContain('-')
+  })
+})
+
+describe('scopeLabel', () => {
+  it('names each scope a category change can have', () => {
+    expect(scopeLabel('transaction')).toBe(t('connector.proposals.onlyThis'))
+    expect(scopeLabel('merchant')).toBe(t('connector.proposals.rule'))
+    expect(scopeLabel('brand')).toBe(t('connector.proposals.brandRule'))
+    expect(new Set(['transaction', 'merchant', 'brand'].map((s) => scopeLabel(s as ProposalItem['scope']))).size).toBe(3)
   })
 })

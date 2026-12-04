@@ -56,7 +56,7 @@ async function openTransaction(page: Page, name: RegExp) {
 test.describe.configure({ mode: 'serial' })
 
 test('a debit is marked as an investment: it does not reduce what you kept', async ({ page }) => {
-  await page.goto(`/reports?month=${DECEMBER}`)
+  await page.goto(`/reports?tab=breakdown&month=${DECEMBER}`)
   const kpis = page.getByRole('region', { name: t('summary.kpi.sectionLabel') })
   await expect(kpis.getByTestId('invested-note')).toHaveText(investedNote('RD$ 50,000'))
 
@@ -84,7 +84,7 @@ test('a debit is marked as an investment: it does not reduce what you kept', asy
   // The link decides its category.
   await expect(page.getByRole('main').locator('header')).toContainText('MB A 0000000066')
 
-  await page.goto(`/reports?month=${DECEMBER}`)
+  await page.goto(`/reports?tab=breakdown&month=${DECEMBER}`)
   await expect(kpis.getByTestId('invested-note')).toHaveText(investedNote('RD$ 350,000'))
 })
 
@@ -148,7 +148,7 @@ test('«To review» proposes another contribution and confirming it is one tap',
     })
     .click()
   await expect(card).not.toContainText(t('review.kind.possibleContribution'))
-  await page.goto(`/reports?month=${DECEMBER}`)
+  await page.goto(`/reports?tab=breakdown&month=${DECEMBER}`)
   const kpis = page.getByRole('region', { name: t('summary.kpi.sectionLabel') })
   await expect(kpis.getByTestId('invested-note')).toHaveText(investedNote('RD$ 450,000'))
   await kpis.getByRole('link', { name: investedNote('RD$ 450,000') }).click()

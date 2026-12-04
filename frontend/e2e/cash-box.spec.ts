@@ -76,7 +76,7 @@ test.describe.configure({ mode: 'serial' })
 test('a withdrawal is marked as stored: it stops being an expense and adds to the box', async ({
   page,
 }) => {
-  await page.goto(`/reports?month=${JANUARY}`)
+  await page.goto(`/reports?tab=breakdown&month=${JANUARY}`)
   const kpis = kpiRegion(page)
   await expect(kpis).toBeVisible()
   await expect(kpis.getByTestId('cash-box-note')).toHaveCount(0)
@@ -88,7 +88,7 @@ test('a withdrawal is marked as stored: it stops being an expense and adds to th
   await expect(categorySelect(detail)).toBeDisabled()
   await expect(categorySelect(detail)).toHaveValue(CASH_BOX_CATEGORY)
 
-  await page.goto(`/reports?month=${JANUARY}`)
+  await page.goto(`/reports?tab=breakdown&month=${JANUARY}`)
   const note = kpis.getByTestId('cash-box-note')
   await expect(note).toHaveText(t('cashBox.note', { amount: 'RD$ 5,000' }))
   await note.getByRole('link').click()
@@ -186,7 +186,7 @@ test('at 390 px the box and the two Summary lines fit and read well', async ({ p
     const body = await response.json()
     await route.fulfill({ response, json: { ...body, invested_cents: 35_000_000 } })
   })
-  await page.goto(`/reports?month=${JANUARY}`)
+  await page.goto(`/reports?tab=breakdown&month=${JANUARY}`)
   const kpis = kpiRegion(page)
   const invested = kpis.getByTestId('invested-note')
   const stored = kpis.getByTestId('cash-box-note')
@@ -271,7 +271,7 @@ test('everything is undone: the deposit, the stored withdrawal and the expense',
   await expect(card(page).getByTestId('cash-box-balance')).toHaveText('US$ 200.00')
   await expect(card(page).getByTestId('cash-box-negative')).toHaveCount(0)
 
-  await page.goto(`/reports?month=${JANUARY}`)
+  await page.goto(`/reports?tab=breakdown&month=${JANUARY}`)
   await expect(kpiRegion(page)).toBeVisible()
   await expect(page.getByTestId('cash-box-note')).toHaveCount(0)
 })

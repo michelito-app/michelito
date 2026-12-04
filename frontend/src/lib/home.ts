@@ -5,7 +5,6 @@ import { hrefWithSelection, type Selection, transactionsHref } from './accountFi
 import type { CategoryLine, Coverage, RecurringItem, Tx } from './api'
 import type { BudgetLine } from './budget'
 import { BUDGET_PATH } from './budget'
-import { formatDop } from './money'
 import { chargeText, nextChargeDay } from './recurring'
 
 export const REPORTS_PATH = '/reports'
@@ -24,65 +23,6 @@ export function coveragePill(coverage: readonly Coverage[]): string | null {
 }
 
 // ---- Month spending ----
-
-export type ChangeTone = 'less' | 'more' | 'same'
-
-export interface PaceChange {
-  tone: ChangeTone
-  text: string
-}
-
-/** Up to today against last month up to the same day (or, once the month is `finished`, the
- * whole month against the whole of last month), in whole percent; null when last month had
- * nothing to compare with. */
-export function paceChange(
-  currentCents: number,
-  previousCents: number,
-  finished = false,
-): PaceChange | null {
-  if (previousCents <= 0) return null
-  const percent = Math.round((Math.abs(currentCents - previousCents) / previousCents) * 100)
-  if (percent === 0) {
-    return { tone: 'same', text: finished ? t('home.spending.sameWhole') : t('home.spending.same') }
-  }
-  if (currentCents < previousCents) {
-    const text = finished
-      ? t('home.spending.lessWhole', { percent })
-      : t('home.spending.less', { percent })
-    return { tone: 'less', text }
-  }
-  const text = finished
-    ? t('home.spending.moreWhole', { percent })
-    : t('home.spending.more', { percent })
-  return { tone: 'more', text }
-}
-
-export interface PaceFigures {
-  through_day: number
-  current_cents: readonly number[]
-  total_to_date_cents: number
-  previous_same_day_cents: number
-  previous_same_day_total_cents: number
-  finished: boolean
-}
-
-/** The line under the hero number, only when it says something: what was spent without
- * one-offs (when there were one-offs) and the comparison with last month at the same date. An
- * empty month says so honestly. */
-export function spendingLine(pace: PaceFigures, totalCents: number, oneOffsCents: number): string | null {
-  if (totalCents === 0 && pace.total_to_date_cents === 0) {
-    return pace.previous_same_day_total_cents > 0
-      ? t('home.spending.empty', { amount: formatDop(pace.previous_same_day_total_cents) })
-      : t('home.spending.emptyNoPrevious')
-  }
-  const regular = pace.current_cents[pace.current_cents.length - 1] ?? 0
-  const change = paceChange(regular, pace.previous_same_day_cents, pace.finished)
-  const parts = [
-    oneOffsCents > 0 ? t('home.spending.regular', { amount: formatDop(regular) }) : null,
-    change?.text ?? null,
-  ].filter((part): part is string => part !== null)
-  return parts.length ? parts.join(' · ') : null
-}
 
 export interface CurvePoint {
   day: number

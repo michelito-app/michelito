@@ -1,14 +1,17 @@
 """The month's spending pace: cumulative spending per day against the previous month.
 
 Feeds the Summary's "Month spending" card: the curve of this month (without one-off expenses)
-against last month's, the comparison "up to today against last month up to the same day" and
-the one-off expenses as dots on the curve. Same expenses and conversion as the Summary
-(`web.summary`): calendar month by purchase date, everything in RD$, US$ without a rate left out.
+against last month's, the comparison "up to today against last month up to the same day" (and
+against the average of the months before), the same comparison per category and the one-off
+expenses as dots on the curve. Same expenses and conversion as the Summary (`web.summary`):
+calendar month by purchase date, everything in RD$, US$ without a rate left out; transfers,
+investments and card payments are not expenses, so they never count here.
 """
 
 from __future__ import annotations
 
 import calendar
+import re
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -17,9 +20,17 @@ from decimal import Decimal
 from michelito.analysis.accounts import AccountInfo
 from michelito.analysis.rates import Rate, rate_for, to_dop
 from michelito.analysis.spending import Movement
+from michelito.i18n import t
 from michelito.web.summary import selection
 
 _ZERO = Decimal(0)
+# How many months before `month` the secondary comparison averages.
+AVERAGE_MONTHS = 3
+# What a month can be compared with besides another month (`YYYY-MM`): the month before, the
+# average of the `AVERAGE_MONTHS` before and the same month a year earlier.
+PREVIOUS, AVERAGE, LAST_YEAR = "previous", "average", "last_year"
+REFERENCE_PATTERN = rf"^({PREVIOUS}|{AVERAGE}|{LAST_YEAR}|[1-9]\d{{3}}-(0[1-9]|1[0-2]))$"
+_MONTH = re.compile(r"\d{4}-(0[1-9]|1[0-2])")
 
 
 @dataclass(frozen=True)
@@ -30,6 +41,15 @@ class OneOff:
     day: date
     merchant: str
     amount: Decimal  # RD$
+
+
+@dataclass(frozen=True)
+class CategoryPace:
+    """A category's spending without one-offs: this month against last month to the same day."""
+
+    category: str  # display name
+    current: Decimal  # RD$, up to `through_day`
+    previous_same_day: Decimal  # RD$, last month up to the same day (whole once finished)
 
 
 @dataclass(frozen=True)
@@ -51,6 +71,13 @@ class Pace:
     previous_same_day_total: Decimal
     one_offs: list[OneOff]
     finished: bool = False  # every day of `month` has happened
+    # Mean spending without one-offs of the months before `month` up to the same day (whole
+    # months once `month` is over): at most `AVERAGE_MONTHS`, none from before the first
+    # expense on record. None (and zero months) when there is no month to average.
+    average_same_day: Decimal | None = None
+    average_months: int = 0
+    # Every category with spending in either month, the largest change first.
+    categories: tuple[CategoryPace, ...] = ()
 
 
 def previous_month(month: str) -> str:
@@ -85,16 +112,28 @@ def build_pace(
     expenses = [
         m
         for m in movements
-        if m.kind == "expense"
-        and m.month in (month, before)
-        and (chosen is None or m.account in chosen)
+        if m.kind == "expense" and m.month <= month and (chosen is None or m.account in chosen)
     ]
-    converted = [(m, dop) for m, dop in _convert(expenses, rates)]
+    earlier = _months_before(month, AVERAGE_MONTHS)
+    # What counts, as in the Summary: US$ without a rate is left out before anything else, so
+    # a month whose only expenses have no rate is not a month on record.
+    kept = _convert(expenses, rates)
+    first = min((m.month for m, _ in kept), default=month)
+    converted = [item for item in kept if item[0].month in (month, *earlier)]
     now = [(m, dop) for m, dop in converted if m.month == month]
     then = [(m, dop) for m, dop in converted if m.month == before]
     counted = through_day(month, today)
     finished = counted == days_in(month)
-    same_day = days_in(before) if finished else min(counted, days_in(before))
+
+    def same_day_of(other: str) -> int:
+        return days_in(other) if finished else min(counted, days_in(other))
+
+    same_day = same_day_of(before)
+    averaged = [
+        _up_to([item for item in converted if item[0].month == other], same_day_of(other), True)
+        for other in earlier
+        if other >= first
+    ]
     previous = _cumulative(then, days_in(before), regular=True)
     one_offs = [
         OneOff(m.fingerprint, m.day, m.merchant, dop)
@@ -113,6 +152,156 @@ def build_pace(
         previous_same_day_total=_up_to(then, same_day),
         one_offs=one_offs,
         finished=finished,
+        average_same_day=sum(averaged, _ZERO) / len(averaged) if averaged else None,
+        average_months=len(averaged),
+        categories=_categories(now, counted, then, same_day),
+    )
+
+
+def _months_before(month: str, count: int) -> list[str]:
+    """The `count` months before `month`, the nearest first."""
+    found = []
+    for _ in range(count):
+        month = previous_month(month)
+        found.append(month)
+    return found
+
+
+Dated = Sequence[tuple[Movement, Decimal]]
+
+
+def _by_category(
+    sides: Sequence[tuple[Dated, int]],
+) -> tuple[dict[str, str], dict[str, list[Decimal]]]:
+    """Spending without one-offs per category on each side (a month's expenses and the day it
+    counts up to). Grouped by the category's reference (a rename keeps it) and named as on the
+    last side that has it."""
+    names: dict[str, str] = {}
+    totals: dict[str, list[Decimal]] = {}
+    for side, (items, day) in enumerate(sides):
+        for move, dop in items:
+            if move.one_off or move.day.day > day:
+                continue
+            names[move.ref] = move.category
+            totals.setdefault(move.ref, [_ZERO] * len(sides))[side] += dop
+    return names, totals
+
+
+def _categories(now: Dated, counted: int, then: Dated, same_day: int) -> tuple[CategoryPace, ...]:
+    """Both months per category, each up to its day; shown with its newest name."""
+    names, totals = _by_category(((then, same_day), (now, counted)))
+    lines = [
+        CategoryPace(names[ref], current, previous)
+        for ref, (previous, current) in totals.items()
+        if current or previous
+    ]
+    lines.sort(key=lambda line: (-abs(line.current - line.previous_same_day), line.category))
+    return tuple(lines)
+
+
+@dataclass(frozen=True)
+class CategoryChange:
+    """A category's spending without one-offs in a month and in what it is compared with."""
+
+    category: str  # display name
+    current: Decimal  # RD$
+    reference: Decimal  # RD$: the reference month, or the mean of the reference months
+
+
+@dataclass(frozen=True)
+class Changes:
+    """A month against a reference, to the same day while either is in progress."""
+
+    month: str
+    reference: str  # as asked: "previous", "average", "last_year" or a month
+    # The months compared with, the nearest first; empty when none of them is on record (the
+    # first month, a month yet to come), and then every reference amount is zero.
+    reference_months: tuple[str, ...]
+    through_day: int  # days of `month` counted
+    days_in_month: int
+    finished: bool  # whole months are compared
+    current: Decimal  # without one-offs
+    reference_total: Decimal  # without one-offs; the mean when there are several months
+    total: Decimal  # `month` with its one-offs, up to `through_day`
+    categories: tuple[CategoryChange, ...]  # the largest change first
+
+
+def reference_months(month: str, reference: str) -> list[str]:
+    """The months `reference` stands for, the nearest first. ValueError when it is neither a
+    known word nor another month."""
+    if reference == PREVIOUS:
+        return [previous_month(month)]
+    if reference == AVERAGE:
+        return _months_before(month, AVERAGE_MONTHS)
+    if reference == LAST_YEAR:
+        return [f"{int(month[:4]) - 1:04d}{month[4:]}"]
+    if not _MONTH.fullmatch(reference):
+        raise ValueError(t("web.report.unknown_reference"))
+    if reference == month:
+        raise ValueError(t("web.report.own_reference"))
+    return [reference]
+
+
+def month_changes(
+    movements: Iterable[Movement],
+    accounts: Sequence[AccountInfo],
+    rates: Mapping[str, Rate],
+    month: str,
+    today: date,
+    reference: str = PREVIOUS,
+    selected: Collection[str] | None = None,
+) -> Changes:
+    """`month` against `reference` per category, with the rules of `build_pace`: no one-offs,
+    RD$, the chosen accounts. While `month` or a reference month is in progress every month
+    counts up to that day (a shorter month, all of it); otherwise whole months."""
+    wanted = reference_months(month, reference)
+    chosen = selection(accounts, selected)
+    kept = _convert(
+        (m for m in movements if m.kind == "expense" and (chosen is None or m.account in chosen)),
+        rates,
+    )
+    first = min((m.month for m, _ in kept), default=month)
+    # A month before the first expense on record, or one yet to start, is nothing to compare with.
+    others = [m for m in wanted if m >= first and through_day(m, today) > 0]
+    started = [through_day(m, today) for m in (month, *others)]
+    in_progress = [
+        days for m, days in zip((month, *others), started, strict=True) if days < days_in(m)
+    ]
+    cut = min(in_progress, default=None)
+
+    def side(which: str) -> tuple[Dated, int]:
+        days = days_in(which) if cut is None else min(cut, days_in(which))
+        return [item for item in kept if item[0].month == which], days
+
+    # Oldest first, so a renamed category shows its newest name.
+    ordered = sorted({month, *others})
+    sides = [side(which) for which in ordered]
+    at = ordered.index(month)
+    names, totals = _by_category(sides)
+    count = len(others)
+
+    def mean(amounts: Sequence[Decimal]) -> Decimal:
+        rest = sum((a for index, a in enumerate(amounts) if index != at), _ZERO)
+        return rest / count if count else _ZERO
+
+    lines = [
+        CategoryChange(names[ref], amounts[at], mean(amounts))
+        for ref, amounts in totals.items()
+        if any(amounts)
+    ]
+    lines.sort(key=lambda line: (-abs(line.current - line.reference), line.category))
+    now, counted = sides[at]
+    return Changes(
+        month=month,
+        reference=reference,
+        reference_months=tuple(others),
+        through_day=counted,
+        days_in_month=days_in(month),
+        finished=cut is None,
+        current=_up_to(now, counted, True),
+        reference_total=mean([_up_to(items, days, True) for items, days in sides]),
+        total=_up_to(now, counted),
+        categories=tuple(lines),
     )
 
 
@@ -143,5 +332,9 @@ def _cumulative(
     return out
 
 
-def _up_to(items: Sequence[tuple[Movement, Decimal]], day: int) -> Decimal:
-    return sum((dop for move, dop in items if move.day.day <= day), _ZERO)
+def _up_to(items: Sequence[tuple[Movement, Decimal]], day: int, regular: bool = False) -> Decimal:
+    """What `items` add up to through `day`; `regular` leaves the one-off expenses out."""
+    return sum(
+        (dop for move, dop in items if move.day.day <= day and not (regular and move.one_off)),
+        _ZERO,
+    )

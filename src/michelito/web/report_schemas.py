@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from datetime import date
+
 from pydantic import BaseModel
 
 from michelito.analysis.anomalies import Direction
-from michelito.web import reports
+from michelito.web import pace, reports
 from michelito.web.schemas import MonthOptionOut, _cents, to_cents
 
 
@@ -48,4 +50,47 @@ class ComparisonOut(BaseModel):
             totals=[RowOut.of(r) for r in result.totals],
             categories=[RowOut.of(r) for r in result.categories],
             incomes=[RowOut.of(r) for r in result.incomes],
+        )
+
+
+class CategoryChangeOut(BaseModel):
+    category: str
+    current_cents: int  # without one-offs
+    reference_cents: int  # the reference month, or the mean of the reference months
+
+
+class ChangesOut(BaseModel):
+    month: str
+    reference: str  # as asked: previous, average, last_year or a month
+    reference_months: list[str]  # the months compared with; empty: nothing on record
+    through_day: int  # days of the month counted
+    days_in_month: int
+    finished: bool  # whole months are compared (none is in progress)
+    today: str  # ISO: the server's today
+    current_cents: int  # without one-offs
+    reference_cents: int  # without one-offs; the mean of several months
+    total_cents: int  # the month with its one-offs, up to `through_day`
+    categories: list[CategoryChangeOut]  # the largest change first
+
+    @classmethod
+    def of(cls, found: pace.Changes, today: date) -> ChangesOut:
+        return cls(
+            month=found.month,
+            reference=found.reference,
+            reference_months=list(found.reference_months),
+            through_day=found.through_day,
+            days_in_month=found.days_in_month,
+            finished=found.finished,
+            today=today.isoformat(),
+            current_cents=to_cents(found.current),
+            reference_cents=to_cents(found.reference_total),
+            total_cents=to_cents(found.total),
+            categories=[
+                CategoryChangeOut(
+                    category=c.category,
+                    current_cents=to_cents(c.current),
+                    reference_cents=to_cents(c.reference),
+                )
+                for c in found.categories
+            ],
         )

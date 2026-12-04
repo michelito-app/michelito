@@ -1034,7 +1034,7 @@ def create_app(
     investment_routes.register(app, connection, load_flow, parse_accounts, today)
     cash_box_routes.register(app, connection, load_flow, tx_out, today)
     cash_routes.register(app, connection, load_flow, today)
-    report_routes.register(app, connection, load_flow, parse_accounts)
+    report_routes.register(app, connection, load_flow, parse_accounts, today)
     billing_routes.register(app, connection)
     budget_routes.register(app, connection, load_flow, parse_accounts, today)
     reserve_routes.register(app, connection, load_flow, parse_accounts, today)

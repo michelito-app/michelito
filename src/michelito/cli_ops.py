@@ -8,6 +8,7 @@
     michelito ops-check [--to EMAIL]
     michelito perf [--days N --route R --json]              (request timings per route)
     michelito forwarding-check                              (late statements, daily)
+    michelito notify-digest                                 (each account's notifications, daily)
     michelito check-accounts                                (after a deploy: open every database)
     michelito pdf-worker --socket PATH                      (the `pdfworker` container)
     michelito seed-test-account --email E --stage STAGE     (test accounts only, made-up data)
@@ -33,6 +34,7 @@ MODE_ENV = "MICHELITO_MODE"
 CHECK_COULD_NOT_RUN = 4  # `check-accounts`: neither "all open" (0) nor "one does not" (1)
 OPS_EMAIL_ENV = "MICHELITO_OPS_EMAIL"
 BACKUP_KEEP = 10
+NOTIFY_MAX_EMAILS = 60  # `notify_digest.MAX_EMAILS`, repeated so the parser imports nothing
 PERF_DAYS = 7  # `michelito perf`: the days it looks back by default
 # `seeding.STAGES`, repeated so the parser does not import the seeder (a test keeps them equal)
 SEED_STAGES = ("empty", "first-statement", "injected")
@@ -178,6 +180,32 @@ def add_commands(commands: Any) -> None:
     late.add_argument("--today", type=date.fromisoformat, default=None, help=argparse.SUPPRESS)
     _hosted_options(late)
     late.set_defaults(handler=cmd_forwarding_check, server=True)
+
+    digest = commands.add_parser(
+        "notify-digest", help="email each account its notifications of the day (at most one)"
+    )
+    digest.add_argument(
+        "--mailer",
+        choices=("resend", "outbox"),
+        default=os.environ.get(cli_hosted.MAILER_ENV, "resend"),
+    )
+    digest.add_argument(
+        "--mail-from", default=os.environ.get(cli_hosted.FROM_ENV, cli_hosted.DEFAULT_FROM)
+    )
+    digest.add_argument(
+        "--public-url",
+        default=os.environ.get(cli_hosted.URL_ENV, ""),
+        help="the app's address in the emails (https://<host> by default)",
+    )
+    digest.add_argument(
+        "--max-emails",
+        type=int,
+        default=NOTIFY_MAX_EMAILS,
+        help=f"emails sent at most in this run ({NOTIFY_MAX_EMAILS})",
+    )
+    digest.add_argument("--today", type=date.fromisoformat, default=None, help=argparse.SUPPRESS)
+    _hosted_options(digest)
+    digest.set_defaults(handler=cmd_notify_digest, server=True)
 
 
 def _error(message: str, code: int = 1) -> int:
@@ -576,6 +604,49 @@ def cmd_forwarding_check(args: argparse.Namespace, paths: config.Paths) -> int:
     print(f"Late-statement emails sent: {sent}.")
     if failed:
         return _error(f"{failed} account(s) could not be checked")
+    return 0
+
+
+# notify-digest
+
+
+def cmd_notify_digest(args: argparse.Namespace, paths: config.Paths) -> int:
+    """0: every account was looked at; 1: at least one failed (counts only, no detail)."""
+    from michelito.hosted import app as hosted_app
+    from michelito.hosted import notify_digest
+    from michelito.hosted.keys import MasterKeyError
+
+    if args.max_emails < 0:
+        return _error("--max-emails cannot be negative", 2)
+    directory = _hosted_dir(args, paths)
+    if directory is None:
+        return 2
+    mailer = cli_hosted._mailer(args, directory)
+    if mailer is None:
+        return 2
+    settings = hosted_app.Settings(
+        data=directory,
+        public_url=args.public_url,
+        master_key=hosted_app.master_key_path(args.master_key),
+        background_mail=False,
+    )
+    try:
+        service = hosted_app.build_service(settings, mailer)
+    except (MasterKeyError, hosted_app.HostedStateError) as error:
+        return _error(str(error), 2)
+    done = notify_digest.run(
+        service,
+        hosted_app.load_secret(directory),
+        settings.url,
+        args.today or config.local_today(),
+        args.max_emails,
+    )
+    print(
+        f"Notification emails sent: {done.sent} of {done.accounts} account(s); "
+        f"{done.held} left for the next run."
+    )
+    if done.failed:
+        return _error(f"{done.failed} account(s) could not be notified")
     return 0
 
 

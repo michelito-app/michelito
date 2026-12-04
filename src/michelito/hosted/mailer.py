@@ -36,9 +36,20 @@ log = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class Email:
+    """`html`: an optional HTML part next to the text (only the notification digest has one: no
+    images, no remote content). `headers`: extra message headers (`List-Unsubscribe`); a name
+    or value with a line break is refused, so nothing read from data can add a header."""
+
     to: str
     subject: str
     text: str
+    html: str = ""
+    headers: tuple[tuple[str, str], ...] = ()
+
+    def __post_init__(self) -> None:
+        for value in (self.to, self.subject, *(part for pair in self.headers for part in pair)):
+            if "\r" in value or "\n" in value:
+                raise ValueError("an email header cannot contain a line break")
 
 
 class MailError(Exception):

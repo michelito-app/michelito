@@ -2,6 +2,8 @@
 import { LOCALE } from '@/i18n'
 
 const MINUS = '−'
+/** A non-breaking space (U+00A0), written as an escape so it shows in a diff. */
+export const NBSP = '\u00a0'
 
 const wholeUnits = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 })
 const dollars = new Intl.NumberFormat(LOCALE, {
@@ -17,6 +19,11 @@ function wholeDop(cents: number): string {
 export function formatDop(cents: number): string {
   const sign = cents < 0 && wholeDop(cents) !== '0' ? MINUS : ''
   return `${sign}RD$ ${wholeDop(cents)}`
+}
+
+/** `text` with every "RD$ 1,200" kept on one line (the space after RD$ never breaks). */
+export function unbreakableDop(text: string): string {
+  return text.replace(/RD\$ /g, `RD$${NBSP}`)
 }
 
 /** RD$ amount without the prefix, for columns that already say RD$: "34,200", "−500". */

@@ -1,6 +1,6 @@
 // Tags: the list, one tag, the candidates to add, and the writes. A write changes the rows'
 // chips and the change log: they are invalidated with the tags.
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { request } from './api'
 import { logKeys } from './logQueries'
 import { queryKeys } from './queries'
@@ -26,7 +26,11 @@ function query(filters: CandidateFilters): string {
 }
 
 export function useTags(enabled = true) {
-  return useQuery({ enabled, queryKey: tagKeys.all, queryFn: () => request<TagSummary[]>('/api/tags') })
+  return useQuery({ ...tagsOptions(), enabled })
+}
+
+export function tagsOptions() {
+  return queryOptions({ queryKey: tagKeys.all, queryFn: () => request<TagSummary[]>('/api/tags') })
 }
 
 export function useTag(id: number, enabled = true) {

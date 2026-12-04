@@ -82,7 +82,7 @@ test("summary: the month's flow shows income, spending and what was left", async
   // does not count. Before it was Spending 16,573, Left 85,428 and 84 %: the demo gained a loan
   // payment (AUT PAGO, RD$ 2,000, spending) and a transfer to third parties (MB a, RD$ 3,000,
   // which only subtracts from what was left).
-  await page.goto(`/reports?month=${MONTH}`)
+  await page.goto(`/reports?tab=breakdown&month=${MONTH}`)
   const scope = t('months.headerScope', {
     last: 31,
     month: JANUARY,
@@ -102,7 +102,7 @@ test("summary: the month's flow shows income, spending and what was left", async
 test('summary: the spending link opens the month\'s spending grouped by category', async ({
   page,
 }) => {
-  await page.goto(`/reports?month=${MONTH}`)
+  await page.goto(`/reports?tab=breakdown&month=${MONTH}`)
   const kpis = page.getByRole('region', { name: KPIS })
   await kpis.getByRole('link', { name: t('summary.kpi.spendingLink'), exact: true }).click()
 
@@ -121,7 +121,7 @@ test('summary: the spending link opens the month\'s spending grouped by category
 test('summary: transfers to third parties subtract from what was left and open their list', async ({
   page,
 }) => {
-  await page.goto(`/reports?month=${MONTH}`)
+  await page.goto(`/reports?tab=breakdown&month=${MONTH}`)
   const kpis = page.getByRole('region', { name: KPIS })
   await expect(kpis).toContainText(kpi(t('summary.kpi.thirdParty'), 'RD\\$\\s*3,000'))
   await expect(kpis).toContainText(t('summary.net.lessThirdParty'))
@@ -165,7 +165,7 @@ test('summary: if a bank account ends earlier, the income says through when', as
     const body = await response.json()
     await route.fulfill({ response, json: { ...body, income_through: '2026-01-15', savings_rate: null } })
   })
-  await page.goto(`/reports?month=${MONTH}`)
+  await page.goto(`/reports?tab=breakdown&month=${MONTH}`)
   const kpis = page.getByRole('region', { name: KPIS })
   // The cut-off note keeps its words together (non-breaking spaces).
   const through = escapeRegExp(t('summary.income.through', { day: JAN_15 })).replace(/ /g, ' ')
@@ -207,7 +207,7 @@ test('summary: an atypical month is flagged and «What happened» links its tran
     ]
     await route.fulfill({ response, json: { ...body, trend, what_happened } })
   })
-  await page.goto('/reports?month=2025-12')
+  await page.goto('/reports?tab=trends&month=2025-12')
   const chart = page.getByRole('region', { name: t('summary.trendBars.title') })
   await expect(chart).toContainText(
     `▲▼ ${t('summary.atypical.legend', { percent: 30, floor: 'RD$ 10,000' })}`,
@@ -223,6 +223,8 @@ test('summary: an atypical month is flagged and «What happened» links its tran
       ),
     }),
   ).toBeVisible()
+  // The month's reading lives in the breakdown.
+  await page.getByRole('tab', { name: t('reports.tabs.breakdown') }).click()
   const reading = page.getByRole('region', { name: t('summary.reading.title') })
   await reading.getByRole('tab', { name: t('summary.reading.tab.whatHappened') }).click()
   const card = reading.getByRole('tabpanel')
@@ -239,17 +241,19 @@ test('summary: an atypical month is flagged and «What happened» links its tran
 })
 
 test('summary: a normal month has no «What happened»', async ({ page }) => {
-  await page.goto('/reports?month=2025-12')
-  await expect(page.getByRole('heading', { level: 1, name: DECEMBER_TITLE })).toBeVisible()
+  await page.goto('/reports?tab=trends&month=2025-12')
+  await expect(page.getByRole('heading', { level: 2, name: DECEMBER_TITLE })).toBeVisible()
   await expect(page.getByRole('region', { name: t('summary.trendBars.title') })).not.toContainText(
     ATYPICAL,
   )
+  await page.getByRole('tab', { name: t('reports.tabs.breakdown') }).click()
+  await expect(page.getByRole('region', { name: t('summary.reading.title') })).toBeVisible()
   await expect(page.getByRole('tab', { name: t('summary.reading.tab.whatHappened') })).toHaveCount(0)
 })
 
 test('summary: clicking a bar of the last 12 months opens that month', async ({ page }) => {
-  await page.goto(`/reports?month=${MONTH}`)
-  await expect(page.getByRole('heading', { level: 1, name: JANUARY_TITLE })).toBeVisible()
+  await page.goto(`/reports?tab=trends&month=${MONTH}`)
+  await expect(page.getByRole('heading', { level: 2, name: JANUARY_TITLE })).toBeVisible()
   const months = page
     .getByRole('region', { name: t('summary.trendBars.title') })
     .getByRole('list', { name: t('summary.trendBars.monthsLabel') })
@@ -262,20 +266,20 @@ test('summary: clicking a bar of the last 12 months opens that month', async ({ 
   await months.getByRole('button').first().click()
 
   await expect(page).toHaveURL(/month=2025-12/)
-  await expect(page.getByRole('heading', { level: 1, name: DECEMBER_TITLE })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 2, name: DECEMBER_TITLE })).toBeVisible()
   await expect(months.getByRole('button', { name: new RegExp(`^${DECEMBER_PHRASE}`) })).toHaveAttribute(
     'aria-current',
     'true',
   )
 
   // With the keyboard: from January, Shift+Tab to December and Enter.
-  await page.goto(`/reports?month=${MONTH}`)
+  await page.goto(`/reports?tab=trends&month=${MONTH}`)
   await months.getByRole('button', { name: new RegExp(`^${JANUARY_PHRASE}`) }).focus()
   await page.keyboard.press('Shift+Tab')
   await expect(months.getByRole('button', { name: new RegExp(`^${DECEMBER_PHRASE}`) })).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/month=2025-12/)
-  await expect(page.getByRole('heading', { level: 1, name: DECEMBER_TITLE })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 2, name: DECEMBER_TITLE })).toBeVisible()
 })
 
 test('summary: «Back to» returns to the current month and goes away', async ({ page }) => {
@@ -314,7 +318,7 @@ test('summary: the KPI figures never break across two lines', async ({ page }) =
   })
   for (const width of [1440, 1232, 1000, 768, 390]) {
     await page.setViewportSize({ width, height: 900 })
-    await page.goto(`/reports?month=${MONTH}`)
+    await page.goto(`/reports?tab=breakdown&month=${MONTH}`)
     const values = page.getByText(/^(RD|US)\$ [\d,.]+$/)
     await expect(values.first()).toBeVisible()
     const lines = await values.evaluateAll((els) =>
@@ -347,7 +351,7 @@ test.describe('corrections', () => {
       t('transactions.badge.corrected'),
     )
 
-    await page.goto(`/reports?month=${MONTH}`)
+    await page.goto(`/reports?tab=breakdown&month=${MONTH}`)
     const categories = page.getByRole('region', { name: t('summary.categories.title') })
     await expect(categories.getByRole('link', { name: literal(HEALTH) })).toContainText('300')
     // Restaurants went down from 2,150 to 1,850.
@@ -378,7 +382,7 @@ test.describe('corrections', () => {
       t('transactions.totals.income', { amount: 'RD$ 90,001' }),
     )
 
-    await page.goto(`/reports?month=${MONTH}`)
+    await page.goto(`/reports?tab=breakdown&month=${MONTH}`)
     await expect(page.getByRole('region', { name: KPIS })).toContainText(
       kpi(t('summary.kpi.income'), 'RD\\$\\s*90,001'),
     )
@@ -392,7 +396,7 @@ test.describe('corrections', () => {
     await detail.getByRole('button', { name: t('transactions.save') }).click()
     await expect(page.getByRole('status').filter({ hasText: t('transactions.saved') })).toBeVisible()
 
-    await page.goto(`/reports?month=${MONTH}`)
+    await page.goto(`/reports?tab=breakdown&month=${MONTH}`)
     await expect(page.getByRole('region', { name: KPIS })).toContainText(
       kpi(t('summary.kpi.oneOffs'), 'RD\\$\\s*2,400'),
     )
@@ -651,7 +655,7 @@ test.describe('interest', () => {
         },
       })
     })
-    await page.goto(`/reports?month=${MONTH}`)
+    await page.goto(`/reports?tab=breakdown&month=${MONTH}`)
     const card = page.getByRole('region', { name: t('summary.interestCard.title') })
     await expect(card).toContainText(t('summary.interestCard.yearTitle', { year: 2026 }))
     await expect(card).toContainText('RD$ 287')
@@ -669,7 +673,7 @@ test.describe('interest', () => {
   })
 
   test('summary: a year without interest says so', async ({ page }) => {
-    await page.goto('/reports?month=2025-12')
+    await page.goto('/reports?tab=breakdown&month=2025-12')
     const card = page.getByRole('region', { name: t('summary.interestCard.title') })
     await expect(card).toContainText(t('summary.interestCard.yearTitle', { year: 2025 }))
     await expect(card).toContainText(t('summary.interestCard.noInterest'))
@@ -806,7 +810,7 @@ test.describe('suggested one-off expenses (in «To review»)', () => {
   })
 
   test('summary: «It is a one-off» moves it to the one-offs figure', async ({ page }) => {
-    await page.goto(`/reports?month=${FEBRUARY}`)
+    await page.goto(`/reports?tab=breakdown&month=${FEBRUARY}`)
     const kpis = page.getByRole('region', { name: KPIS })
     await expect(kpis).toContainText(kpi(t('summary.kpi.oneOffs'), 'RD\\$\\s*0'))
     await page.goto(`/review?month=${FEBRUARY}`)
@@ -819,7 +823,7 @@ test.describe('suggested one-off expenses (in «To review»)', () => {
     await expect(card(page)).not.toContainText('AGENCIA FICTICIA')
     await expect(page).toHaveURL(new RegExp(`/review\\?month=${FEBRUARY}$`))
     await expect(card(page)).toContainText('DEPOSITO CAMBIO FICTICIO')
-    await page.goto(`/reports?month=${FEBRUARY}`)
+    await page.goto(`/reports?tab=breakdown&month=${FEBRUARY}`)
     await expect(kpis).toContainText(kpi(t('summary.kpi.oneOffs'), 'RD\\$\\s*45,000'))
   })
 })
@@ -883,7 +887,7 @@ test('bank accounts with a short name in Transactions and in «By account»', as
   await expect(row).not.toContainText(FULL)
   await expect(row.getByTitle(FULL).first()).toBeAttached()
 
-  await page.goto('/reports?month=2026-01')
+  await page.goto('/reports?tab=breakdown&month=2026-01')
   const byAccount = page.getByRole('region', { name: t('summary.byAccount.title') })
   await expect(byAccount.getByRole('link', { name: literal(`${checking} ···7770`) })).toHaveAttribute(
     'title',
@@ -938,7 +942,7 @@ test.describe('chosen accounts', () => {
   }
 
   test('one card: the KPIs change and Transactions shows only that card', async ({ page }) => {
-    await page.goto(`/reports?month=${MONTH}`)
+    await page.goto(`/reports?tab=breakdown&month=${MONTH}`)
     const kpis = page.getByRole('region', { name: KPIS })
     const spending = kpi(t('summary.kpi.spending'), 'RD\\$\\s*18,573')
     await expect(kpis).toContainText(spending)
@@ -993,7 +997,7 @@ test.describe('chosen accounts', () => {
   test('only bank accounts: no interest and with the line of what was paid to your cards', async ({
     page,
   }) => {
-    await page.goto(`/reports?month=${MONTH}`)
+    await page.goto(`/reports?tab=breakdown&month=${MONTH}`)
     await expect(page.getByRole('region', { name: t('summary.interestCard.title') })).toBeVisible()
     await page.getByRole('button', { name: PICKER }).click()
     await page.getByRole('dialog').getByRole('button', { name: t('shell.accounts.banksOnly') }).click()

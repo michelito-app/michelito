@@ -295,6 +295,31 @@ def test_forwarding_check_emails_late_statements_once(env, capsys) -> None:  # n
     assert "sent: 0" in capsys.readouterr().out  # already told
 
 
+def test_notify_digest_emails_a_card_reminder_once(env, capsys) -> None:  # noqa: ANN001
+    import json
+    import re
+    from datetime import timedelta
+
+    _import(env, capsys)
+    data = ["--data", str(env["hosted"]), "--mailer", "outbox"]
+    sent_on = None
+    for ahead in range(45):
+        day = (TODAY + timedelta(days=ahead)).isoformat()
+        assert cli.main(["notify-digest", *data, "--today", day]) == 0
+        if "sent: 1 of 1" in capsys.readouterr().out:
+            sent_on = day
+            break
+    assert sent_on is not None  # the made-up card has a due date in the weeks ahead
+    (written,) = (env["hosted"] / "outbox").glob("*.json")
+    email = json.loads(written.read_text())
+    assert email["to"] == "owner@example.com" and email["html"]
+    assert dict(email["headers"])["List-Unsubscribe-Post"] == "List-Unsubscribe=One-Click"
+    assert "RD$" not in email["text"] and not re.search(r"\d[\d,]*\.\d{2}", email["text"])
+    assert cli.main(["notify-digest", *data, "--today", sent_on]) == 0
+    assert "sent: 0 of 1" in capsys.readouterr().out  # already told
+    assert cli.main(["notify-digest", *data, "--max-emails", "-1"]) == 2
+
+
 def test_an_existing_account_is_never_marked_or_seeded(env, capsys) -> None:  # noqa: ANN001
     _import(env, capsys)
     data = ["--data", str(env["hosted"])]

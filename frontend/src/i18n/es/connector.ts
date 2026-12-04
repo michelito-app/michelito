@@ -48,6 +48,7 @@ export const connector = {
   'connector.proposals.dataNote': 'Explicación escrita por {source}.',
   'connector.proposals.onlyThis': 'Solo esta',
   'connector.proposals.rule': 'Regla del comercio',
+  'connector.proposals.brandRule': 'Regla de toda la marca',
   'connector.proposals.note': 'Nota',
   'connector.proposals.noteCleared': 'sin nota',
   'connector.proposals.oneOffOn': 'Marcar como gasto único',

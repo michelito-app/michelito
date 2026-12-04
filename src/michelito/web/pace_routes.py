@@ -26,6 +26,12 @@ class OneOffOut(BaseModel):
     amount_cents: int
 
 
+class CategoryPaceOut(BaseModel):
+    category: str
+    current_cents: int  # without one-offs, up to `through_day`
+    previous_same_day_cents: int  # last month without one-offs, up to the same day
+
+
 class PaceOut(BaseModel):
     month: str
     previous_month: str
@@ -39,6 +45,11 @@ class PaceOut(BaseModel):
     one_offs: list[OneOffOut]
     finished: bool  # the month is over: compared with the whole of last month
     today: str  # ISO: the server's today (what "up to today" means)
+    # Mean of the months before (at most three, without one-offs) up to the same day; null
+    # when there is no earlier month on record.
+    average_same_day_cents: int | None
+    average_months: int  # how many months that mean covers
+    categories: list[CategoryPaceOut]  # both months per category, the largest change first
 
     @classmethod
     def of(cls, p: pace_view.Pace, today: date) -> PaceOut:
@@ -63,6 +74,18 @@ class PaceOut(BaseModel):
             ],
             finished=p.finished,
             today=today.isoformat(),
+            average_same_day_cents=(
+                None if p.average_same_day is None else to_cents(p.average_same_day)
+            ),
+            average_months=p.average_months,
+            categories=[
+                CategoryPaceOut(
+                    category=c.category,
+                    current_cents=to_cents(c.current),
+                    previous_same_day_cents=to_cents(c.previous_same_day),
+                )
+                for c in p.categories
+            ],
         )
 
 
@@ -78,7 +101,8 @@ def register(
         month: Annotated[str, Query(pattern=_MONTH_PATTERN)],
         accounts: Annotated[str | None, Query(max_length=2000)] = None,
     ) -> PaceOut:
-        """Cumulative spending per day of `month` against the previous month, up to today."""
+        """Cumulative spending per day of `month` against the previous month, up to today, with
+        the average of the months before and each category up to the same day."""
         now = today()
         with connection() as conn:
             movements = load_flow(conn)

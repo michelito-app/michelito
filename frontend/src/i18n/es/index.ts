@@ -5,6 +5,7 @@ import { shell } from './shell'
 import { months } from './months'
 import { summary } from './summary'
 import { home } from './home'
+import { compare } from './compare'
 import { reports } from './reports'
 import { transactions } from './transactions'
 import { links } from './links'
@@ -31,6 +32,7 @@ import { tags } from './tags'
 import { mailbox } from './mailbox'
 import { extension } from './extension'
 import { connector } from './connector'
+import { notifications } from './notifications'
 
 /** Each area's messages, by key prefix. */
 export const AREAS = {
@@ -39,6 +41,7 @@ export const AREAS = {
   months,
   summary,
   home,
+  compare,
   reports,
   transactions,
   links,
@@ -65,6 +68,7 @@ export const AREAS = {
   mailbox,
   extension,
   connector,
+  notifications,
 } as const
 
 export const es = {
@@ -73,6 +77,7 @@ export const es = {
   ...months,
   ...summary,
   ...home,
+  ...compare,
   ...reports,
   ...transactions,
   ...links,
@@ -99,4 +104,5 @@ export const es = {
   ...mailbox,
   ...extension,
   ...connector,
+  ...notifications,
 } as const

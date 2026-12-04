@@ -117,7 +117,9 @@ test('at 390 px: Feedback within reach, 44 px, covering and overflowing nothing'
 
 test("copying for Claude over the visitor's copy and pasting the answer", async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
-  await enter(page, '/reports')
+  await enter(page, '/reports?tab=breakdown')
+  // The month's analysis is folded at the end of the breakdown.
+  await page.getByText(literal(t('reports.breakdown.analysis', { label: '' }), { start: true })).click()
   const section = page.getByRole('region', { name: t('reports.insights.title'), exact: true })
   await section.getByRole('button', { name: literal(`${t('claude.button')} `, { start: true }) }).first().click()
   const dialog = page.getByRole('dialog', { name: literal(t('claude.dialog.title', { label: '' }), { start: true }) })

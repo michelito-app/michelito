@@ -14,9 +14,58 @@ export const reports = {
   'reports.cell.lower': 'Lo habitual: {habitual} · más bajo que lo habitual',
   // pages/ReportsPage.tsx
   'reports.page.title': 'Reportes',
-  'reports.page.subtitle': 'Mes a mes en {scope} · montos en RD$',
   'reports.page.comparison': 'la comparación',
   'reports.page.empty': 'Todavía no hay meses para comparar.',
+  // lib/reportTabs.ts, pages/ReportsPage.tsx
+  'reports.tabs.label': 'Vistas de reportes',
+  'reports.tabs.compare': 'Comparar',
+  'reports.tabs.trends': 'Tendencias',
+  'reports.tabs.breakdown': 'Desglose',
+  'reports.tabs.worth': 'Patrimonio',
+  'reports.period.label': 'Mes del reporte',
+  // components/reports/ChangesTab.tsx
+  'reports.changes.refLabel': 'Comparar con',
+  'reports.changes.ref.previous': 'Mes anterior ({month})',
+  'reports.changes.ref.average': 'Promedio de 3 meses',
+  'reports.changes.ref.lastYear': 'Mismo mes del año pasado',
+  'reports.changes.ref.other': 'Otro mes',
+  'reports.changes.name.average': {
+    one: 'su promedio de {count} mes',
+    other: 'su promedio de {count} meses',
+  },
+  'reports.changes.name.none': 'ese período',
+  'reports.changes.above': '{month} va por encima de {reference}',
+  'reports.changes.below': '{month} va por debajo de {reference}',
+  'reports.changes.same': '{month} va parecido a {reference}',
+  'reports.changes.aboveWhole': '{month} cerró por encima de {reference}',
+  'reports.changes.belowWhole': '{month} cerró por debajo de {reference}',
+  'reports.changes.sameWhole': '{month} cerró parecido a {reference}',
+  'reports.changes.toDay': 'Los dos hasta el día {day}, sin gastos únicos',
+  'reports.changes.whole': 'Meses completos, sin gastos únicos',
+  'reports.changes.basis': '{current} frente a {amount}',
+  'reports.changes.withOneOffs': 'Con los gastos únicos, {month} suma {amount}.',
+  'reports.changes.noReference': '{month} no tiene con qué compararse',
+  'reports.changes.noReferenceNote':
+    'No hay gastos registrados en ese período. Elige otra referencia en «Comparar con».',
+  'reports.changes.notStarted': '{month} aún no tiene gastos',
+  'reports.changes.notStartedNote': 'A esta fecha, la referencia llevaba {amount}.',
+  'reports.changes.title': 'Qué cambió',
+  'reports.changes.hint': 'El mayor cambio primero. Cada categoría abre sus transacciones del mes.',
+  'reports.changes.amountsTitle': 'Gastos por categoría',
+  'reports.changes.none': 'No hay gastos en ninguno de los dos períodos.',
+  'reports.changes.steady': {
+    one: '{count} categoría casi igual',
+    other: '{count} categorías casi iguales',
+  },
+  'reports.changes.plainLabel': '{label}: {amount}',
+  // components/reports/TrendsTab.tsx
+  'reports.trends.showTable': 'Ver tabla de meses',
+  'reports.trends.hideTable': 'Ocultar tabla de meses',
+  // components/reports/BreakdownTab.tsx
+  'reports.breakdown.analysis': 'Análisis de {label}',
+  // components/reports/WorthTab.tsx
+  'reports.worth.note': 'El patrimonio cuenta todas tus cuentas, sin importar el filtro ni el mes.',
+  'reports.worth.accounts': 'Ver cuentas',
   // components/reports/CompareTable.tsx
   'reports.compare.title': 'Comparar meses',
   'reports.compare.from': 'Desde',
@@ -48,6 +97,7 @@ export const reports = {
   'reports.insights.copyCommand': 'Copiar comando para analizar',
   // components/reports/ReviewHistory.tsx
   'reports.history.title': 'Para revisar: historial',
+  'reports.history.show': 'Historial de los últimos 12 meses',
   'reports.history.subtitle': 'Últimos 12 meses · {pending} pendientes de {total}',
   'reports.history.filterLabel': 'Filtrar por tipo',
   'reports.history.all': 'Todos',

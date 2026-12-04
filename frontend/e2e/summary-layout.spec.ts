@@ -91,7 +91,7 @@ test.describe('the review list and the categories table', () => {
       }))
       await route.fulfill({ response, json: { ...body, categories: [...body.categories, ...extra] } })
     })
-    await page.goto(`/reports?month=${FEBRUARY}`)
+    await page.goto(`/reports?tab=breakdown&month=${FEBRUARY}`)
     const categories = categoriesCard(page)
     await expect(categories.getByRole('link')).toHaveCount(8)
     const more = categories.getByRole('button', {
@@ -139,7 +139,7 @@ test.describe('month reading', () => {
       ]
       await route.fulfill({ response, json: { ...body, changes } })
     })
-    await page.goto(`/reports?month=${FEBRUARY}`)
+    await page.goto(`/reports?tab=breakdown&month=${FEBRUARY}`)
     const card = readingCard(page)
     const tabs = card.getByRole('tab')
     const insightTab = card.getByRole('tab', { name: t('summary.reading.tab.insight') })
@@ -179,7 +179,7 @@ test.describe('month reading', () => {
 
   test('with nothing to read, one line offers to copy the command', async ({ page, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write'])
-    await page.goto(`/reports?month=${JANUARY}`)
+    await page.goto(`/reports?tab=breakdown&month=${JANUARY}`)
     const card = readingCard(page)
     await expect(card).toContainText(t('summary.insight.noReading'))
     await expect(card.getByRole('tab')).toHaveCount(0)
@@ -235,7 +235,7 @@ test.describe('last 12 months', () => {
     }) => {
       await page.setViewportSize({ width, height: 900 })
       await twelveMonths(page)
-      await page.goto(`/reports?month=${FEBRUARY}`)
+      await page.goto(`/reports?tab=trends&month=${FEBRUARY}`)
       const chart = page.getByRole('region', { name: t('summary.trendBars.title') })
       const marks = chart.getByTestId('trend-mark')
       await expect(marks).toHaveCount(4)
@@ -264,7 +264,7 @@ test.describe('last 12 months', () => {
   test('390 px: the detail of each month stays inside the screen', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await twelveMonths(page)
-    await page.goto(`/reports?month=${FEBRUARY}`)
+    await page.goto(`/reports?tab=trends&month=${FEBRUARY}`)
     const columns = monthsList(page).getByRole('button')
     for (const index of [0, 5, 11]) {
       await columns.nth(index).focus()
@@ -281,7 +281,7 @@ test.describe('last 12 months', () => {
   test('tapping the chosen month shows and hides its detail', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await twelveMonths(page)
-    await page.goto(`/reports?month=${FEBRUARY}`)
+    await page.goto(`/reports?tab=trends&month=${FEBRUARY}`)
     const chosen = monthsList(page).getByRole('button', {
       name: literal(monthPhrase(FEBRUARY), { start: true }),
     })
@@ -296,12 +296,12 @@ test.describe('last 12 months', () => {
 
 test.describe('month reading: why there are no changes', () => {
   test('month in progress: it compares once the accounts close', async ({ page }) => {
-    await page.goto(`/reports?month=${JANUARY}`)
+    await page.goto(`/reports?tab=breakdown&month=${JANUARY}`)
     await expect(readingCard(page)).toContainText(t('summary.reading.changes.partial'))
   })
 
   test('no complete earlier month: one is needed to compare', async ({ page }) => {
-    await page.goto('/reports?month=2025-12')
+    await page.goto('/reports?tab=breakdown&month=2025-12')
     await expect(readingCard(page)).toContainText(t('summary.reading.changes.notComparable'))
   })
 
@@ -311,7 +311,7 @@ test.describe('month reading: why there are no changes', () => {
       const body = await response.json()
       await route.fulfill({ response, json: { ...body, habitual_cents: 2_000_000, changes: [] } })
     })
-    await page.goto('/reports?month=2025-12')
+    await page.goto('/reports?tab=breakdown&month=2025-12')
     await expect(readingCard(page)).toContainText(t('summary.reading.changes.withinUsual'))
   })
 
@@ -321,7 +321,7 @@ test.describe('month reading: why there are no changes', () => {
       calls += 1
       return route.fulfill({ status: 500, json: { detail: 'made-up failure' } })
     })
-    await page.goto(`/reports?month=${JANUARY}`)
+    await page.goto(`/reports?tab=breakdown&month=${JANUARY}`)
     const card = readingCard(page)
     await expect(card).toContainText(t('summary.reading.loadError'))
     // The start of the «no reading yet» line, as before: no part of it shows.
@@ -364,7 +364,7 @@ test.describe('Categories amounts', () => {
     test(`${width} px: amounts with RD$, «new» and nothing leaves the row`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 })
       await wideCategories(page)
-      await page.goto(`/reports?month=${FEBRUARY}`)
+      await page.goto(`/reports?tab=breakdown&month=${FEBRUARY}`)
       const categories = categoriesCard(page)
       const big = categories.getByRole('link', { name: literal(BIG) })
       await expect(big).toContainText('RD$ 150,827')

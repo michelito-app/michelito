@@ -1,6 +1,6 @@
 // Loans: their cards, the charges one can link by hand, and the writes. A write changes the
 // rows' tags and To review: they are invalidated with the loans.
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { queryOptions, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { type Loan, type LoanBody, type LoanCandidate, type LoanEdit, request } from './api'
 import { queryKeys } from './queries'
 
@@ -14,7 +14,11 @@ function loanPath(id: number): string {
 }
 
 export function useLoans(enabled = true) {
-  return useQuery({ enabled, queryKey: loanKeys.all, queryFn: () => request<Loan[]>('/api/loans') })
+  return useQuery({ ...loansOptions(), enabled })
+}
+
+export function loansOptions() {
+  return queryOptions({ queryKey: loanKeys.all, queryFn: () => request<Loan[]>('/api/loans') })
 }
 
 /** Recent charges in the loan's currency, not in any loan (`q` filters by description). */

@@ -219,6 +219,8 @@ MESSAGES: dict[str, str] = {
     # Reports (`web.reports`).
     "web.report.reversed_range": "el mes «desde» va después del mes «hasta»",
     "web.report.too_many_months": "a lo sumo {max} meses",
+    "web.report.own_reference": "un mes no se compara consigo mismo",
+    "web.report.unknown_reference": "no se reconoce con qué comparar",
     "web.report.income": "Ingresos",
     "web.report.expenses": "Gastos",
     "web.report.third_party": "Transferencias a terceros",

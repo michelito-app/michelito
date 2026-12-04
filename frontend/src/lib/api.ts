@@ -1,5 +1,7 @@
 // Types of the local API (src/michelito/web/schemas.py): money in whole cents, ISO dates and
 // the rate as text with 4 decimals.
+import { t } from '../i18n'
+import { NetworkError } from './connection'
 import type { LedgerRef } from './sharedApi'
 
 export interface MonthOption {
@@ -1128,12 +1130,23 @@ const NO_CONTENT = 204
 export const SIGNED_OUT_EVENT = 'michelito:signed-out'
 const UNAUTHORIZED = 401
 
+/** `fetch`, with "no answer at all" (no signal, server out of reach) as a `NetworkError` that
+ * says so in the interface's words. A cancelled request stays what it is. */
+async function send(path: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetch(path, init)
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error
+    throw new NetworkError(t('common.offline.requestFailed'), { cause: error })
+  }
+}
+
 export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const method = (init.method ?? 'GET').toUpperCase()
   const headers = new Headers(init.headers)
   headers.set('X-Michelito', '1')
   if (WRITE_METHODS.has(method)) headers.set('Content-Type', 'application/json')
-  const response = await fetch(path, { ...init, method, headers })
+  const response = await send(path, { ...init, method, headers })
   if (response.status === UNAUTHORIZED) window.dispatchEvent(new Event(SIGNED_OUT_EVENT))
   if (!response.ok) {
     const code = response.headers.get(ERROR_HEADER)
@@ -1145,7 +1158,7 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
 
 /** Like `request`, but the response is text (e.g. the Markdown dossier), with its headers. */
 export async function requestText(path: string): Promise<{ text: string; headers: Headers }> {
-  const response = await fetch(path, { headers: { 'X-Michelito': '1' } })
+  const response = await send(path, { headers: { 'X-Michelito': '1' } })
   if (!response.ok) throw new ApiError(response.status, await errorDetail(response))
   return { text: await response.text(), headers: response.headers }
 }

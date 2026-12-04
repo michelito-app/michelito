@@ -149,14 +149,14 @@ test('a reserve due soon: the month detail in Reports says what is left after se
   const reserve = page.getByRole('listitem', { name: SCHOOL, exact: true })
   await expect(reserve).toContainText(t('budget.scheduleText.once', { month: MARCH_2026 }))
 
-  await page.goto('/reports')
+  await page.goto('/reports?tab=breakdown')
   // The net figure says what is left after setting aside (the main number does not change).
   await expect(page.getByTestId('reserves-note')).toContainText(
     t('budget.afterReserves', { monthly: 'RD$ 22,500', left: '' }).split(': ')[0],
   )
 
   await undo(page, SCHOOL.split(' ')[0], `${SCHOOL} · — → RD$ 45,000 · una vez, en 2026-03`) // spanish-data
-  await page.goto('/reports')
+  await page.goto('/reports?tab=breakdown')
   await expect(page.getByTestId('reserves-note')).toHaveCount(0)
 })
 

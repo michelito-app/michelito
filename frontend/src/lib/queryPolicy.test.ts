@@ -19,6 +19,10 @@ describe('shouldRetry', () => {
     }
   })
 
+  test('does not insist while the phone says it has no signal', () => {
+    expect(shouldRetry(0, new TypeError('Failed to fetch'), false)).toBe(false)
+  })
+
   test('gives up after the allowed retries', () => {
     const lost = new TypeError('Failed to fetch')
     expect(shouldRetry(MAX_RETRIES - 1, lost)).toBe(true)

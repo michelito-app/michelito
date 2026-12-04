@@ -2,9 +2,12 @@
 
 - The API key comes from the environment (`RESEND_API_KEY`) or a file (`RESEND_API_KEY_FILE`, a
   Docker secret); it is never logged, printed or put in an error message (`__repr__` hides it).
-- Emails go out as **plain text only**: there is no HTML, so no open-tracking pixel can be added
-  and no link can be rewritten for click tracking. The sending domain must also have open and
-  click tracking turned off in Resend (see README, "Hosted mode").
+- Sign-in and problem emails go out as **plain text only**: there is no HTML, so no
+  open-tracking pixel can be added and no link can be rewritten for click tracking. The
+  notification digest (`hosted.notify_email`) also carries a small HTML part of its own (no
+  images, nothing remote) and the `List-Unsubscribe` headers. The sending domain must have open
+  and click tracking turned off in Resend (see README, "Hosted mode"): with them on, Resend
+  would rewrite that HTML.
 - A 429 with a daily or monthly quota error is `MailCapReached` (the free plan's hard cap); any
   other failure is `MailError` with only the HTTP status or the error's name.
 """
@@ -46,9 +49,17 @@ class ResendMailer:
         return f"ResendMailer(sender={self.sender!r}, base_url={self.base_url!r})"
 
     def send(self, email: Email) -> None:
-        body = json.dumps(
-            {"from": self.sender, "to": [email.to], "subject": email.subject, "text": email.text}
-        ).encode()
+        message: dict[str, object] = {
+            "from": self.sender,
+            "to": [email.to],
+            "subject": email.subject,
+            "text": email.text,
+        }
+        if email.html:
+            message["html"] = email.html
+        if email.headers:
+            message["headers"] = dict(email.headers)
+        body = json.dumps(message).encode()
         request = urllib.request.Request(
             f"{self.base_url}/emails",
             data=body,

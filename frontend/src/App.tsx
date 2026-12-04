@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes, useLocation } from 'react-router'
 import { AppShell } from '@/components/AppShell'
+import { BootSplash } from '@/components/BootSplash'
 import { LoadError } from '@/components/LoadError'
 import { Gate } from '@/components/onboarding/Gate'
 import { t } from '@/i18n'
@@ -49,13 +50,7 @@ function HostedGate() {
       </main>
     )
   }
-  if (onboarding.isPending) {
-    return (
-      <p role="status" className="p-10 text-sm text-muted-foreground">
-        {t('demo.gate.loading')}
-      </p>
-    )
-  }
+  if (onboarding.isPending) return <BootSplash />
   if (!onboarding.data.open) return <Gate />
   return <AppRoutes hosted />
 }

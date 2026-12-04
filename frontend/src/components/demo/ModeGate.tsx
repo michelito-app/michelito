@@ -1,16 +1,23 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { type ReactNode, useCallback, useEffect, useState } from 'react'
+import { BootSplash } from '@/components/BootSplash'
 import { SignedOut } from '@/components/hosted/SignedOut'
+import { NoticePage } from '@/components/notifications/NoticePage'
+import { OfflineScreen } from '@/components/OfflineScreen'
 import { Button } from '@/components/ui/button'
 import { t } from '@/i18n'
 import { SIGNED_OUT_EVENT } from '@/lib/api'
+import { isNetworkError } from '@/lib/connection'
 import { type ModeInfo, ModeContext, fetchMode, isDemo, isHosted, startSession } from '@/lib/demo'
 import { takeLinkToken } from '@/lib/hosted'
+import { takeNoticeToken } from '@/lib/notifications'
 
 type Boot =
   | { state: 'loading' }
   | { state: 'ready'; mode: ModeInfo }
   | { state: 'failed'; message: string }
+  /** No answer at all: the app opened without signal. `retrying`: asking again right now. */
+  | { state: 'offline'; retrying: boolean; tries: number }
 
 /** Asks for the mode before showing the app. In the demo, when the visitor has no copy yet, it
  * asks for one (`POST /api/demo/session`) before any screen asks for data. When the server knows
@@ -24,9 +31,16 @@ function initialLink(): string | null {
   taken ??= { token: takeLinkToken() }
   return taken.token
 }
+// The same for a notification email's link (`#notice=…`).
+let takenNotice: { token: string | null } | null = null
+function initialNotice(): string | null {
+  takenNotice ??= { token: takeNoticeToken() }
+  return takenNotice.token
+}
 
 export function ModeGate({ children }: { children: ReactNode }) {
   const [link] = useState(initialLink)
+  const [notice, setNotice] = useState(initialNotice)
   const [boot, setBoot] = useState<Boot>({ state: 'loading' })
   const [attempt, setAttempt] = useState(0)
 
@@ -39,7 +53,14 @@ export function ModeGate({ children }: { children: ReactNode }) {
       if (alive) setBoot({ state: 'ready', mode: { ...mode, session } })
     }
     load().catch((error: Error) => {
-      if (alive) setBoot({ state: 'failed', message: error.message })
+      if (!alive) return
+      if (isNetworkError(error)) {
+        setBoot((current) => ({
+          state: 'offline',
+          retrying: false,
+          tries: current.state === 'offline' ? current.tries + 1 : 0,
+        }))
+      } else setBoot({ state: 'failed', message: error.message })
     })
     return () => {
       alive = false
@@ -52,6 +73,11 @@ export function ModeGate({ children }: { children: ReactNode }) {
     queryClient.clear()
     setAttempt((n) => n + 1)
   }, [queryClient])
+  // Without signal: the screen stays while it asks again (no flash of the start-up one).
+  const retryOffline = useCallback(() => {
+    setBoot((current) => (current.state === 'offline' ? { ...current, retrying: true } : current))
+    setAttempt((n) => n + 1)
+  }, [])
   const signedIn = boot.state === 'ready' && isHosted(boot.mode) && boot.mode.session
 
   useEffect(() => {
@@ -66,11 +92,10 @@ export function ModeGate({ children }: { children: ReactNode }) {
     }
   }, [boot])
 
-  if (boot.state === 'loading') {
+  if (boot.state === 'loading') return <BootSplash />
+  if (boot.state === 'offline') {
     return (
-      <p role="status" className="p-10 text-sm text-muted-foreground">
-        {t('demo.gate.loading')}
-      </p>
+      <OfflineScreen retrying={boot.retrying} failedAgain={boot.tries > 0} onRetry={retryOffline} />
     )
   }
   if (boot.state === 'failed') {
@@ -83,6 +108,10 @@ export function ModeGate({ children }: { children: ReactNode }) {
         </Button>
       </div>
     )
+  }
+  // A notification email's link works with or without a session: its token is the proof.
+  if (isHosted(boot.mode) && notice) {
+    return <NoticePage token={notice} onClose={() => setNotice(null)} />
   }
   if (isHosted(boot.mode) && !boot.mode.session) {
     return <SignedOut mode={boot.mode} link={link} onSignedIn={reload} />

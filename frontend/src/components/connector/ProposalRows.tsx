@@ -5,7 +5,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { t } from '@/i18n'
 import { formatMoney } from '@/lib/links'
 import { shortDay } from '@/lib/months'
-import { type ItemChange, type ImportRow, type ProposalItem, type StatementInfo, itemChanges } from '@/lib/proposals'
+import { type ItemChange, type ImportRow, type ProposalItem, type StatementInfo, itemChanges, scopeLabel } from '@/lib/proposals'
 import { cn } from '@/lib/utils'
 
 interface TickProps {
@@ -13,8 +13,8 @@ interface TickProps {
   onChange: (on: boolean) => void
 }
 
-/** A transaction's changes: one line each (category from → to with "only this one" or the
- * merchant's rule, note before → after, one-off, review mark). The texts come from the AI: text. */
+/** A transaction's changes: one line each (category from → to with "only this one", the
+ * merchant's rule or the brand's, note before → after, one-off, review mark). The texts come from the AI: text. */
 export function ItemRow({ item, on, onChange }: { item: ProposalItem } & TickProps) {
   const label = `proposal-item-${item.id}`
   return (
@@ -35,9 +35,7 @@ export function ItemRow({ item, on, onChange }: { item: ProposalItem } & TickPro
         </ul>
         <div className="flex flex-wrap items-center gap-2">
           {item.sets_category && (
-            <Badge variant={item.scope === 'merchant' ? 'default' : 'secondary'}>
-              {item.scope === 'merchant' ? t('connector.proposals.rule') : t('connector.proposals.onlyThis')}
-            </Badge>
+            <Badge variant={item.scope === 'transaction' ? 'secondary' : 'default'}>{scopeLabel(item.scope)}</Badge>
           )}
           {item.reason && <span className="text-xs text-ink-2">{item.reason}</span>}
         </div>

@@ -94,7 +94,7 @@ test('filtering, selecting several, moving them to crypto with a reason and undo
   await expect(page.getByRole('main')).toContainText(t('transactions.empty'))
 
   // Crypto <-> fiat is neutral, like a currency exchange: Reports no longer count it as income.
-  await page.goto(`/reports?month=${MONTH}`)
+  await page.goto(`/reports?tab=breakdown&month=${MONTH}`)
   await expect(page.getByTestId('income-lines')).toBeVisible()
   await expect(page.getByTestId('income-lines')).not.toContainText(CRYPTO)
 

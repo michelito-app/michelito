@@ -30,6 +30,8 @@ interface MonthPickerProps {
   onNavigate: (month: string) => void
   /** Text only for screen readers before the month in the title ("Transactions"). */
   title?: string
+  /** The title's level: `h1` on a month screen; `h2` where the screen has its own title. */
+  heading?: 'h1' | 'h2'
 }
 
 const KEY_STEPS: Record<string, number> = {
@@ -81,7 +83,14 @@ function yearOf(month: string): number {
 
 /** Month title (the month label and ▾) that opens the year's grid: a popover from `sm` up, a
  * bottom sheet on phones. */
-export function MonthPicker({ month, label, options, onNavigate, title }: MonthPickerProps) {
+export function MonthPicker({
+  month,
+  label,
+  options,
+  onNavigate,
+  title,
+  heading: Heading = 'h1',
+}: MonthPickerProps) {
   const [open, setOpen] = useState(false)
   const [year, setYear] = useState(() => yearOf(month))
   const wrapper = useRef<HTMLDivElement>(null)
@@ -111,7 +120,12 @@ export function MonthPicker({ month, label, options, onNavigate, title }: MonthP
 
   return (
     <div ref={wrapper} className="relative min-w-0" onBlur={onBlur}>
-      <h1 className="min-w-0 text-[26px] font-bold tracking-[-0.02em] sm:text-[30px]">
+      <Heading
+        className={cn(
+          'min-w-0 font-bold tracking-[-0.02em]',
+          Heading === 'h1' ? 'text-[26px] sm:text-[30px]' : 'text-[20px] sm:text-[22px]',
+        )}
+      >
         {title && <span className="sr-only">{title}: </span>}
         <button
           ref={trigger}
@@ -145,7 +159,7 @@ export function MonthPicker({ month, label, options, onNavigate, title }: MonthP
             )}
           />
         </button>
-      </h1>
+      </Heading>
       {open && (
         <MonthPanel
           id={panelId}

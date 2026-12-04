@@ -73,7 +73,7 @@ test.describe('each card leads to the list that explains it', () => {
     // Only cards chosen: no flow to show, but the card still leads to the month in Reports.
     await expect(card(page, 'flow')).toContainText(t('summary.noFlow'))
     await card(page, 'flow').getByRole('link', { name: new RegExp(t('home.flow.title')) }).click()
-    await expect(page).toHaveURL(`/reports?month=2025-12&accounts=${CARD_ACCOUNT}`)
+    await expect(page).toHaveURL(`/reports?tab=breakdown&month=2025-12&accounts=${CARD_ACCOUNT}`)
     await expect(
       page.getByRole('region', { name: t('summary.kpi.sectionLabel'), exact: true }),
     ).toBeVisible()
@@ -245,6 +245,231 @@ test('the spending card marks one-off expenses as dots that open them', async ({
   expect(box.width).toBeGreaterThanOrEqual(44)
   await dot.click()
   await expect(page).toHaveURL('/transactions?month=2025-12&tx=made-up-fp')
+})
+
+// The verdict: how the month is going against last month up to the same day, without one-offs.
+
+interface PaceBody {
+  through_day: number
+  current_cents: number[]
+  previous_cents: number[]
+  previous_same_day_cents: number
+  average_months: number
+  categories: { category: string; current_cents: number; previous_same_day_cents: number }[]
+}
+
+const MONTH_WORD = new Intl.DateTimeFormat(LOCALE, { month: 'long', timeZone: 'UTC' })
+
+/** "2026-01" → the month's name as the app writes it inside a phrase (lowercase). */
+function monthName(month: string): string {
+  return MONTH_WORD.format(new Date(`${month}-01T00:00:00Z`))
+}
+
+/** …and as a sentence starts with it. */
+function monthSubject(month: string): string {
+  const name = monthName(month)
+  return name.charAt(0).toUpperCase() + name.slice(1)
+}
+
+async function paceOf(page: Page, month: string): Promise<PaceBody> {
+  return (await (await page.request.get(`/api/summary/pace?month=${month}`)).json()) as PaceBody
+}
+
+test('the month in progress gets a verdict against last month to the same day', async ({ page }) => {
+  const pace = await paceOf(page, NEWEST)
+  const current = pace.current_cents.at(-1)!
+  expect(current).toBeGreaterThan(pace.previous_same_day_cents)
+  await page.goto(`/?month=${NEWEST}`)
+  await cardsReady(page)
+  const spending = card(page, 'spending')
+  const names = { month: monthSubject(NEWEST), previous: monthName('2026-01') }
+  await expect(spending.getByTestId('verdict')).toHaveText(t('home.verdict.above', names))
+  // The difference in RD$ first, with an arrow and a word; the tone is not only a colour.
+  const chip = spending.locator('[data-delta]').first()
+  await expect(chip).toHaveAttribute('data-delta', 'up')
+  await expect(chip).toHaveAttribute('data-tone', 'bad')
+  await expect(chip).toContainText(
+    t('compare.delta.more', { amount: dop(current - pace.previous_same_day_cents) }),
+  )
+  await expect(chip.locator('svg')).toHaveCount(1)
+  await expect(spending).toContainText(
+    t('home.verdict.against', { previous: names.previous, day: pace.through_day }),
+  )
+  await expect(spending.getByTestId('verdict-basis')).toHaveText(
+    t('home.verdict.basis', {
+      current: dop(current),
+      amount: dop(pace.previous_same_day_cents),
+      previous: names.previous,
+    }),
+  )
+  // Two months on record before this one: the average of both, to the same day.
+  expect(pace.average_months).toBe(2)
+  await expect(spending.getByTestId('verdict-average')).toContainText(
+    t('home.verdict.average', { count: 2, amount: '' }).trim(),
+  )
+  // The chart has a scale, today on the day axis and last month's closing amount.
+  await expect(spending.getByTestId('pace-gridline')).toHaveCount(2)
+  await expect(spending.getByTestId('pace-today-tick')).toHaveText(
+    t('home.spending.todayTick', { day: pace.through_day }),
+  )
+  await expect(spending.getByTestId('pace-previous-end')).toContainText(
+    dop(pace.previous_cents.at(-1)!),
+  )
+})
+
+test('the categories that changed most open their expenses of the month', async ({ page }) => {
+  const pace = await paceOf(page, NEWEST)
+  await page.goto(`/?month=${NEWEST}`)
+  await cardsReady(page)
+  const rows = card(page, 'spending').getByTestId('movers').locator('[data-variance-row]')
+  await expect(rows).toHaveCount(3)
+  // The API sends them with the largest change first.
+  const top = pace.categories[0]
+  await expect(rows.first()).toContainText(top.category)
+  await expect(rows.first()).toContainText(
+    t('compare.delta.more', { amount: dop(top.current_cents - top.previous_same_day_cents) }),
+  )
+  const box = (await rows.first().boundingBox())!
+  expect(box.height).toBeGreaterThanOrEqual(44)
+  await rows.first().click()
+  await expect(page).toHaveURL(
+    `/transactions?month=${NEWEST}&category=${encodeURIComponent(top.category)}&kind=expense`,
+  )
+})
+
+test('a finished month «closed» against the whole of the one before', async ({ page }) => {
+  await page.goto('/?month=2026-01')
+  await cardsReady(page)
+  const spending = card(page, 'spending')
+  await expect(spending.getByTestId('verdict')).toHaveText(
+    t('home.verdict.belowWhole', { month: monthSubject('2026-01'), previous: monthName('2025-12') }),
+  )
+  await expect(spending.locator('[data-delta]').first()).toHaveAttribute('data-tone', 'good')
+  await expect(spending.getByTestId('pace-today-tick')).toHaveCount(0)
+})
+
+test('the first month on record has nothing to compare with', async ({ page }) => {
+  await page.goto('/?month=2025-12')
+  await cardsReady(page)
+  const spending = card(page, 'spending')
+  await expect(spending.getByTestId('verdict')).toHaveText(
+    t('home.verdict.first', { month: monthSubject('2025-12') }),
+  )
+  await expect(spending.getByTestId('verdict-note')).toHaveText(t('home.verdict.firstNote'))
+  await expect(spending.locator('[data-delta]')).toHaveCount(0)
+  await expect(spending.getByTestId('movers')).toHaveCount(0)
+  await expect(spending.locator('[data-series="previous"]')).toHaveCount(0)
+})
+
+/** The pace the server sends, changed by `patch` (states the made-up data does not have). */
+async function withPace(page: Page, patch: (body: PaceBody) => object) {
+  await page.route('**/api/summary/pace?**', async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: patch((await response.json()) as PaceBody) })
+  })
+}
+
+test('on the 1st with almost nothing spent the verdict is «about the same», flagged as early', async ({
+  page,
+}) => {
+  await withPace(page, (body) => ({
+    ...body,
+    through_day: 1,
+    current_cents: [20_000],
+    total_to_date_cents: 20_000,
+    previous_same_day_cents: 15_000,
+    categories: [],
+  }))
+  await page.goto(`/?month=${NEWEST}`)
+  await cardsReady(page)
+  const spending = card(page, 'spending')
+  await expect(spending.getByTestId('verdict')).toHaveAttribute('data-verdict', 'same')
+  await expect(spending.locator('[data-delta]').first()).toHaveText(t('compare.delta.same'))
+  await expect(spending.getByTestId('verdict-early')).toHaveText(t('home.verdict.early'))
+  await expect(spending.getByTestId('movers')).toHaveCount(0)
+})
+
+test('past the end of a shorter last month the card says it compares with all of it', async ({
+  page,
+}) => {
+  // As on the 30th of a month whose previous one has 28 days.
+  await withPace(page, (body) => ({
+    ...body,
+    through_day: 30,
+    previous_cents: body.previous_cents.slice(0, 28),
+  }))
+  await page.goto(`/?month=${NEWEST}`)
+  await cardsReady(page)
+  await expect(card(page, 'spending').getByTestId('verdict-against')).toHaveText(
+    t('home.verdict.againstShorter', { previous: monthName('2026-01'), days: 28 }),
+  )
+})
+
+test('amounts on the card never break after RD$', async ({ page }) => {
+  await page.goto(`/?month=${NEWEST}`)
+  await cardsReady(page)
+  const texts = await card(page, 'spending')
+    .locator('[data-delta], [data-testid="verdict-basis"], [data-variance-row]')
+    .evaluateAll((nodes) => nodes.map((node) => node.textContent ?? ''))
+  expect(texts.length).toBeGreaterThan(3)
+  expect(texts.join('|')).not.toMatch(/RD\$ /)
+  expect(texts.join('|')).toMatch(/RD\$ /)
+})
+
+test('a month with nothing spent yet says so; one-offs are counted apart', async ({ page }) => {
+  await withPace(page, (body) => ({
+    ...body,
+    through_day: 1,
+    current_cents: [0],
+    total_to_date_cents: 0,
+    previous_same_day_cents: 15_000,
+  }))
+  await page.goto(`/?month=${NEWEST}`)
+  await cardsReady(page)
+  const spending = card(page, 'spending')
+  await expect(spending.getByTestId('verdict')).toHaveText(
+    t('home.verdict.notStarted', { month: monthSubject(NEWEST) }),
+  )
+  await expect(spending.getByTestId('verdict-note')).toHaveText(
+    t('home.verdict.notStartedNote', { previous: monthSubject('2026-01'), amount: dop(15_000) }),
+  )
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+
+  await withPace(page, (body) => ({
+    ...body,
+    one_offs: [
+      { fingerprint: 'made-up-1', day: '2026-02-06', merchant: 'SHOP A', amount_cents: 450_000 },
+      { fingerprint: 'made-up-2', day: '2026-02-12', merchant: 'SHOP B', amount_cents: 30_000 },
+    ],
+  }))
+  await page.goto(`/?month=${NEWEST}`)
+  await cardsReady(page)
+  await expect(spending.getByTestId('verdict-one-offs')).toHaveText(
+    t('home.verdict.oneOffs', { count: 2, amount: dop(480_000) }),
+  )
+})
+
+test('while the pace loads the card keeps its total; if it fails, it says so', async ({ page }) => {
+  let release: () => void = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/api/summary/pace?**', async (route) => {
+    await held
+    await route.fulfill({ status: 500, json: { detail: 'made-up failure' } })
+  })
+  await page.goto(`/?month=${NEWEST}`)
+  const spending = card(page, 'spending')
+  await expect(spending.getByTestId('spending-total')).toBeVisible()
+  await expect(spending.locator('[data-slot="skeleton"]').first()).toBeVisible()
+  await expect(spending.getByTestId('verdict')).toHaveCount(0)
+  release()
+  await expect(spending.getByRole('alert')).toContainText(
+    t('common.loadError', { what: t('home.what.pace') }),
+    { timeout: 20_000 },
+  )
+  await expect(spending.getByTestId('spending-total')).toBeVisible()
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+  await spending.getByRole('button', { name: t('common.retry') }).click()
+  await expect(spending.getByTestId('verdict')).toBeVisible()
 })
 
 test('desktop: three columns with «Month spending» across two', async ({ page, isMobile }) => {

@@ -664,6 +664,7 @@ how many mailboxes were read and error class names.
 30 3 * * * deploy cd /opt/michelito && docker compose run --rm -T backup >/dev/null 2>>/opt/michelito/ops.log
 0 9 * * *  deploy cd /opt/michelito && docker compose exec -T hosted michelito ops-check >/dev/null 2>>/opt/michelito/ops.log
 0 13 * * * deploy cd /opt/michelito && docker compose exec -T hosted michelito forwarding-check >/dev/null 2>>/opt/michelito/ops.log
+30 11 * * * deploy cd /opt/michelito && docker compose exec -T hosted michelito notify-digest >/dev/null 2>>/opt/michelito/ops.log
 ```
 
 - `backup` (the `backup` service: the only container with the R2 credentials) uploads to R2
@@ -676,6 +677,11 @@ how many mailboxes were read and error class names.
   failed to parse (counts and short fingerprints only). Nothing failed: no email.
 - `forwarding-check` emails each person whose forwarded statement is later than usual (once per
   late statement, data-free; see "Email forwarding" below).
+- `notify-digest` (11:30 UTC is 7:30 in Santo Domingo) emails each account its notifications of
+  the day: one email at most, none when nothing is new, never an amount or a merchant (see the
+  README, "Hosted deployment"). It needs nothing new in `.env`: the mailer, the public address
+  and the master key are the ones the server already has. Its email has an HTML part, so open
+  and click tracking must stay off on the sending domain in Resend.
 - None prints a key, a credential or a figure; `ops.log` only gets error messages.
 
 ### Monitoring

@@ -60,6 +60,23 @@ test.describe('bottom bar', () => {
     expect(padding).toBeGreaterThanOrEqual(box.height)
   })
 
+  test('holds Summary, Transactions, Budget, Reports and «More», in that order', async ({ page }) => {
+    await page.goto('/')
+    await expect(bar(page).locator('a, button')).toHaveText([
+      t('shell.nav.summary'),
+      t('shell.nav.barTransactions'),
+      t('shell.nav.budget'),
+      t('shell.nav.reports'),
+      t('shell.nav.more'),
+    ])
+    await bar(page).getByRole('link', { name: t('shell.nav.reports') }).click()
+    await expect(page).toHaveURL(/\/reports$/)
+    await expect(bar(page).getByRole('link', { name: t('shell.nav.reports') })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+  })
+
   test('«More» opens a sheet with the other sections and marks itself active there', async ({
     page,
   }) => {
@@ -69,25 +86,33 @@ test.describe('bottom bar', () => {
     const dialog = sheet(page, t('shell.nav.moreTitle'))
     await expect(dialog).toBeVisible()
     for (const key of [
-      'shell.nav.budget',
+      'shell.nav.shared',
+      'shell.nav.investments',
       'shell.nav.pending',
       'shell.nav.recurring',
       'shell.nav.installments',
-      'shell.nav.reports',
       'shell.nav.accounts',
       'shell.nav.categories',
       'shell.nav.log',
     ] as const) {
       await expect(dialog.getByRole('link', { name: t(key) })).toBeVisible()
     }
+    // What the bar already holds is not repeated in the sheet.
+    for (const key of ['shell.nav.budget', 'shell.nav.reports'] as const) {
+      await expect(dialog.getByRole('link', { name: t(key) })).toHaveCount(0)
+    }
+    // Tags and Categories are told apart by their icons too.
+    const icon = (key: 'tags.nav' | 'shell.nav.categories') =>
+      dialog.getByRole('link', { name: t(key) }).locator('svg').evaluate((el) => el.innerHTML)
+    expect(await icon('tags.nav')).not.toBe(await icon('shell.nav.categories'))
     // Escape closes it and focus returns to «More».
     await page.keyboard.press('Escape')
     await expect(dialog).toHaveCount(0)
     await expect(more).toBeFocused()
 
     await more.click()
-    await sheet(page, t('shell.nav.moreTitle')).getByRole('link', { name: t('shell.nav.reports') }).click()
-    await expect(page).toHaveURL(/\/reports$/)
+    await sheet(page, t('shell.nav.moreTitle')).getByRole('link', { name: t('shell.nav.shared') }).click()
+    await expect(page).toHaveURL(/\/shared$/)
     await expect(sheet(page, t('shell.nav.moreTitle'))).toHaveCount(0)
     await expect(more).toHaveAttribute('aria-current', 'page')
   })

@@ -11,14 +11,26 @@ import { App } from './App'
 import { CrashScreen } from './components/CrashScreen'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { ModeGate } from './components/demo/ModeGate'
-import { shouldRetry } from './lib/queryPolicy'
+import { browserOnline } from './lib/connection'
+import { MEMORY_MS, shouldRetry } from './lib/queryPolicy'
 import { refreshOnReturn } from './lib/refreshOnReturn'
 import { registerServiceWorker } from './lib/serviceWorker'
 
 // A dropped request is tried again by itself (lib/queryPolicy). Coming back to the app is handled
 // by refreshOnReturn, not by the library's own focus refetch, which would also fire with no network.
+// Answers stay in memory (never on the device) for a while after their screen is left, so going
+// back shows them at once. Without signal a query waits for it by itself; a change does not: it
+// fails there and then and says so (SaveFailedToast), instead of being sent behind the person's
+// back whenever the signal returns.
 const queryClient = new QueryClient({
-  defaultOptions: { queries: { retry: shouldRetry, refetchOnWindowFocus: false } },
+  defaultOptions: {
+    queries: {
+      retry: (failures, error) => shouldRetry(failures, error, browserOnline()),
+      refetchOnWindowFocus: false,
+      gcTime: MEMORY_MS,
+    },
+    mutations: { networkMode: 'always' },
+  },
 })
 refreshOnReturn(queryClient)
 
@@ -36,4 +48,4 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>,
 )
 
-registerServiceWorker()
+registerServiceWorker(() => queryClient.isMutating() > 0)

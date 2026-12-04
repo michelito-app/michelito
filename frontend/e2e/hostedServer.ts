@@ -126,3 +126,27 @@ export function syntheticPdfs(): Record<string, string> {
   const names = ['popular-card', 'bhd-card', 'bhd-savings', 'wrong-total', 'other-bank']
   return Object.fromEntries(names.map((name) => [name, join(PDF_DIR, `${name}.pdf`)]))
 }
+
+/** `michelito notify-digest` against the e2e server's folder, as the host's cron runs it, as of
+ * `today` (YYYY-MM-DD): the emails land in the outbox. */
+export function runDigest(today: string): void {
+  execFileSync(
+    'uv',
+    [
+      'run',
+      'michelito',
+      'notify-digest',
+      '--data',
+      HOSTED_DIR,
+      '--master-key',
+      `${HOSTED_DIR}.master.key`,
+      '--mailer',
+      'outbox',
+      '--public-url',
+      `http://127.0.0.1:${HOSTED_PORT}`,
+      '--today',
+      today,
+    ],
+    { cwd: REPO, env: ENV, stdio: 'pipe' },
+  )
+}

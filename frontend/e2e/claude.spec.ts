@@ -19,6 +19,11 @@ const ANSWER_LABEL = t('claude.dialog.answer')
 const SAVE = t('claude.dialog.save')
 const INSIGHTS = t('reports.insights.title')
 
+/** The month's analysis is folded at the end of Reports' breakdown: opens it. */
+async function openAnalysis(page: Page) {
+  await page.getByText(t('reports.breakdown.analysis', { label: DECEMBER_LABEL }), { exact: true }).click()
+}
+
 function openerName(label: string): string {
   return t('claude.buttonNamed', { label })
 }
@@ -53,7 +58,8 @@ test('reports: copying the instruction and the dossier with the accounts, and pa
 }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   const hosts = onlyLocal(page)
-  await page.goto(`/reports?accounts=${encodeURIComponent(CARD)}`)
+  await page.goto(`/reports?tab=breakdown&month=${DECEMBER}&accounts=${encodeURIComponent(CARD)}`)
+  await openAnalysis(page)
   const section = page.getByRole('region', { name: INSIGHTS, exact: true })
   const dossier = page.waitForRequest((r) => r.url().includes('/api/dossier?'))
   await section.getByRole('button', { name: openerName(DECEMBER_LABEL) }).click()
@@ -139,7 +145,7 @@ test('summary: without a clipboard the text stays selected to copy it by hand', 
       value: { writeText: () => Promise.reject(new Error('denied')) },
     })
   })
-  await page.goto(`/reports?month=${JANUARY}`)
+  await page.goto(`/reports?tab=breakdown&month=${JANUARY}`)
   const card = page.getByRole('region', { name: t('summary.reading.title') })
   await card.getByRole('button', { name: openerName(JANUARY_LABEL) }).click()
   const dialog = page.getByRole('dialog', { name: dialogName(JANUARY_LABEL) })
@@ -164,7 +170,8 @@ test('summary: without a clipboard the text stays selected to copy it by hand', 
 
 test('at 390 px the dialog fits and its touch targets are 44 px', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/reports')
+  await page.goto(`/reports?tab=breakdown&month=${DECEMBER}`)
+  await openAnalysis(page)
   const section = page.getByRole('region', { name: INSIGHTS, exact: true })
   const open = section.getByRole('button', { name: openerName(DECEMBER_LABEL) })
   expect((await open.boundingBox())!.height).toBeGreaterThanOrEqual(44)
@@ -186,7 +193,7 @@ test('at 390 px the dialog fits and its touch targets are 44 px', async ({ page 
   await dialog.getByRole('button', { name: t('common.close') }).click()
   await expect(dialog).toHaveCount(0)
 
-  await page.goto(`/reports?month=${JANUARY}`)
+  await page.goto(`/reports?tab=breakdown&month=${JANUARY}`)
   const reading = page.getByRole('region', { name: t('summary.reading.title') })
   const fromSummary = reading.getByRole('button', { name: openerName(JANUARY_LABEL) })
   expect((await fromSummary.boundingBox())!.height).toBeGreaterThanOrEqual(44)
