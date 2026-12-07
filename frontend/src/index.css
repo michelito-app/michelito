@@ -2,34 +2,130 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-/* Design palette: background, surface, border, text and accent. */
+/* Design world: a Dominican route bus. Enamelled body ground, deep ink lettering and four route
+   colours used as real route bands (one per bottom-bar tab, one per category), never as page
+   tints. Day theme below; the night theme follows the system (prefers-color-scheme). The flow and
+   tone hex values are repeated in src/lib/colors.ts (light) and checked by its tests. */
 :root {
-  --background: #f7f7f5;
-  --foreground: #1b1d21;
+  --background: #f3f5f6;
+  --foreground: #14202b;
   --card: #ffffff;
-  --card-foreground: #1b1d21;
+  --card-foreground: #14202b;
   --popover: #ffffff;
-  --popover-foreground: #1b1d21;
-  --primary: #1f6f5c;
+  --popover-foreground: #14202b;
+  --primary: #14202b;
   --primary-foreground: #ffffff;
-  --secondary: #e8f1ee;
-  --secondary-foreground: #16503f;
-  --muted: #f0f0ec;
-  --muted-foreground: #5f6670;
-  --accent: #e8f1ee;
-  --accent-foreground: #16503f;
-  --destructive: #9c4f35; /* terracotta, like --color-up */
-  --border: #e6e6e1;
-  --input: #e6e6e1;
-  --ring: #1f6f5c;
-  --radius: 0.75rem;
+  --secondary: #e9edf0;
+  --secondary-foreground: #14202b;
+  --muted: #e9edf0;
+  --muted-foreground: #56616c;
+  --accent: #fff3d1;
+  --accent-foreground: #5c3d00;
+  --destructive: #b81f27;
+  --border: #d9dee2;
+  --input: #d9dee2;
+  --ring: #1f4fd8;
+  --radius: 0.5rem;
   /* Height of the phone's bottom bar (without the safe area below it). */
   --bottom-bar: 3.75rem;
+
+  /* Route bands: tabs, category chips and the verdict band's rule. */
+  --route-red: #d7262e;
+  --route-mango: #f2a900;
+  --route-green: #0f8a5f;
+  --route-blue: #1f4fd8;
+  /* Mango as a mark on light surfaces (icons, thin bands): dark enough for 3:1. */
+  --route-mango-ink: #a86f00;
+  /* The destination band (the Summary's verdict): ink plate with light lettering. */
+  --band: #14202b;
+  --band-foreground: #ffffff;
+  --band-muted: #c9d2da;
+
+  --up: #b81f27;
+  --up-soft: #fde7e8;
+  --up-ink: #8e161c;
+  --down: #0b7a53;
+  --down-soft: #e2f4ec;
+  --income: #0b7a53;
+  --income-light: #cbe8db;
+  --expense: #2a3a4a;
+  --expense-light: #c9d1d9;
+  --transfer: #7d8894;
+  --transfer-light: #dde2e6;
+  --ink-2: #4a5662;
+  /* Quiet fills the components used to hard-code: row dividers, hover and soft panels. */
+  --divider: #e9edf0;
+  --surface-sunken: #f7f9fa;
+  --track: #e2e6ea;
+  --placeholder: #b4bcc4;
+  /* Warning and error panels (pending statements, failed imports). */
+  --warning-soft: #fff3d1;
+  --warning-ink: #5c3d00;
+  --danger-soft: #fde7e8;
+  --danger-ink: #8e161c;
+  --info-soft: #e6edfd;
+  --info-ink: #173a9e;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0e151c;
+    --foreground: #eef2f5;
+    --card: #17212b;
+    --card-foreground: #eef2f5;
+    --popover: #17212b;
+    --popover-foreground: #eef2f5;
+    --primary: #ffc23d;
+    --primary-foreground: #14202b;
+    --secondary: #1f2a35;
+    --secondary-foreground: #eef2f5;
+    --muted: #1f2a35;
+    --muted-foreground: #a7b3be;
+    --accent: #3a2c08;
+    --accent-foreground: #ffd77a;
+    --destructive: #ff6066;
+    --border: #2a3642;
+    --input: #2a3642;
+    --ring: #7c9cff;
+
+    --route-red: #ff5a60;
+    --route-mango: #ffc23d;
+    --route-green: #34c28e;
+    --route-blue: #7c9cff;
+    --route-mango-ink: #ffc23d;
+    --band: #050a0f;
+    --band-foreground: #ffffff;
+    --band-muted: #a7b3be;
+
+    --up: #ff6066;
+    --up-soft: #3b1518;
+    --up-ink: #ffb3b6;
+    --down: #34c28e;
+    --down-soft: #0f2e23;
+    --income: #34c28e;
+    --income-light: #1e4a3b;
+    --expense: #dde4ea;
+    --expense-light: #3a4756;
+    --transfer: #8e99a6;
+    --transfer-light: #2b3540;
+    --ink-2: #c3ccd4;
+    --divider: #222d38;
+    --surface-sunken: #131c25;
+    --track: #2a3642;
+    --placeholder: #5d6a77;
+    --warning-soft: #3a2c08;
+    --warning-ink: #ffd77a;
+    --danger-soft: #3b1518;
+    --danger-ink: #ffb3b6;
+    --info-soft: #18244a;
+    --info-ink: #b9c9ff;
+  }
 }
 
 @theme inline {
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-heading: var(--font-sans);
+  --font-sans: "Barlow", ui-sans-serif, system-ui, sans-serif;
+  /* Route-sign lettering: figures, headings and the verdict band. */
+  --font-heading: "Barlow Condensed", "Barlow", ui-sans-serif, system-ui, sans-serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -56,22 +152,40 @@
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
 
-  /* Own colors (see src/lib/colors.ts): more spending in terracotta, less spending in green. */
-  --color-up: #9c4f35;
-  --color-down: #1f6f5c;
-  /* Soft backgrounds for badges and chips, and the dark text on the soft terracotta. */
-  --color-up-soft: #f7e9e2;
-  --color-up-ink: #84412a;
-  --color-down-soft: #e8f1ee;
-  /* Money flow: income (green), expenses (muted terracotta) and transfers to third parties
-     (gray); the light version is for months not selected or in progress. */
-  --color-income: #1f6f5c;
-  --color-income-light: #cfe0da;
-  --color-expense: #bf7050;
-  --color-expense-light: #eed6cb;
-  --color-transfer: #80868f;
-  --color-transfer-light: #dcdfe3;
-  --color-ink-2: #3d434b;
+  /* Own colors (see src/lib/colors.ts): more spending in route red, less spending in route
+     green. Light-theme values are kept in a comment so the tests can compare them. */
+  --color-up: var(--up); /* #B81F27 */
+  --color-down: var(--down); /* #0B7A53 */
+  /* Soft backgrounds for badges and chips, and the dark text on the soft red. */
+  --color-up-soft: var(--up-soft);
+  --color-up-ink: var(--up-ink);
+  --color-down-soft: var(--down-soft);
+  /* Money flow: income (route green), expenses (ink slate, not an alarm) and transfers to third
+     parties (gray); the light version is for months not selected or in progress. */
+  --color-income: var(--income); /* #0B7A53 */
+  --color-income-light: var(--income-light); /* #CBE8DB */
+  --color-expense: var(--expense); /* #2A3A4A */
+  --color-expense-light: var(--expense-light); /* #C9D1D9 */
+  --color-transfer: var(--transfer); /* #7D8894 */
+  --color-transfer-light: var(--transfer-light); /* #DDE2E6 */
+  --color-ink-2: var(--ink-2);
+  --color-route-red: var(--route-red);
+  --color-route-mango: var(--route-mango);
+  --color-route-green: var(--route-green);
+  --color-route-blue: var(--route-blue);
+  --color-band: var(--band);
+  --color-band-foreground: var(--band-foreground);
+  --color-band-muted: var(--band-muted);
+  --color-divider: var(--divider);
+  --color-surface-sunken: var(--surface-sunken);
+  --color-track: var(--track);
+  --color-placeholder: var(--placeholder);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-ink: var(--warning-ink);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-ink: var(--danger-ink);
+  --color-info-soft: var(--info-soft);
+  --color-info-ink: var(--info-ink);
 }
 
 @layer base {
@@ -83,6 +197,25 @@
   }
   html {
     @apply font-sans;
+    color-scheme: light dark;
+    font-variant-numeric: tabular-nums;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-heading;
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  ::selection {
+    background: var(--route-mango);
+    color: #14202b;
+  }
+  input,
+  textarea {
+    caret-color: var(--route-blue);
   }
 }
 

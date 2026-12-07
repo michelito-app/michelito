@@ -115,6 +115,26 @@ test('at 390 px: Feedback within reach, 44 px, covering and overflowing nothing'
   await expect(button).toBeInViewport()
 })
 
+test('at 360 px: the short notice, with the 24 h, fits whole on one line; the wordmark heads the page', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 740 })
+  await enter(page)
+  const banner = page.getByRole('banner', { name: BANNER })
+  const short = banner.getByText(t('demo.banner.short'), { exact: true })
+  await expect(short).toBeVisible()
+  const notice = short.locator('xpath=..')
+  // Not cut with «…»: the line holds all of it, and on one line.
+  expect(await notice.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+  const box = (await short.boundingBox())!
+  expect(box.height).toBeLessThan(24)
+  await expect(banner.getByRole('button', { name: FEEDBACK })).toBeInViewport()
+  await expect(page.getByTestId('phone-wordmark')).toContainText('Michelito')
+  await expect(page.getByTestId('phone-wordmark')).toBeInViewport()
+  // The wordmark does not push the verdict below the first screen.
+  await expect(page.getByTestId('verdict-band')).toBeInViewport()
+})
+
 test("copying for Claude over the visitor's copy and pasting the answer", async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write'])
   await enter(page, '/reports?tab=breakdown')

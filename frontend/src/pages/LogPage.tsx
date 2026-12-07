@@ -19,7 +19,7 @@ import { useLog } from '@/lib/logQueries'
 import { cn } from '@/lib/utils'
 
 const FIELD =
-  'h-11 min-w-0 rounded-xl border border-[#D6D6D0] bg-card px-3 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30'
+  'h-11 min-w-0 rounded-xl border border-input bg-card px-3 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30'
 
 /** Change log: what was changed from the board, by editing session, with reason and undo. */
 export function LogPage() {

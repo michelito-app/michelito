@@ -25,7 +25,7 @@ const STATUS_CLASS: Record<InvestmentStatus, string> = {
 }
 
 const MANAGE =
-  'inline-flex min-h-11 items-center rounded-xl border border-[#D6D6D0] bg-card px-4 text-sm font-semibold text-ink-2 no-underline hover:bg-muted'
+  'inline-flex min-h-11 items-center rounded-xl border border-input bg-card px-4 text-sm font-semibold text-ink-2 no-underline hover:bg-muted'
 const LIST_TITLE = 'text-xs font-semibold tracking-[0.04em] text-muted-foreground uppercase'
 
 interface InvestmentRowProps {

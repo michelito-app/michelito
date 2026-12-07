@@ -176,7 +176,7 @@ function LineRow({ line, onEdit }: { line: CashLine; onEdit: () => void }) {
   const detail = lineDetail(line)
   const manual = line.entry_id !== null
   return (
-    <li className="flex flex-col gap-2 border-b border-[#F2F2EE] py-2.5 last:border-b-0">
+    <li className="flex flex-col gap-2 border-b border-divider py-2.5 last:border-b-0">
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-0.5">
           <span className="text-sm font-semibold">

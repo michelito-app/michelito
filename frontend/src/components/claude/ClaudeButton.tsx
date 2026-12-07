@@ -28,7 +28,7 @@ export function ClaudeButton({ month, label, selection, className }: ClaudeButto
       <Button
         variant="outline"
         aria-label={t('claude.buttonNamed', { label })}
-        className={cn('h-11 rounded-xl border-[#D6D6D0] bg-card px-4 text-sm font-semibold text-ink-2', className)}
+        className={cn('h-11 rounded-xl border-input bg-card px-4 text-sm font-semibold text-ink-2', className)}
         onClick={() => setOpen(true)}
       >
         {t('claude.button')}

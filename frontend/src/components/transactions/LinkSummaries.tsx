@@ -52,7 +52,7 @@ export function LinkSummaries({ tx }: { tx: Tx }) {
                 to={summary.href}
                 state={{ from: `${location.pathname}${location.search}` }}
                 className={cn(
-                  'inline-flex h-11 items-center rounded-xl border border-[#D6D6D0] bg-card px-4 text-sm font-semibold text-ink-2 no-underline hover:bg-muted',
+                  'inline-flex h-11 items-center rounded-xl border border-input bg-card px-4 text-sm font-semibold text-ink-2 no-underline hover:bg-muted',
                   FOCUS,
                 )}
               >

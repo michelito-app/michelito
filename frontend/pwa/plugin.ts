@@ -6,9 +6,9 @@ import type { Plugin } from 'vite'
 import { iconPng } from './icon.ts'
 import { serviceWorkerSource } from './sw.ts'
 
-export const THEME_COLOR = '#1f6f5c'
+export const THEME_COLOR = '#14202b'
 export const SHARE_TARGET = '/share-target'
-export const BACKGROUND_COLOR = '#f7f7f5'
+export const BACKGROUND_COLOR = '#f3f5f6'
 
 const ICONS = [
   { file: 'icons/icon-192.png', size: 192, maskable: false },

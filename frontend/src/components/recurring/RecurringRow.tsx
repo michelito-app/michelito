@@ -22,9 +22,9 @@ import { RecurringActions } from './RecurringActions'
 
 const BADGE_TONE: Record<BadgeTone, string> = {
   up: 'bg-up-soft text-up-ink',
-  neutral: 'bg-[#EEF0F2] text-ink-2',
+  neutral: 'bg-muted text-ink-2',
   positive: 'bg-secondary text-secondary-foreground',
-  muted: 'border-[#D6D6D0] bg-card text-muted-foreground',
+  muted: 'border-input bg-card text-muted-foreground',
 }
 
 // Narrow: initial | merchant (with the cost below) | actions. From @xl the cost gets its own
@@ -58,12 +58,12 @@ export function RecurringRow({ item, month, firstMonth, overview }: RecurringRow
     selectionFromParams(params),
   )
   return (
-    <li className="border-b border-[#F2F2EE] last:border-b-0">
+    <li className="border-b border-divider last:border-b-0">
       <div
         className={cn(
           GRID,
           'min-h-[68px] items-center px-4 py-3 sm:px-5',
-          !active && 'bg-[#FAFAF8]',
+          !active && 'bg-surface-sunken',
         )}
       >
         <span

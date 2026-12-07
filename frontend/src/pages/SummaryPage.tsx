@@ -30,7 +30,8 @@ import { cn } from '@/lib/utils'
 const SWIPE_PX = 60
 const NO_NEIGHBORS: Neighbors = { older: null, newer: null }
 
-/** Summary screen: a stack of cards for the month (`?month=YYYY-MM`, by default the newest, in
+/** Summary screen: a compact month header (month line; accounts and coverage on one line), the
+ * verdict and route across the width, then the calmer panels, for the month (`?month=YYYY-MM`, by default the newest, in
  * progress) with the chosen accounts (`accounts=k1,k2`, also remembered in the browser). Each
  * card leads to the list that explains it; going back returns to the same scroll position. */
 export function SummaryPage() {
@@ -77,23 +78,25 @@ export function SummaryPage() {
               <AccountPicker selection={selection} accounts={accounts} onChange={select} />
             )
           }
-        >
-          {summary.data && (
-            <CoveragePill
-              coverage={summary.data.coverage}
-              scope={t('months.headerScope', {
-                last: lastDay(month),
-                month: monthName(month),
-                scope: scopeText(selection, accounts),
-              })}
-            />
-          )}
-        </MonthHeader>
+          aside={
+            summary.data ? (
+              <CoveragePill
+                coverage={summary.data.coverage}
+                scope={t('months.headerScope', {
+                  last: lastDay(month),
+                  month: monthName(month),
+                  scope: scopeText(selection, accounts),
+                })}
+              />
+            ) : (
+              <Skeleton className="h-11 w-36 shrink-0 rounded-full" />
+            )
+          }
+          // On a phone it floats above the bottom bar; from the tablet up it ends the month line.
+          actions={<QuickCashButton />}
+        />
       </Swipe>
       <SummaryOnboarding />
-      <div className="flex justify-end">
-        <QuickCashButton />
-      </div>
       {summary.isError ? (
         <LoadError what={t('summary.page.summary')} error={summary.error} onRetry={() => summary.refetch()} />
       ) : summary.data ? (
@@ -147,21 +150,23 @@ function SummarySkeleton() {
   return (
     <div aria-busy="true" aria-label={t('summary.page.loading')} className="flex flex-col gap-6">
       <div className="flex flex-col gap-2">
-        <Skeleton className="h-11 w-72 rounded-[10px]" />
-        <Skeleton className="h-4 w-96 max-w-full" />
+        <Skeleton className="h-11 w-72 max-w-full rounded-[10px]" />
+        <Skeleton className="h-11 w-60 max-w-full rounded-[10px]" />
       </div>
       <BodySkeleton />
     </div>
   )
 }
 
+/** The lead (verdict and route) across the width, then the two calmer columns. */
 function BodySkeleton() {
   return (
-    <div aria-busy="true" className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-      <Skeleton className="h-[220px] rounded-[20px] md:col-span-2" />
-      {[0, 1, 2, 3].map((i) => (
-        <Skeleton key={i} className="h-[160px] rounded-[20px]" />
-      ))}
+    <div aria-busy="true" className="flex flex-col gap-4">
+      <Skeleton className="h-[320px] rounded-lg" />
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[3fr_2fr]">
+        <Skeleton className="h-[200px] rounded-lg" />
+        <Skeleton className="h-[140px] rounded-lg" />
+      </div>
     </div>
   )
 }

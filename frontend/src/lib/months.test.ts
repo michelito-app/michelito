@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { MonthOption } from './api'
-import { lastDay, localToday, longDay, monthName, neighbors, resolveMonth, returnTarget, shortDay } from './months'
+import { lastDay, localToday, longDay, monthName, monthShortName, neighbors, resolveMonth, returnTarget, shortDay } from './months'
 
 // Labels as the API sends them (built by the backend's Spanish catalog).
 const OPTIONS: MonthOption[] = [ // spanish-data: begin
@@ -8,6 +8,13 @@ const OPTIONS: MonthOption[] = [ // spanish-data: begin
   { month: '2026-09', label: 'Septiembre 2026', partial: false },
   { month: '2026-08', label: 'Agosto 2026', partial: false },
 ] // spanish-data: end
+
+describe('monthShortName', () => {
+  it('gives the short month name without a trailing dot', () => {
+    expect(monthShortName('2026-11')).toBe('nov') // spanish-ui
+    expect(monthShortName('2026-09')).toBe('sept') // spanish-ui
+  })
+})
 
 describe('monthName', () => {
   it('gives the month name in lowercase', () => {

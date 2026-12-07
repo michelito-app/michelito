@@ -15,7 +15,7 @@ import { choosable } from '@/lib/categories'
 import { cn } from '@/lib/utils'
 
 const FIELD = cn(
-  'h-11 w-full min-w-0 rounded-xl border border-[#D6D6D0] bg-card px-3 text-sm text-foreground',
+  'h-11 w-full min-w-0 rounded-xl border border-input bg-card px-3 text-sm text-foreground',
   FOCUS,
 )
 const LABEL = 'flex min-w-0 flex-col gap-1.5 text-[13px] font-semibold text-ink-2'
@@ -135,7 +135,7 @@ export function ReserveForm({
             key={option.value}
             className={cn(
               'flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border px-3 text-sm',
-              schedule === option.value ? 'border-primary bg-[#F6FAF8]' : 'border-border',
+              schedule === option.value ? 'border-primary bg-down-soft' : 'border-border',
             )}
           >
             <input

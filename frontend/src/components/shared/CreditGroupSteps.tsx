@@ -37,7 +37,7 @@ function CheckMark({ on }: { on: boolean }) {
       aria-hidden="true"
       className={cn(
         'flex size-6 shrink-0 items-center justify-center rounded-md border',
-        on ? 'border-primary bg-primary text-primary-foreground' : 'border-[#D6D6D0] bg-card',
+        on ? 'border-primary bg-primary text-primary-foreground' : 'border-input bg-card',
       )}
     >
       {on && <Check size={16} />}

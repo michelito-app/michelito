@@ -117,7 +117,7 @@ export function TransactionDetail({
         </button>
       </div>
 
-      <div className="flex flex-col gap-1 rounded-xl border border-[#EFEFEA] bg-[#FAFAF8] px-3.5 py-3">
+      <div className="flex flex-col gap-1 rounded-xl border border-border bg-surface-sunken px-3.5 py-3">
         <span className="text-xs font-semibold tracking-[0.04em] text-muted-foreground uppercase">
           {t('transactions.detail.statement')}
         </span>
@@ -157,7 +157,7 @@ export function TransactionDetail({
           </Button>
           <Button
             variant="outline"
-            className="h-11 flex-[1_1_140px] rounded-xl border-[#D6D6D0] bg-card text-sm font-semibold text-ink-2"
+            className="h-11 flex-[1_1_140px] rounded-xl border-input bg-card text-sm font-semibold text-ink-2"
             onClick={() => onShowMerchant(tx.merchant)}
           >
             {t('transactions.detail.showMerchant')}
@@ -201,7 +201,7 @@ export function CategoryField({ tx, correction }: FieldProps) {
             if (isNewCategoryOption(event.target.selectedOptions[0])) setCreating(true)
             else change({ category: event.target.value })
           }}
-          className="h-11 w-full cursor-pointer rounded-xl border border-[#D6D6D0] bg-card px-3 text-sm font-medium text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-60"
+          className="h-11 w-full cursor-pointer rounded-xl border border-input bg-card px-3 text-sm font-medium text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-60"
         >
           <CategoryOptions categories={options} current={tx.category} allowNew />
         </select>
@@ -291,7 +291,7 @@ export function NoteField({ correction }: { correction: Correction }) {
         rows={2}
         placeholder={t('transactions.detail.notePlaceholder')}
         onChange={(event) => change({ note: event.target.value })}
-        className="min-h-11 w-full resize-y rounded-xl border border-[#D6D6D0] bg-card px-3 py-2.5 text-sm font-normal text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
+        className="min-h-11 w-full resize-y rounded-xl border border-input bg-card px-3 py-2.5 text-sm font-normal text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
       />
       <span className="text-xs font-normal text-muted-foreground">
         {t('transactions.detail.noteHint', { length: draft.note.length, max: NOTE_MAX })}
@@ -347,7 +347,7 @@ export function OneOffHint({ tx }: { tx: Tx }) {
       </p>
       <Button
         variant="outline"
-        className="h-11 self-start rounded-xl border-[#D6D6D0] bg-card px-4 text-sm font-semibold text-ink-2"
+        className="h-11 self-start rounded-xl border-input bg-card px-4 text-sm font-semibold text-ink-2"
         disabled={dismiss.isPending}
         onClick={() => dismiss.mutate({ fingerprint: tx.fingerprint, dismissed: !restoring })}
       >
@@ -375,7 +375,7 @@ function ScopeOption({ name, value, checked, onPick, children }: ScopeOptionProp
     <label
       className={cn(
         'flex min-h-11 cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2 text-sm transition-colors',
-        checked ? 'border-primary bg-[#F6FAF8]' : 'border-border hover:bg-[#FAFAF8]',
+        checked ? 'border-primary bg-down-soft' : 'border-border hover:bg-surface-sunken',
       )}
     >
       <input

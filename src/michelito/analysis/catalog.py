@@ -65,6 +65,8 @@ class Category:
     hidden: bool
     builtin_key: str | None
     keywords: tuple[str, ...] = ()
+    # Handed out by the server on the first use (`category_colors`); `color` wins while set.
+    auto_color: str | None = None
 
     @property
     def builtin(self) -> bool:
@@ -193,8 +195,11 @@ def load(conn: sqlite3.Connection) -> Catalog:
             hidden=bool(row["hidden"]),
             builtin_key=row["builtin_key"],
             keywords=tuple(words.get(row["id"], ())),
+            # Before schema 37 (a legacy snapshot read as it is, `migrations_v19`): none. (`in` on
+            # a `sqlite3.Row` looks at the values, hence `keys()`.)
+            auto_color=row["auto_color"] if "auto_color" in row.keys() else None,  # noqa: SIM118
         )
-        for row in conn.execute("SELECT id, name, kind, color, hidden, builtin_key FROM categories")
+        for row in conn.execute("SELECT * FROM categories")
     ]
     return Catalog(tuple(sorted(items, key=_sort_key)))
 
@@ -217,6 +222,14 @@ def seed_builtins(conn: sqlite3.Connection) -> None:
             (name, categories.kind_of(ref), key, _now()),
         )
         taken.add(fold(name))
+
+
+def set_auto_colors(conn: sqlite3.Connection, colors: Mapping[int, str]) -> None:
+    """Store automatic colours (`category_colors.new_colors`); one already stored never changes."""
+    conn.executemany(
+        "UPDATE categories SET auto_color = ? WHERE id = ? AND auto_color IS NULL",
+        [(color, category_id) for category_id, color in colors.items()],
+    )
 
 
 def check_choosable(category: Category) -> None:

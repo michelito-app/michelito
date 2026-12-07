@@ -24,7 +24,7 @@ interface RecurringActionsProps {
 
 const ACTION =
   'inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-3.5 text-sm font-semibold transition-colors disabled:cursor-default disabled:opacity-60'
-const IDLE = 'border-[#D6D6D0] bg-card text-ink-2 hover:bg-muted'
+const IDLE = 'border-input bg-card text-ink-2 hover:bg-muted'
 const PRESSED = 'border-primary bg-secondary text-secondary-foreground'
 
 /** The user's marks on a recurring item: status, installments left, "Join with…" and
@@ -93,7 +93,7 @@ export function RecurringActions({ item, id, overview }: RecurringActionsProps) 
       id={id}
       role="group"
       aria-label={t('recurring.actions.label', { name: item.name })}
-      className="flex flex-col gap-3 border-t border-[#EFEFEA] bg-[#FAFAF8] px-4 py-4 sm:px-5"
+      className="flex flex-col gap-3 border-t border-border bg-surface-sunken px-4 py-4 sm:px-5"
     >
       <div className="flex flex-wrap gap-2">
         <StatusButton
@@ -184,7 +184,7 @@ export function RecurringActions({ item, id, overview }: RecurringActionsProps) 
                 setDraft(event.target.value)
                 setInvalid(false)
               }}
-              className="h-11 w-28 rounded-xl border border-[#D6D6D0] bg-card px-3 text-sm font-medium text-foreground tabular-nums outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 aria-invalid:border-up"
+              className="h-11 w-28 rounded-xl border border-input bg-card px-3 text-sm font-medium text-foreground tabular-nums outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 aria-invalid:border-up"
             />
           </label>
           <button
@@ -227,7 +227,7 @@ export function RecurringActions({ item, id, overview }: RecurringActionsProps) 
               aria-label={t('recurring.actions.groupLabel')}
               value={group}
               onChange={(event) => setGroup(event.target.value as RecurringGroupKey | '')}
-              className="h-11 w-full min-w-0 cursor-pointer rounded-xl border border-[#D6D6D0] bg-card px-3 text-sm font-medium text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
+              className="h-11 w-full min-w-0 cursor-pointer rounded-xl border border-input bg-card px-3 text-sm font-medium text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
             >
               <option value="">{t('recurring.actions.byCategory')}</option>
               {GROUP_OPTIONS.map((option) => (
@@ -262,7 +262,7 @@ export function RecurringActions({ item, id, overview }: RecurringActionsProps) 
               aria-label={t('recurring.actions.joinLabel')}
               value={target}
               onChange={(event) => setTarget(event.target.value)}
-              className="h-11 w-full min-w-0 cursor-pointer rounded-xl border border-[#D6D6D0] bg-card px-3 text-sm font-medium text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
+              className="h-11 w-full min-w-0 cursor-pointer rounded-xl border border-input bg-card px-3 text-sm font-medium text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
             >
               <option value="">{t('recurring.actions.joinPlaceholder')}</option>
               {targets.map((option) => (

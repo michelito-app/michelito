@@ -42,7 +42,7 @@ const ACTION = cn(
   FOCUS,
 )
 const PRIMARY = cn(ACTION, 'border-transparent bg-primary text-primary-foreground hover:bg-primary/85')
-const SECONDARY = cn(ACTION, 'border-[#D6D6D0] bg-card text-ink-2 hover:bg-muted')
+const SECONDARY = cn(ACTION, 'border-input bg-card text-ink-2 hover:bg-muted')
 
 interface ReviewCardProps {
   month: string

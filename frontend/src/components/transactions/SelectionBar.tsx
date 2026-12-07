@@ -221,7 +221,7 @@ export function BatchNotice({ note, onClose }: BatchNoticeProps) {
       ref={box}
       role="status"
       tabIndex={-1}
-      className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-primary/30 bg-[#F6FAF8] px-4 py-2.5 text-sm text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/30"
+      className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-xl border border-primary/30 bg-down-soft px-4 py-2.5 text-sm text-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/30"
     >
       <span>{note.text}</span>
       {note.entryId !== null && (

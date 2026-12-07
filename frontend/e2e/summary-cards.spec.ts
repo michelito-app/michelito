@@ -30,9 +30,8 @@ test('the current month opens by default, live', async ({ page }) => {
   expect(months[0].partial).toBe(true)
   await page.goto('/')
   await expect(page.getByRole('heading', { level: 1 })).toContainText(months[0].label)
-  await expect(page.getByTestId('coverage-pill')).toContainText(
-    t('home.coverage.inProgress', { closed: 0, total: 4 }),
-  )
+  // No account has closed the month yet: the pill counts the statements still missing.
+  await expect(page.getByTestId('coverage-pill')).toHaveText(t('summary.coverage.missing', { count: 4 }))
   // The spending curve goes up to the server's today and marks it.
   await expect(card(page, 'spending').getByTestId('curve-today')).toBeVisible()
 })
@@ -40,7 +39,7 @@ test('the current month opens by default, live', async ({ page }) => {
 test('the coverage pill opens a sheet with each account', async ({ page }) => {
   await page.goto(`/?month=2025-12`)
   const pill = page.getByTestId('coverage-pill')
-  await expect(pill).toHaveText(new RegExp(t('home.coverage.allClosed', { count: 4 })))
+  await expect(pill).toHaveText(t('summary.coverage.upToDate'))
   await pill.click()
   const sheet = page.getByRole('dialog', { name: t('home.coverage.sheetTitle') })
   await expect(sheet.getByRole('listitem')).toHaveCount(4)
@@ -65,7 +64,8 @@ test.describe('each card leads to the list that explains it', () => {
     await expect(page).toHaveURL(`/transactions?month=2025-12&kind=expense&accounts=${CARD_ACCOUNT}`)
     await page.goBack()
 
-    await card(page, 'review').getByRole('link', { name: t('home.review.title') }).click()
+    // Its heading is the card's link: the count when something waits, else the card's name.
+    await card(page, 'review').locator('a[data-card-link]').click()
     await expect(page).toHaveURL(`/review?month=2025-12&accounts=${CARD_ACCOUNT}`)
     await expect(page.getByRole('region', { name: new RegExp(t('summary.review.title')) })).toBeVisible()
     await page.goBack()
@@ -98,13 +98,44 @@ test.describe('each card leads to the list that explains it', () => {
       `/transactions?${new URLSearchParams({ month: NEWEST, category: name, kind: 'expense' })}`,
     )
     await page.goBack()
-    // A slice of the donut goes to the same place (the largest one starts at the top of the ring).
-    const ring = card(page, 'categories').locator(`circle[data-slice="${name}"]`)
-    const size = (await ring.boundingBox())!
-    await ring.click({ position: { x: size.width / 2 + 8, y: 6 } })
+    // Bars, not a donut: the five largest categories (no «Others» row), the largest first, each
+    // with a tick at its usual; any bar opens its own category's expenses.
+    const summary = (await (await page.request.get(`/api/summary?month=${NEWEST}`)).json()) as {
+      categories: { category: string; amount_cents: number }[]
+    }
+    const top = summary.categories
+      .filter((line) => line.amount_cents > 0)
+      .toSorted((a, b) => b.amount_cents - a.amount_cents || a.category.localeCompare(b.category))
+      .slice(0, 5)
+      .map((line) => line.category)
+    expect(top.length).toBeGreaterThan(1)
+    expect(name).toBe(top[0])
+    const bars = card(page, 'categories').locator('[data-category-bar]')
+    const barNames = () => bars.evaluateAll((els) => els.map((el) => el.getAttribute('data-category-bar')))
+    await expect(bars).toHaveCount(top.length)
+    expect(await barNames()).toEqual(top)
+    await expect(card(page, 'categories').locator('circle[data-slice]')).toHaveCount(0)
+    await expect(card(page, 'categories').locator('[data-usual-tick]')).toHaveCount(top.length)
+    await bars.last().click()
     await expect(page).toHaveURL(
-      `/transactions?${new URLSearchParams({ month: NEWEST, category: name, kind: 'expense' })}`,
+      `/transactions?${new URLSearchParams({ month: NEWEST, category: top.at(-1)!, kind: 'expense' })}`,
     )
+
+    // With more categories than five, still five bars (the largest) and no «Others» row.
+    await page.route(`**/api/summary?month=${NEWEST}`, async (route) => {
+      const response = await route.fetch()
+      const body = await response.json()
+      const extra = Array.from({ length: 4 }, (_, n) => ({
+        ...body.categories[0],
+        category: `Made-up ${n + 1}`,
+        amount_cents: 1_000 + n,
+      }))
+      await route.fulfill({ response, json: { ...body, categories: [...body.categories, ...extra] } })
+    })
+    await page.goto(`/?month=${NEWEST}`)
+    await cardsReady(page)
+    await expect(bars).toHaveCount(5)
+    expect(await barNames()).toEqual([...top, 'Made-up 4', 'Made-up 3', 'Made-up 2', 'Made-up 1'].slice(0, 5))
   })
 
   test('upcoming, shared and the budget invitation', async ({ page }) => {
@@ -119,6 +150,27 @@ test.describe('each card leads to the list that explains it', () => {
     await card(page, 'invite-budget').getByRole('link', { name: new RegExp(t('home.invite.budget.action')) }).click()
     await expect(page).toHaveURL(`/budget?month=${NEWEST}`)
   })
+})
+
+test('«Upcoming» holds its place until the recurring charges answer: no card that grows later', async ({
+  page,
+}) => {
+  let release!: () => void
+  const answered = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  await page.route('**/api/recurring?**', async (route) => {
+    await answered
+    await route.continue()
+  })
+  await page.goto(`/?month=${NEWEST}`)
+  await expect(card(page, 'flow')).toBeVisible()
+  // While recurring is pending (the cash box may have answered): a skeleton, not a partial card.
+  await expect(page.locator('[data-held-card="upcoming"]')).toBeVisible()
+  await expect(card(page, 'upcoming')).toHaveCount(0)
+  release()
+  await expect(card(page, 'upcoming')).toBeVisible()
+  await expect(page.locator('[data-held-card]')).toHaveCount(0)
 })
 
 const scrollY = (page: Page) => page.evaluate(() => Math.round(window.scrollY))
@@ -283,18 +335,21 @@ test('the month in progress gets a verdict against last month to the same day', 
   await cardsReady(page)
   const spending = card(page, 'spending')
   const names = { month: monthSubject(NEWEST), previous: monthName('2026-01') }
-  await expect(spending.getByTestId('verdict')).toHaveText(t('home.verdict.above', names))
-  // The difference in RD$ first, with an arrow and a word; the tone is not only a colour.
-  const chip = spending.locator('[data-delta]').first()
-  await expect(chip).toHaveAttribute('data-delta', 'up')
-  await expect(chip).toHaveAttribute('data-tone', 'bad')
-  await expect(chip).toContainText(
-    t('compare.delta.more', { amount: dop(current - pace.previous_same_day_cents) }),
+  // The destination band: direction and amount in words (not only a colour), as a heading.
+  const verdict = spending.getByTestId('verdict')
+  await expect(verdict).toHaveText(
+    t('home.band.above', { amount: dop(current - pace.previous_same_day_cents) }),
   )
-  await expect(chip.locator('svg')).toHaveCount(1)
-  await expect(spending).toContainText(
-    t('home.verdict.against', { previous: names.previous, day: pace.through_day }),
+  await expect(verdict).toHaveAttribute('data-verdict', 'up')
+  expect(await verdict.evaluate((node) => node.tagName)).toBe('H2')
+  // …and one plain line: by how much, against what and mainly because of which category.
+  await expect(spending.getByTestId('verdict-against')).toContainText(
+    t('home.band.more', {
+      amount: dop(current - pace.previous_same_day_cents),
+      reference: t('home.band.reference', { previous: names.previous, day: pace.through_day }),
+    }),
   )
+  await expect(spending.getByTestId('verdict-against')).toContainText(pace.categories[0].category)
   await expect(spending.getByTestId('verdict-basis')).toHaveText(
     t('home.verdict.basis', {
       current: dop(current),
@@ -309,9 +364,16 @@ test('the month in progress gets a verdict against last month to the same day', 
   )
   // The chart has a scale, today on the day axis and last month's closing amount.
   await expect(spending.getByTestId('pace-gridline')).toHaveCount(2)
-  await expect(spending.getByTestId('pace-today-tick')).toHaveText(
-    t('home.spending.todayTick', { day: pace.through_day }),
+  await expect(spending.getByTestId('pace-today-tick')).toHaveText(String(pace.through_day))
+  // The route: this month in the verdict's tone, the gap shaded, the HOY plate and the
+  // difference at today.
+  await expect(spending.locator('[data-series="current"]')).toHaveAttribute('data-direction', 'up')
+  await expect(spending.getByTestId('pace-gap')).toHaveCount(1)
+  await expect(spending.getByTestId('pace-today-plate')).toHaveText(t('home.route.today'))
+  await expect(spending.getByTestId('pace-difference')).toContainText(
+    `+${dop(current - pace.previous_cents[pace.through_day - 1])}`,
   )
+  await expect(spending.getByRole('img', { name: /./ })).toHaveCount(1)
   await expect(spending.getByTestId('pace-previous-end')).toContainText(
     dop(pace.previous_cents.at(-1)!),
   )
@@ -325,10 +387,28 @@ test('the categories that changed most open their expenses of the month', async 
   await expect(rows).toHaveCount(3)
   // The API sends them with the largest change first.
   const top = pace.categories[0]
+  const diff = top.current_cents - top.previous_same_day_cents
+  const reference = t('compare.reference.toDate', { month: monthName('2026-01') })
+  // The chip with the name, what it is compared with, and the signed difference with an arrow.
   await expect(rows.first()).toContainText(top.category)
   await expect(rows.first()).toContainText(
-    t('compare.delta.more', { amount: dop(top.current_cents - top.previous_same_day_cents) }),
+    t('compare.row.reference', { reference, amount: dop(top.previous_same_day_cents) }),
   )
+  const delta = rows.first().locator('[data-delta]')
+  await expect(delta).toHaveText(`+${dop(diff)}`)
+  await expect(delta).toHaveAttribute('data-delta', 'up')
+  await expect(delta.locator('svg')).toHaveCount(1)
+  await expect(rows.first()).toHaveAttribute(
+    'aria-label',
+    t('compare.row.referenceLabel', {
+      label: top.category,
+      delta: t('compare.delta.more', { amount: plain(dop(diff)) }),
+      current: plain(dop(top.current_cents)),
+      reference,
+      previous: plain(dop(top.previous_same_day_cents)),
+    }),
+  )
+  await expect(card(page, 'spending').getByTestId('variance-before')).toHaveCount(0)
   const box = (await rows.first().boundingBox())!
   expect(box.height).toBeGreaterThanOrEqual(44)
   await rows.first().click()
@@ -338,14 +418,19 @@ test('the categories that changed most open their expenses of the month', async 
 })
 
 test('a finished month «closed» against the whole of the one before', async ({ page }) => {
+  const pace = await paceOf(page, '2026-01')
   await page.goto('/?month=2026-01')
   await cardsReady(page)
   const spending = card(page, 'spending')
   await expect(spending.getByTestId('verdict')).toHaveText(
-    t('home.verdict.belowWhole', { month: monthSubject('2026-01'), previous: monthName('2025-12') }),
+    t('home.band.belowWhole', {
+      amount: dop(pace.previous_same_day_cents - pace.current_cents.at(-1)!),
+    }),
   )
-  await expect(spending.locator('[data-delta]').first()).toHaveAttribute('data-tone', 'good')
+  await expect(spending.getByTestId('verdict')).toHaveAttribute('data-verdict', 'down')
+  await expect(spending.locator('[data-series="current"]')).toHaveAttribute('data-direction', 'down')
   await expect(spending.getByTestId('pace-today-tick')).toHaveCount(0)
+  await expect(spending.getByTestId('pace-today-plate')).toHaveCount(0)
 })
 
 test('the first month on record has nothing to compare with', async ({ page }) => {
@@ -384,7 +469,16 @@ test('on the 1st with almost nothing spent the verdict is «about the same», fl
   await cardsReady(page)
   const spending = card(page, 'spending')
   await expect(spending.getByTestId('verdict')).toHaveAttribute('data-verdict', 'same')
-  await expect(spending.locator('[data-delta]').first()).toHaveText(t('compare.delta.same'))
+  await expect(spending.getByTestId('verdict')).toHaveText(t('home.band.same'))
+  // The small difference is still said, as almost even.
+  await expect(spending.getByTestId('verdict-against')).toHaveText(
+    t('home.band.almost', {
+      line: t('home.band.more', {
+        amount: dop(5_000),
+        reference: t('home.band.reference', { previous: monthName('2026-01'), day: 1 }),
+      }),
+    }),
+  )
   await expect(spending.getByTestId('verdict-early')).toHaveText(t('home.verdict.early'))
   await expect(spending.getByTestId('movers')).toHaveCount(0)
 })
@@ -400,8 +494,8 @@ test('past the end of a shorter last month the card says it compares with all of
   }))
   await page.goto(`/?month=${NEWEST}`)
   await cardsReady(page)
-  await expect(card(page, 'spending').getByTestId('verdict-against')).toHaveText(
-    t('home.verdict.againstShorter', { previous: monthName('2026-01'), days: 28 }),
+  await expect(card(page, 'spending').getByTestId('verdict-against')).toContainText(
+    t('home.band.referenceShorter', { previous: monthName('2026-01'), days: 28 }),
   )
 })
 
@@ -409,7 +503,9 @@ test('amounts on the card never break after RD$', async ({ page }) => {
   await page.goto(`/?month=${NEWEST}`)
   await cardsReady(page)
   const texts = await card(page, 'spending')
-    .locator('[data-delta], [data-testid="verdict-basis"], [data-variance-row]')
+    .locator(
+      '[data-testid="verdict"], [data-delta], [data-testid="verdict-basis"], [data-variance-row]',
+    )
     .evaluateAll((nodes) => nodes.map((node) => node.textContent ?? ''))
   expect(texts.length).toBeGreaterThan(3)
   expect(texts.join('|')).not.toMatch(/RD\$ /)
@@ -472,36 +568,54 @@ test('while the pace loads the card keeps its total; if it fails, it says so', a
   await expect(spending.getByTestId('verdict')).toBeVisible()
 })
 
-test('desktop: three columns with «Month spending» across two', async ({ page, isMobile }) => {
+test('desktop: «Month spending» across the width, then two columns sized to their content', async ({
+  page,
+  isMobile,
+}) => {
   test.skip(isMobile, 'desktop layout')
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto(`/?month=${NEWEST}`)
   await cardsReady(page)
-  const spending = (await card(page, 'spending').boundingBox())!
-  const flow = (await card(page, 'flow').boundingBox())!
-  expect(Math.abs(spending.y - flow.y)).toBeLessThan(2)
-  expect(spending.width).toBeGreaterThan(flow.width * 1.8)
-  const xs = await page
-    .locator('[data-testid="summary-cards"] [data-card]')
-    .evaluateAll((els) => [...new Set(els.map((el) => Math.round(el.getBoundingClientRect().x)))])
-  expect(xs).toHaveLength(3)
-  // No holes: the cards that start on the same row end on the same line too.
-  const boxes = await page
-    .locator('[data-testid="summary-cards"] > div')
-    .evaluateAll((els) =>
-      els.map((el) => {
-        const box = el.getBoundingClientRect()
-        return { top: Math.round(box.top), bottom: Math.round(box.bottom) }
-      }),
-    )
-  for (const box of boxes) {
-    const row = boxes.filter((other) => other.top === box.top)
-    expect(new Set(row.map((other) => other.bottom)).size, `row at ${box.top}`).toBe(1)
-  }
-  // The invitation shown sits in its own row, across the whole width.
-  const invitations = (await page.getByTestId('invitations').boundingBox())!
+  const box = async (id: string) => (await card(page, id).boundingBox())!
   const grid = (await page.getByTestId('summary-cards').boundingBox())!
-  expect(Math.abs(invitations.width - grid.width)).toBeLessThan(2)
+  const spending = await box('spending')
+  expect(Math.abs(spending.x - grid.x)).toBeLessThan(2)
+  expect(Math.abs(spending.width - grid.width)).toBeLessThan(2)
+  // The main column (what moved, the flow, what is coming) and the side one (review, shared,
+  // the latest, then the invitations), both under «Month spending», in that order.
+  const main = await Promise.all(['categories', 'flow', 'upcoming'].map(box))
+  const side = await Promise.all(['review', 'shared', 'latest'].map(box))
+  const invitations = (await page.getByTestId('invitations').boundingBox())!
+  for (const column of [main, [...side, invitations]]) {
+    expect(new Set(column.map((b) => Math.round(b.x))).size).toBe(1)
+    expect(column[0].y).toBeGreaterThan(spending.y + spending.height)
+    for (let n = 1; n < column.length; n++) {
+      expect(column[n].y).toBeGreaterThanOrEqual(column[n - 1].y + column[n - 1].height)
+    }
+  }
+  expect(Math.abs(main[0].y - side[0].y)).toBeLessThan(2)
+  expect(side[0].x).toBeGreaterThan(main[0].x + main[0].width)
+  // 3fr / 2fr: the main column is about one and a half times the side one.
+  const ratio = main[0].width / side[0].width
+  expect(ratio).toBeGreaterThan(1.35)
+  expect(ratio).toBeLessThan(1.65)
+  // Each column is as tall as its panels (nothing stretched to the other column's height), and
+  // the two columns do not end on the same line just because they share a row.
+  const columns = await card(page, 'categories')
+    .locator('xpath=..')
+    .evaluate((mainColumn) => {
+      const extent = (el: Element) => {
+        const kids = [...el.children].map((kid) => kid.getBoundingClientRect())
+        return {
+          height: el.getBoundingClientRect().height,
+          content: kids.at(-1)!.bottom - kids[0].top,
+        }
+      }
+      return [extent(mainColumn), extent(mainColumn.nextElementSibling!)]
+    })
+  for (const column of columns) expect(Math.abs(column.height - column.content)).toBeLessThan(2)
+  // The invitations sit inside the side column, not across the whole width.
+  expect(Math.abs(invitations.width - side[0].width)).toBeLessThan(2)
 })
 
 test('phone: swiping the header changes the month', async ({ page, isMobile, browserName }) => {
@@ -528,6 +642,33 @@ test('phone: swiping the header changes the month', async ({ page, isMobile, bro
   await expect(page).toHaveURL('/?month=2026-02')
 })
 
+/** The same amount with a plain space (as accessible names and other screens write it). */
+function plain(text: string): string {
+  return text.replace(/\u00a0/g, ' ')
+}
+
+interface TrendPoint {
+  month: string
+  partial: boolean
+  income_cents: number
+  income_habitual_cents?: number | null
+}
+
+/** A month's usual income as the Flow card reads it: the server's, or the median of the last
+ * three complete months with income before it. */
+function usualIncome(trend: TrendPoint[], month: string): number | null {
+  const own = trend.find((point) => point.month === month)?.income_habitual_cents
+  if (own != null && own > 0) return own
+  const before = trend
+    .filter((point) => point.month < month && !point.partial && point.income_cents > 0)
+    .slice(-3)
+    .map((point) => point.income_cents)
+    .toSorted((a, b) => a - b)
+  if (before.length === 0) return null
+  const middle = Math.floor(before.length / 2)
+  return before.length % 2 === 1 ? before[middle] : Math.round((before[middle - 1] + before[middle]) / 2)
+}
+
 /** RD$ as the cards write it: whole units, «−» for negatives, a non-breaking space. */
 function dop(cents: number): string {
   const whole = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 0 }).format(Math.abs(cents) / 100)
@@ -547,7 +688,21 @@ test('the figures on the cards are the API\'s', async ({ page }) => {
     const flow = card(page, 'flow')
     await expect(flow).toContainText(dop(summary.income_cents))
     await expect(flow).toContainText(dop(summary.income_cents - summary.net_cents))
-    await expect(flow.getByTestId('flow-kept')).toHaveText(dop(summary.net_cents))
+    if (month === NEWEST) {
+      // In progress, below the usual income, with less than nothing left so far: it waits.
+      expect(summary.option.partial).toBe(true)
+      expect(summary.net_cents).toBeLessThan(0)
+      const usual = usualIncome(summary.trend, month)!
+      expect(summary.income_cents).toBeLessThan(usual * 0.8)
+      await expect(flow.getByTestId('flow-kept')).toHaveCount(0)
+      await expect(flow.getByTestId('flow-expected')).toHaveText(
+        t('home.flow.expectedAmount', { amount: dop(usual) }),
+      )
+      await expect(flow.getByTestId('flow-waiting')).toBeVisible()
+    } else {
+      await expect(flow.getByTestId('flow-kept')).toHaveText(dop(summary.net_cents))
+      await expect(flow.getByTestId('flow-waiting')).toHaveCount(0)
+    }
     const dopTotal = shared.totals.find((total: { currency: string }) => total.currency === 'DOP')
     await expect(card(page, 'shared').getByTestId('shared-owed')).toHaveText(
       dop(dopTotal.owed_to_me_cents),
@@ -556,32 +711,77 @@ test('the figures on the cards are the API\'s', async ({ page }) => {
   }
 })
 
-test('flow: income not in yet stays neutral; spending more than came in gets the dot', async ({
+test('flow: before the income the month waits; once it is in, what stayed, and the dot when closed', async ({
   page,
 }) => {
   // More went out than came in (other specs change December's figures on the same database:
   // the month's own numbers are set here), with the income known only through 15 December or
-  // complete.
+  // complete, and a usual income set per case.
   let through: string | null = '2025-12-15'
+  let usual = 2_000_000
   await page.route('**/api/summary?**', async (route) => {
     const response = await route.fetch()
     const body = await response.json()
     await route.fulfill({
       response,
-      json: { ...body, income_cents: 1_000_000, net_cents: -500_000, income_through: through },
+      json: {
+        ...body,
+        income_cents: 1_000_000,
+        net_cents: -500_000,
+        income_through: through,
+        trend: [
+          ...body.trend.filter((point: { month: string }) => point.month !== '2025-12'),
+          {
+            ...body.trend.find((point: { month: string }) => point.month === '2025-12'),
+            month: '2025-12',
+            partial: false,
+            income_cents: 1_000_000,
+            income_habitual_cents: usual,
+          },
+        ].toSorted((a, b) => a.month.localeCompare(b.month)),
+      },
     })
   })
   await page.goto('/?month=2025-12')
   const flow = card(page, 'flow')
+  // Half the usual income in so far: no leftover line, nor a dot; the income it expects instead.
   await expect(flow.getByTestId('flow-through')).toHaveText(
     t('summary.income.through', { day: '15 dic' }), // spanish-ui: short day built with Intl
   )
+  await expect(flow.getByTestId('flow-kept')).toHaveCount(0)
+  await expect(flow.getByTestId('flow-overspent')).toHaveCount(0)
+  await expect(flow.getByTestId('flow-expected')).toHaveText(
+    t('home.flow.expectedAmount', { amount: dop(2_000_000) }),
+  )
+  await expect(flow.getByTestId('flow-waiting')).toHaveText(t('home.flow.keptLater'))
+  // Each row carries its own bar on one scale (the usual income): half of it came in.
+  await expect(flow.getByTestId('flow-bar')).toHaveCount(2)
+  expect(
+    await flow.getByTestId('flow-bar').first().evaluate((bar) => (bar.firstElementChild as HTMLElement).style.width),
+  ).toBe('50%')
+  await expect(flow).toContainText(dop(1_000_000))
+  await expect(flow).toContainText(dop(1_500_000))
+  await expect(flow.locator('a[data-card-link]')).toHaveAccessibleName(
+    t('home.flow.waitingLabel', { in: plain(dop(1_000_000)), out: plain(dop(1_500_000)) }),
+  )
+
+  // Most of the usual income in, still open: what stayed shows, neutral (no dot).
+  usual = 1_100_000
+  await page.reload()
+  await expect(flow.getByTestId('flow-through')).toBeVisible()
   await expect(flow.getByTestId('flow-kept')).toHaveText(dop(-500_000))
   await expect(flow.getByTestId('flow-overspent')).toHaveCount(0)
+  await expect(flow.getByTestId('flow-waiting')).toHaveCount(0)
+  await expect(flow.getByTestId('flow-expected')).toHaveCount(0)
+
+  // The income complete: what stayed, and the dot for spending more than came in.
   through = null
+  usual = 2_000_000
   await page.reload()
   await expect(flow.getByTestId('flow-through')).toHaveCount(0)
+  await expect(flow.getByTestId('flow-kept')).toContainText(dop(-500_000))
   await expect(flow.getByTestId('flow-overspent')).toHaveAccessibleName(t('home.flow.overspent'))
+  await expect(flow.getByTestId('flow-waiting')).toHaveCount(0)
 })
 
 test('«Upcoming» shows the recurring warnings and leads to Recurring', async ({ page }) => {
@@ -593,21 +793,56 @@ test('«Upcoming» shows the recurring warnings and leads to Recurring', async (
   await expect(page).toHaveURL('/recurring')
 })
 
-test('«Shared» carries the Pending figures and leads there with the accounts', async ({ page }) => {
+test('«Shared» leads to Pending only when Pending adds to its figures, keeping the accounts', async ({
+  page,
+}) => {
+  const shared = await (await page.request.get('/api/shared')).json()
+  const dopTotal = shared.totals.find((total: { currency: string }) => total.currency === 'DOP')
+  // Pending's RD$ figures (other specs change the exchanges on the same database: they are set
+  // here): `extra` more owed to you than the card's own balance (an exchange), or the same.
+  let extra = 1_234_500
+  await page.route('**/api/pending**', async (route) => {
+    const response = await route.fetch()
+    const body = await response.json()
+    await route.fulfill({
+      response,
+      json: {
+        ...body,
+        owed_to_me_dop_cents: dopTotal.owed_to_me_cents + extra,
+        i_owe_dop_cents: dopTotal.i_owe_cents,
+      },
+    })
+  })
   for (const accounts of [null, VISA_ACCOUNT]) {
     const query = accounts ? `&accounts=${encodeURIComponent(accounts)}` : ''
     await page.goto(`/?month=${NEWEST}${query}`)
-    const line = card(page, 'shared').getByTestId('shared-pending')
-    await expect(line).toBeVisible()
-    const text = (await line.textContent()) ?? ''
+    // The card's own RD$ figures, in a span of each row's value.
+    const sharedCard = card(page, 'shared')
+    await expect(sharedCard.locator('dd > [data-testid="shared-owed"]').first()).toHaveText(
+      dop(dopTotal.owed_to_me_cents),
+    )
+    await expect(sharedCard.locator('dd > [data-testid="shared-owe"]').first()).toHaveText(
+      dop(dopTotal.i_owe_cents),
+    )
+    // A short link, no sentence repeating figures.
+    const line = sharedCard.getByTestId('shared-pending')
+    await expect(line).toHaveText(t('home.shared.pendingLink'))
+    await expect(sharedCard).not.toContainText(t('home.shared.pending', { owed: '', owe: '' }).split(':')[0])
     await line.click()
     await expect(page).toHaveURL(
       accounts ? `/pending?accounts=${encodeURIComponent(accounts)}` : '/pending',
     )
-    const owed = (await page.getByTestId('pending-owed').textContent())!.trim()
-    const owe = (await page.getByTestId('pending-owe').textContent())!.trim()
-    expect(text.replace(/ /g, ' ')).toBe(t('home.shared.pending', { owed, owe }))
+    // …where the figures are the ones the card did not have.
+    await expect
+      .poll(async () => plain((await page.getByTestId('pending-owed').textContent()) ?? '').trim())
+      .toBe(plain(dop(dopTotal.owed_to_me_cents + extra)))
   }
+
+  // When Pending's RD$ figures are the card's own, there is no link.
+  extra = 0
+  await page.goto(`/?month=${NEWEST}`)
+  await expect(card(page, 'shared').getByTestId('shared-owed').first()).toBeVisible()
+  await expect(card(page, 'shared').getByTestId('shared-pending')).toHaveCount(0)
 })
 
 test('a card that does not load says so and retries', async ({ page }) => {

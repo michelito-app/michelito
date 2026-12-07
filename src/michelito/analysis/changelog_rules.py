@@ -33,7 +33,8 @@ CATEGORY_KIND = "category"
 BATCH_KIND = "category_batch"
 
 # Columns that do not count as a change (timestamps) and, per table, those edited without a
-# change-log entry (a category's name, color and "hidden").
+# change-log entry (a category's name, color and "hidden"; its automatic colour is written on
+# read, `category_colors`).
 IGNORED_COLUMNS = frozenset(
     {
         "updated_at",
@@ -46,7 +47,7 @@ IGNORED_COLUMNS = frozenset(
     }
 )
 IGNORED_BY_TABLE: Mapping[str, frozenset[str]] = {
-    "categories": frozenset({"name", "color", "hidden"}),
+    "categories": frozenset({"name", "color", "hidden", "auto_color"}),
 }
 # Tables where having no row is the same as having one with these values (`transaction_notes`
 # deletes a row left empty): compared column by column, never the whole row.

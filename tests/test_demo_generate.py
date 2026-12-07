@@ -182,3 +182,17 @@ def test_the_current_month_has_provisional_purchases(api: TestClient) -> None:
     assert summary["provisional_cents"] > 0
     review = api.get("/api/review", params={"month": month}).json()
     assert not [i for i in review if i["kind"] == "unconfirmed"]
+
+
+def test_the_template_comes_with_the_used_categories_coloured(
+    template: generate.Template, api: TestClient
+) -> None:
+    """Pre-assigned, so a visitor's first read writes nothing; ten different colours for the
+    demo's most used categories."""
+    with closing(sqlite3.connect(template.database)) as conn:
+        stored = dict(conn.execute("SELECT id, auto_color FROM categories"))
+    assert sum(color is not None for color in stored.values()) >= 10
+    served = {c["id"]: c["auto_color"] for c in api.get("/api/categories").json()}
+    assert served == stored
+    coloured = [color for color in stored.values() if color is not None]
+    assert len(set(coloured)) == min(len(coloured), 10)

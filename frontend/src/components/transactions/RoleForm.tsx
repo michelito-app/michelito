@@ -56,7 +56,7 @@ export function RoleForm({
         {ROLES.map((value) => (
           <label
             key={value}
-            className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg px-1 text-sm hover:bg-[#FAFAF8]"
+            className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg px-1 text-sm hover:bg-surface-sunken"
           >
             <input
               type="radio"

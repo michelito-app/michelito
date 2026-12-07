@@ -6,11 +6,15 @@ import {
   againstText,
   averageComparison,
   axisTop,
+  bandHeadline,
+  bandLine,
   EARLY_DAYS,
   isEarly,
+  mainDriver,
   moverHref,
   movers,
   oneOffsTotal,
+  routeDirection,
   verdict,
   verdictHeadline,
 } from './verdict'
@@ -184,5 +188,128 @@ describe('axisTop', () => {
     expect(axisTop(2_000_000)).toBe(2_000_000)
     expect(axisTop(41_000)).toBe(50_000)
     expect(axisTop(0)).toBe(100)
+  })
+})
+
+/** The verdict of `pace`, which the test expects to be a comparison. */
+function compared(pace: Pace) {
+  const found = verdict(pace)
+  if (found.kind !== 'compared') throw new Error('expected a comparison')
+  return found
+}
+
+describe('the destination band', () => {
+  const lines = [
+    { category: 'Groceries', current_cents: 900_000, previous_same_day_cents: 400_000 },
+    { category: 'Fuel', current_cents: 100_000, previous_same_day_cents: 900_000 },
+    { category: 'Dining', current_cents: 500_000, previous_same_day_cents: 300_000 },
+  ]
+  // A January as long as the 20th, so the comparison is to the same day.
+  const fullJanuary = Array.from({ length: 31 }, (_, index) => (index + 1) * 200_000)
+  const withLines = { ...PACE, previous_cents: fullJanuary, categories: lines }
+
+  it('states the direction and the amount against last month to the same day', () => {
+    expect(bandHeadline(verdict(PACE), PACE)).toBe(
+      t('home.band.above', { amount: 'RD$ 4,200' }),
+    )
+    const below = { ...PACE, current_cents: [4_000_000] }
+    expect(bandHeadline(verdict(below), below)).toBe(t('home.band.below', { amount: 'RD$ 13,300' }))
+    const same = { ...PACE, current_cents: [5_400_000] }
+    expect(bandHeadline(verdict(same), same)).toBe(t('home.band.same'))
+  })
+
+  it('a finished month says how it closed', () => {
+    const closed = { ...PACE, finished: true, through_day: 28 }
+    expect(bandHeadline(verdict(closed), closed)).toBe(
+      t('home.band.aboveWhole', { amount: 'RD$ 4,200' }),
+    )
+    const closedBelow = { ...closed, current_cents: [4_000_000] }
+    expect(bandHeadline(verdict(closedBelow), closedBelow)).toBe(
+      t('home.band.belowWhole', { amount: 'RD$ 13,300' }),
+    )
+    const closedSame = { ...closed, current_cents: [5_400_000] }
+    expect(bandHeadline(verdict(closedSame), closedSame)).toBe(t('home.band.sameWhole'))
+  })
+
+  it('keeps the plain headline when there is nothing to compare', () => {
+    const first = { ...PACE, average_months: 0, average_same_day_cents: null }
+    expect(bandHeadline(verdict(first), first)).toBe(verdictHeadline(verdict(first), first))
+  })
+
+  it('names the category that pushed most in the verdict\'s direction', () => {
+    expect(mainDriver(verdict(withLines), withLines.categories)).toBe('Groceries')
+    const below = { ...withLines, current_cents: [4_000_000] }
+    expect(mainDriver(verdict(below), below.categories)).toBe('Fuel')
+  })
+
+  it('about the same, names the category behind the small difference\'s sign', () => {
+    // RD$ 700 above: about the same, still mostly because of Groceries.
+    const same = { ...withLines, current_cents: [5_400_000] }
+    expect(mainDriver(verdict(same), same.categories)).toBe('Groceries')
+    const sameBelow = { ...withLines, current_cents: [5_300_000] }
+    expect(mainDriver(verdict(sameBelow), sameBelow.categories)).toBe('Fuel')
+  })
+
+  it('has no driver when the month is exactly even, or nothing moved that way', () => {
+    const even = { ...withLines, current_cents: [5_330_000] }
+    expect(mainDriver(verdict(even), even.categories)).toBeNull()
+    expect(mainDriver(verdict(PACE), [lines[1]])).toBeNull()
+    const first = { ...PACE, average_months: 0, average_same_day_cents: null }
+    expect(mainDriver(verdict(first), lines)).toBeNull()
+  })
+
+  it('says under the headline by how much, against what and mainly because of what', () => {
+    const reference = t('home.band.reference', { previous: 'enero', day: 20 })
+    const more = t('home.band.more', { amount: 'RD$ 4,200', reference })
+    expect(bandLine(compared(withLines), withLines)).toBe(
+      t('home.band.driver', { line: more, category: 'Groceries' }),
+    )
+    const alone = { ...withLines, categories: [] }
+    expect(bandLine(compared(alone), alone)).toBe(more)
+    const below = { ...withLines, current_cents: [4_000_000] }
+    expect(bandLine(compared(below), below)).toBe(
+      t('home.band.driver', {
+        line: t('home.band.less', { amount: 'RD$ 13,300', reference }),
+        category: 'Fuel',
+      }),
+    )
+  })
+
+  it('about the same, still shows the amount and says it is almost even', () => {
+    const reference = t('home.band.reference', { previous: 'enero', day: 20 })
+    const same = { ...withLines, current_cents: [5_400_000] }
+    expect(bandLine(compared(same), same)).toBe(
+      t('home.band.driver', {
+        line: t('home.band.almost', {
+          line: t('home.band.more', { amount: 'RD$ 700', reference }),
+        }),
+        category: 'Groceries',
+      }),
+    )
+    const even = { ...withLines, current_cents: [5_330_000] }
+    expect(bandLine(compared(even), even)).toBe(t('home.band.even', { reference }))
+  })
+
+  it('compares with all of last month once it is over or shorter than today', () => {
+    const closed = { ...PACE, finished: true, through_day: 28 }
+    expect(bandLine(compared(closed), closed)).toBe(
+      t('home.band.more', {
+        amount: 'RD$ 4,200',
+        reference: t('home.band.referenceWhole', { previous: 'enero' }),
+      }),
+    )
+    const shorter = { ...PACE, through_day: 30, previous_cents: PACE.previous_cents.slice(0, 2) }
+    expect(bandLine(compared(shorter), shorter)).toBe(
+      t('home.band.more', {
+        amount: 'RD$ 4,200',
+        reference: t('home.band.referenceShorter', { previous: 'enero', days: 2 }),
+      }),
+    )
+  })
+
+  it('gives the route the verdict\'s direction (about the same without a comparison)', () => {
+    expect(routeDirection(PACE)).toBe('up')
+    expect(routeDirection({ ...PACE, current_cents: [4_000_000] })).toBe('down')
+    expect(routeDirection({ ...PACE, average_months: 0 })).toBe('same')
   })
 })

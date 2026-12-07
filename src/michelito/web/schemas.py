@@ -712,7 +712,8 @@ class CategoryOut(BaseModel):
     id: int
     name: str
     kind: Kind
-    color: str | None  # None: the automatic color (by rank in the Summary)
+    color: str | None  # the user's pick; None: the automatic one (`auto_color`)
+    auto_color: str | None  # handed out by the server on the first use; None: unused so far
     hidden: bool
     builtin: bool
     builtin_key: str | None  # stable identity of a system category ("THIRD_PARTY")
@@ -727,6 +728,9 @@ class CategoryOut(BaseModel):
             name=c.name,
             kind=c.kind,
             color=c.color,
+            # Only expenses carry one: a category moved to income or transfer keeps the stored
+            # value (it would come back) but shows none.
+            auto_color=c.auto_color if c.kind == "expense" else None,
             hidden=c.hidden,
             builtin=c.builtin,
             builtin_key=c.builtin_key,

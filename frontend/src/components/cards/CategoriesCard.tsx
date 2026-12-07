@@ -1,9 +1,20 @@
-import { Link, useNavigate } from 'react-router'
+import { Link } from 'react-router'
+import { CategoryChip, SignedDifference } from '@/components/compare/VarianceRow'
 import { t } from '@/i18n'
-import type { Selection } from '@/lib/accountFilter'
+import { type Selection, transactionsHref } from '@/lib/accountFilter'
 import type { CategoryLine } from '@/lib/api'
-import { monthSpendingHref, type Slice, sliceHref, slices } from '@/lib/home'
-import { formatDop } from '@/lib/money'
+import {
+  type CategoryBar,
+  categoryBars,
+  colorFor,
+  customColors,
+  referenceLabel,
+} from '@/lib/categories'
+import { deltaText } from '@/lib/delta'
+import { monthSpendingHref } from '@/lib/home'
+import { usePace } from '@/lib/homeQueries'
+import { formatDop, unbreakableDop } from '@/lib/money'
+import { useCategories } from '@/lib/queries'
 import { Card, ROW_LINK } from './Card'
 
 interface CategoriesCardProps {
@@ -12,94 +23,105 @@ interface CategoriesCardProps {
   selection: Selection
 }
 
-const RADIUS = 40
-const STROKE = 16
-const CIRCUMFERENCE = 2 * Math.PI * RADIUS
-
-/** «Categories»: a donut with the top five and «Others»; each slice and each legend row opens
- * the month's expenses of that category. */
+/** «Categories»: the five with the most spending, each as a bar of this month in its colour with
+ * a tick at its usual (the habitual, or last month to the same day) and the difference. Each row
+ * opens the month's expenses of that category; the title, all of them. */
 export function CategoriesCard({ month, categories, selection }: CategoriesCardProps) {
-  const navigate = useNavigate()
-  const parts = slices(categories)
+  const pace = usePace(month, selection).data
+  const custom = customColors(useCategories().data ?? [])
+  const { basis, bars } = categoryBars(categories, pace)
+  // Without the pace only the habitual is a basis, and it names no month.
+  const reference = basis ? referenceLabel(basis, pace?.previous_month ?? month) : null
+  const ranking = categories.map((line) => line.category)
+  const scale = Math.max(0, ...bars.flatMap((bar) => [bar.cents, bar.usual ?? 0]))
   return (
     <Card
       id="categories"
       title={t('home.categories.title')}
       titleHref={monthSpendingHref(month, selection)}
     >
-      {parts.length === 0 ? (
+      {bars.length === 0 ? (
         <p className="text-[13px] text-muted-foreground">{t('home.categories.none')}</p>
       ) : (
-        <div className="@container"><div className="flex flex-col items-center gap-3 @xl:flex-row @xl:gap-10 @xl:px-6">
-          <svg
-            viewBox="0 0 100 100"
-            aria-hidden="true"
-            className="relative z-[2] size-[132px] shrink-0 -rotate-90"
-          >
-            {arcs(parts).map(({ slice, offset, length }) => (
-              <circle
-                key={slice.key}
-                data-slice={slice.label}
-                cx="50"
-                cy="50"
-                r={RADIUS}
-                fill="none"
-                stroke={slice.color}
-                strokeWidth={STROKE}
-                strokeDasharray={`${length} ${CIRCUMFERENCE - length}`}
-                strokeDashoffset={-offset}
-                className="cursor-pointer transition-opacity hover:opacity-80"
-                onClick={() => navigate(sliceHref(slice, month, selection))}
+        <ul className="flex flex-col gap-1">
+          {bars.map((bar) => (
+            <li key={bar.category}>
+              <BarRow
+                bar={bar}
+                color={colorFor(ranking, bar.category, custom)}
+                scale={scale}
+                reference={reference}
+                href={transactionsHref({ month, category: bar.category, kind: 'expense' }, selection)}
               />
-            ))}
-          </svg>
-          <ul className="flex w-full min-w-0 flex-col">
-            {parts.map((slice) => (
-              <li key={slice.key}>
-                <Link
-                  to={sliceHref(slice, month, selection)}
-                  aria-label={t('home.categories.slice', {
-                    category: slice.label,
-                    amount: formatDop(slice.cents),
-                  })}
-                  className={ROW_LINK}
-                >
-                  <span
-                    aria-hidden="true"
-                    className="size-2.5 shrink-0 rounded-full"
-                    style={{ background: slice.color }}
-                  />
-                  <span className="min-w-0 flex-1 truncate text-[13.5px]">{slice.label}</span>
-                  <span className="shrink-0 text-[13.5px] font-semibold whitespace-nowrap tabular-nums">
-                    {formatDop(slice.cents).replace('RD$ ', 'RD$ ')}
-                  </span>
-                  <span className="w-9 shrink-0 text-right text-[12px] text-muted-foreground tabular-nums">
-                    {t('home.categories.percent', { percent: Math.round(slice.share * 100) })}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </div></div>
+            </li>
+          ))}
+        </ul>
       )}
     </Card>
   )
 }
 
-interface Arc {
-  slice: Slice
-  offset: number
-  length: number
+interface BarRowProps {
+  bar: CategoryBar
+  color: string
+  scale: number
+  reference: string | null
+  href: string
 }
 
-/** Where each slice starts and how long it is along the circle (a hairline gap between them). */
-function arcs(parts: readonly Slice[]): Arc[] {
-  const gap = parts.length > 1 ? 0.8 : 0
-  let start = 0
-  return parts.map((slice) => {
-    const full = slice.share * CIRCUMFERENCE
-    const arc = { slice, offset: start, length: Math.max(full - gap, 0.5) }
-    start += full
-    return arc
-  })
+function BarRow({ bar, color, scale, reference, href }: BarRowProps) {
+  const share = (cents: number) => (scale > 0 ? Math.min(100, Math.max(0, (cents / scale) * 100)) : 0)
+  const amount = formatDop(bar.cents)
+  const comparison =
+    bar.usual !== null && bar.delta !== null && reference !== null
+      ? { usual: bar.usual, delta: bar.delta, reference }
+      : null
+  const name = comparison
+    ? t('compare.bars.label', {
+        label: bar.category,
+        amount,
+        delta: deltaText(comparison.delta),
+        reference: comparison.reference,
+        usual: formatDop(comparison.usual),
+      })
+    : t('compare.bars.only', { label: bar.category, amount })
+  return (
+    <Link
+      to={href}
+      aria-label={name}
+      data-category-bar={bar.category}
+      className={`${ROW_LINK} flex-col items-stretch gap-1.5 py-2`}
+    >
+      <span className="flex items-baseline justify-between gap-3">
+        <CategoryChip label={bar.category} color={color} />
+        <span className="shrink-0 font-heading text-[17px] font-semibold tracking-[0.02em] whitespace-nowrap tabular-nums">
+          {unbreakableDop(amount)}
+        </span>
+      </span>
+      <span aria-hidden="true" className="relative block h-2 rounded-[2px] bg-track">
+        <span
+          className="absolute inset-y-0 left-0 rounded-[2px]"
+          style={{ width: `${share(bar.cents)}%`, background: color }}
+        />
+        {comparison && (
+          <span
+            data-usual-tick=""
+            className="absolute -top-1 -bottom-1 w-0.5 -translate-x-1/2 rounded-full bg-foreground"
+            style={{ left: `clamp(1px, ${share(comparison.usual)}%, calc(100% - 1px))` }}
+          />
+        )}
+      </span>
+      {comparison && (
+        <span className="flex items-baseline justify-between gap-3">
+          <span className="min-w-0 truncate text-[12.5px] text-muted-foreground tabular-nums">
+            {unbreakableDop(t('compare.row.reference', {
+                reference: comparison.reference,
+                amount: formatDop(comparison.usual),
+              }))}
+          </span>
+          <SignedDifference delta={comparison.delta} className="text-[15px]" />
+        </span>
+      )}
+    </Link>
+  )
 }

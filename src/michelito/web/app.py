@@ -27,6 +27,7 @@ from michelito.analysis import (
     cash_activation,
     cash_box,
     catalog,
+    category_colors,
     changelog,
     ledger_store,
     links,
@@ -867,8 +868,22 @@ def create_app(
             return categories_out(conn)
 
     def categories_out(conn: sqlite3.Connection) -> list[CategoryOut]:
+        """Stores the automatic colours of the categories used for the first time
+        (`category_colors.new_colors`) before answering: after `load_flow`, never inside a
+        transaction (see its docstring), in one short one of its own."""
         known = catalog.load(conn)
-        views = categories_view.category_views(known, load_flow(conn, known), today().year)
+        movements = load_flow(conn, known)
+        if fresh := category_colors.new_colors(known, movements):
+            try:
+                with conn:
+                    catalog.set_auto_colors(conn, fresh)
+            except sqlite3.OperationalError:
+                # Another writer holds the database (a sync, an import): answer with what is
+                # stored; the next read hands the colours out.
+                LOG.warning("automatic category colours not stored: the database is busy")
+            else:
+                known = catalog.load(conn)
+        views = categories_view.category_views(known, movements, today().year)
         return [CategoryOut.of(v) for v in views]
 
     def category_out(conn: sqlite3.Connection, category_id: int) -> CategoryOut:

@@ -88,6 +88,8 @@ def test_a_row_needs_to_exist_as_it_was_left() -> None:
 def test_category_name_color_and_hidden_are_not_changes() -> None:
     before = {"id": 9, "name": "Travel", "kind": "expense", "color": None, "hidden": 0}
     assert changed_columns("categories", before, {**before, "name": "Trips", "hidden": 1}) == ()
+    # The automatic colour (`analysis.category_colors`) is written on read, not by the user.
+    assert changed_columns("categories", before, {**before, "auto_color": "#1F4FD8"}) == ()
     assert changed_columns("categories", before, {**before, "kind": "income"}) == ("kind",)
 
 

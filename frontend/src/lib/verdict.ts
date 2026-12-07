@@ -2,8 +2,9 @@
 // day, without one-off expenses; the secondary comparisons and the categories that moved most.
 import { t } from '@/i18n'
 import { type Selection, transactionsHref } from './accountFilter'
-import { type Delta, spendingDelta } from './delta'
+import { type Delta, type Direction, spendingDelta } from './delta'
 import type { CategoryPace, Pace } from './homeQueries'
+import { formatDop } from './money'
 import { monthName } from './months'
 
 /** Through this day of a month in progress the comparison is flagged as early. */
@@ -52,17 +53,88 @@ export function verdictHeadline(found: Verdict, pace: Pace): string {
   }
 }
 
-/** What the headline compares with: last month up to today's day number; the whole of it
- * once the month is over, and also (said as such) when last month is shorter than that day
- * number (the 30th of March against a February of 28 days). */
-export function againstText(
-  pace: Pick<Pace, 'finished' | 'through_day' | 'previous_month' | 'previous_cents'>,
-): string {
+/** The destination band's headline: the direction and the amount against last month to the
+ * same day («Vas RD$ 4,200 arriba»); the plain headline when there is nothing to compare. */
+export function bandHeadline(found: Verdict, pace: Pace): string {
+  if (found.kind !== 'compared') return verdictHeadline(found, pace)
+  const amount = formatDop(Math.abs(found.delta.cents))
+  switch (found.delta.direction) {
+    case 'down':
+      return pace.finished ? t('home.band.belowWhole', { amount }) : t('home.band.below', { amount })
+    case 'up':
+      return pace.finished ? t('home.band.aboveWhole', { amount }) : t('home.band.above', { amount })
+    default:
+      return pace.finished ? t('home.band.sameWhole') : t('home.band.same')
+  }
+}
+
+/** The category that pushed the month most in the direction of its difference (up: the largest
+ * rise; down: the largest drop), also when that difference is small enough to be «about the
+ * same»; null when the month is exactly even or none moved that way. */
+export function mainDriver(found: Verdict, lines: readonly CategoryPace[]): string | null {
+  if (found.kind !== 'compared' || found.delta.cents === 0) return null
+  const direction: Direction = found.delta.cents > 0 ? 'up' : 'down'
+  return movers(lines, lines.length).find((mover) => mover.delta.direction === direction)?.category ?? null
+}
+
+/** The plain line under the band's headline: by how much against last month to the same day
+ * («RD$ 2,344 more than November to the 4th»), «almost even» when that is about the same, and the
+ * category behind it when known. Only for a comparison. */
+export function bandLine(found: Extract<Verdict, { kind: 'compared' }>, pace: Pace): string {
+  const reference = referenceText(pace)
+  const cents = found.delta.cents
+  const amount = formatDop(Math.abs(cents))
+  let line =
+    cents > 0
+      ? t('home.band.more', { amount, reference })
+      : cents < 0
+        ? t('home.band.less', { amount, reference })
+        : t('home.band.even', { reference })
+  if (found.delta.direction === 'same' && cents !== 0) line = t('home.band.almost', { line })
+  const category = mainDriver(found, pace.categories)
+  return capitalized(category === null ? line : t('home.band.driver', { line, category }))
+}
+
+/** The direction the month's route is drawn in: the verdict's, «about the same» without one. */
+export function routeDirection(pace: Pace): Direction {
+  const found = verdict(pace)
+  return found.kind === 'compared' ? found.delta.direction : 'same'
+}
+
+type AgainstPace = Pick<Pace, 'finished' | 'through_day' | 'previous_month' | 'previous_cents'>
+
+/** Which part of last month the comparison covers: up to today's day number; the whole of it
+ * once the month is over, and also when last month is shorter than that day number (the 30th
+ * of March against a February of 28 days). */
+function againstSpan(pace: AgainstPace): 'day' | 'whole' | 'shorter' {
+  if (pace.finished) return 'whole'
+  return pace.through_day > pace.previous_cents.length ? 'shorter' : 'day'
+}
+
+/** What the headline compares with, said as such («against January to the 20th»). */
+export function againstText(pace: AgainstPace): string {
   const previous = monthName(pace.previous_month)
-  if (pace.finished) return t('home.verdict.againstWhole', { previous })
-  const days = pace.previous_cents.length
-  if (pace.through_day > days) return t('home.verdict.againstShorter', { previous, days })
-  return t('home.verdict.against', { previous, day: pace.through_day })
+  switch (againstSpan(pace)) {
+    case 'whole':
+      return t('home.verdict.againstWhole', { previous })
+    case 'shorter':
+      return t('home.verdict.againstShorter', { previous, days: pace.previous_cents.length })
+    default:
+      return t('home.verdict.against', { previous, day: pace.through_day })
+  }
+}
+
+/** The same reference as a noun phrase for the band's line («January to the 20th»). */
+function referenceText(pace: AgainstPace): string {
+  const previous = monthName(pace.previous_month)
+  switch (againstSpan(pace)) {
+    case 'whole':
+      return t('home.band.referenceWhole', { previous })
+    case 'shorter':
+      return t('home.band.referenceShorter', { previous, days: pace.previous_cents.length })
+    default:
+      return t('home.band.reference', { previous, day: pace.through_day })
+  }
 }
 
 /** The first days of a month in progress: too little spent for the comparison to mean much. */

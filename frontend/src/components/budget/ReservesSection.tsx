@@ -111,7 +111,7 @@ function Suggestions({ items }: { items: ReserveSuggestion[] }) {
           <li
             key={item.key}
             aria-label={item.name}
-            className="flex flex-col gap-2 rounded-xl border border-primary/30 bg-[#F6FAF8] px-3 py-2"
+            className="flex flex-col gap-2 rounded-xl border border-primary/30 bg-down-soft px-3 py-2"
           >
             <p className="text-sm text-foreground">
               {suggestionText(item).replace(/RD\$ /g, 'RD$\u00a0')}

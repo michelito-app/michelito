@@ -64,9 +64,15 @@ test.describe('the review list and the categories table', () => {
     await fakeReview(page, 7)
     await page.goto(`/?month=${FEBRUARY}`)
     const count = page.locator('[data-card="review"]')
-    await expect(count.getByTestId('review-count')).toHaveText(t('home.review.count', { count: 7 }))
-    await expect(count).toContainText('COMERCIO INVENTADO 1')
-    await count.getByRole('link', { name: t('home.review.title') }).click()
+    // The count itself is the heading and the card's link: no «To review» label above it.
+    const heading = count.getByRole('heading', { level: 2 })
+    await expect(heading).toHaveText(t('home.review.count', { count: 7 }))
+    await expect(heading.getByTestId('review-count')).toHaveAccessibleName(t('home.review.count', { count: 7 }))
+    await expect(count).not.toContainText(t('home.review.title'))
+    // The bank's capitals read as a name; the original stays in the title.
+    await expect(count.getByTitle('COMERCIO INVENTADO 1')).toHaveText('Comercio Inventado 1') // spanish-data: the made-up merchant, title-cased
+    await expect(count).not.toContainText('COMERCIO INVENTADO 1')
+    await count.getByTestId('review-count').click()
     await expect(page).toHaveURL(`/review?month=${FEBRUARY}`)
     const card = reviewCard(page)
     await expect(card).toContainText(t('review.cardTitle', { count: 7 }))

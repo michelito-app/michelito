@@ -202,7 +202,7 @@ function FilterFields({ filters, categories, onChange, hasProvisional }: FilterF
           onClick={() => onChange({ shared: null })}
           aria-label={t('transactions.filters.removeShared')}
           className={cn(
-            'flex h-11 items-center gap-1.5 rounded-xl border border-primary/40 bg-[#F6FAF8] px-3 text-sm font-semibold text-primary',
+            'flex h-11 items-center gap-1.5 rounded-xl border border-primary/40 bg-down-soft px-3 text-sm font-semibold text-primary',
             FOCUS,
           )}
         >

@@ -1,3 +1,4 @@
+import sqlite3
 from contextlib import closing
 from datetime import date
 from pathlib import Path
@@ -6,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from michelito import db
+from michelito.analysis import catalog, category_colors
 from michelito.analysis import categories as cat
 from michelito.web.app import create_app
 from tests.helpers import shown_name
@@ -53,6 +55,7 @@ class TestList:
             "name",
             "kind",
             "color",
+            "auto_color",
             "hidden",
             "builtin",
             "builtin_key",
@@ -217,3 +220,92 @@ class TestPreview:
         assert bad.status_code == 422
         missing = client.post("/api/categories/9999/preview", json={"keywords": []}, headers=WRITE)
         assert missing.status_code == 404
+
+
+class TestAutoColors:
+    """A used expense category takes a palette colour on its first read and keeps it
+    (`analysis.category_colors`); the user's pick wins while set."""
+
+    @staticmethod
+    def _stored(db_path: Path) -> dict[int, str | None]:
+        with closing(db.connect(db_path)) as conn:
+            return {row[0]: row[1] for row in conn.execute("SELECT id, auto_color FROM categories")}
+
+    def test_used_expense_categories_get_distinct_palette_colours(
+        self, client: TestClient, db_path: Path
+    ) -> None:
+        body = client.get("/api/categories").json()
+        coloured = [c for c in body if c["auto_color"] is not None]
+        assert len(coloured) >= 2  # noqa: PLR2004
+        assert all(c["kind"] == "expense" for c in coloured)
+        assert len({c["auto_color"] for c in coloured}) == len(coloured)
+        assert {c["auto_color"] for c in coloured} <= set(category_colors.PALETTE)
+        assert _by_name(client, shown_name(cat.GROCERIES))["auto_color"] is not None
+        # Persisted, and the same on the next read.
+        assert self._stored(db_path) == {c["id"]: c["auto_color"] for c in body}
+        assert client.get("/api/categories").json() == body
+
+    def test_a_category_that_stops_being_an_expense_shows_no_automatic_colour(
+        self, client: TestClient, db_path: Path
+    ) -> None:
+        grocery = _by_name(client, shown_name(cat.GROCERIES))
+        assert grocery["auto_color"] is not None
+        with closing(db.connect(db_path)) as conn, conn:
+            conn.execute("UPDATE categories SET kind = 'income' WHERE id = ?", (grocery["id"],))
+        assert _by_name(client, shown_name(cat.GROCERIES))["auto_color"] is None
+
+    def test_a_locked_database_still_answers_without_the_new_colours(
+        self, client: TestClient, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        def locked(*_args: object) -> None:
+            raise sqlite3.OperationalError("database is locked")
+
+        monkeypatch.setattr(catalog, "set_auto_colors", locked)
+        response = client.get("/api/categories")
+        assert response.status_code == 200  # noqa: PLR2004
+        assert all(c["auto_color"] is None for c in response.json())
+
+    def test_unused_and_non_expense_categories_get_none(self, client: TestClient) -> None:
+        body = client.get("/api/categories").json()
+        assert all(c["auto_color"] is None for c in body if c["kind"] != "expense")
+        assert _by_name(client, shown_name(cat.PETS))["auto_color"] is None
+
+    def test_an_assigned_colour_never_changes(self, client: TestClient, db_path: Path) -> None:
+        grocery = _by_name(client, shown_name(cat.GROCERIES))["id"]
+        with closing(db.connect(db_path)) as conn, conn:
+            conn.execute("UPDATE categories SET auto_color = NULL")
+            conn.execute(
+                "UPDATE categories SET auto_color = ? WHERE id = ?",
+                (category_colors.PALETTE[5], grocery),
+            )
+        body = client.get("/api/categories").json()
+        assert (
+            next(c for c in body if c["id"] == grocery)["auto_color"]
+            == (category_colors.PALETTE[5])
+        )
+        others = [c["auto_color"] for c in body if c["auto_color"] and c["id"] != grocery]
+        assert category_colors.PALETTE[5] not in others
+
+    def test_the_users_colour_wins_and_clearing_it_brings_the_auto_one_back(
+        self, client: TestClient
+    ) -> None:
+        grocery = _by_name(client, shown_name(cat.GROCERIES))
+        path = f"/api/categories/{grocery['id']}"
+        picked = client.patch(path, json={"color": "#C2702E"}, headers=WRITE).json()
+        assert (picked["color"], picked["auto_color"]) == ("#C2702E", grocery["auto_color"])
+        cleared = client.patch(path, json={"color": None}, headers=WRITE).json()
+        assert (cleared["color"], cleared["auto_color"]) == (None, grocery["auto_color"])
+
+    def test_a_user_coloured_category_takes_no_auto_colour_and_its_colour_is_avoided(
+        self, client: TestClient, db_path: Path
+    ) -> None:
+        grocery = _by_name(client, shown_name(cat.GROCERIES))["id"]
+        with closing(db.connect(db_path)) as conn, conn:
+            conn.execute("UPDATE categories SET auto_color = NULL")
+            conn.execute(
+                "UPDATE categories SET color = ? WHERE id = ?",
+                (category_colors.PALETTE[0], grocery),
+            )
+        body = client.get("/api/categories").json()
+        assert next(c for c in body if c["id"] == grocery)["auto_color"] is None
+        assert category_colors.PALETTE[0] not in {c["auto_color"] for c in body}

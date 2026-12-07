@@ -45,10 +45,18 @@ const ICON = {
   'aria-hidden': true,
 } as const
 
+/** Where an item lives: the four main sections (the phone's bar), the money sections, or
+ * settings and data. */
+type NavGroup = 'main' | 'money' | 'data'
+
 interface NavItem {
   to: string
   label: string
   icon: ReactNode
+  group: NavGroup
+  /** The route colour of a main section (a CSS variable): its band in the bar, its icon in the
+   * sidebar. */
+  route?: string
 }
 
 const NAV: NavItem[] = [
@@ -63,11 +71,8 @@ const NAV: NavItem[] = [
         <rect x="3" y="16" width="7" height="5" rx="1.5" />
       </svg>
     ),
-  },
-  {
-    to: '/budget',
-    label: t('shell.nav.budget'),
-    icon: <PiggyBank size={18} strokeWidth={2} aria-hidden="true" />,
+    group: 'main',
+    route: 'var(--route-red)',
   },
   {
     to: '/transactions',
@@ -80,41 +85,52 @@ const NAV: NavItem[] = [
         <circle cx="4" cy="18" r="1" />
       </svg>
     ),
+    group: 'main',
+    route: 'var(--route-mango-ink)',
   },
   {
-    to: '/pending',
-    label: t('shell.nav.pending'),
-    icon: <HandCoins size={18} strokeWidth={2} aria-hidden="true" />,
-  },
-  {
-    to: '/shared',
-    label: t('shell.nav.shared'),
-    icon: <Users size={18} strokeWidth={2} aria-hidden="true" />,
-  },
-  {
-    to: '/tags',
-    label: t('tags.nav'),
-    icon: <Tags size={18} strokeWidth={2} aria-hidden="true" />,
-  },
-  {
-    to: '/investments',
-    label: t('shell.nav.investments'),
-    icon: <Sprout size={18} strokeWidth={2} aria-hidden="true" />,
-  },
-  {
-    to: '/recurring',
-    label: t('shell.nav.recurring'),
-    icon: <Repeat size={18} strokeWidth={2} aria-hidden="true" />,
-  },
-  {
-    to: '/installments',
-    label: t('shell.nav.installments'),
-    icon: <CalendarRange size={18} strokeWidth={2} aria-hidden="true" />,
+    to: '/budget',
+    label: t('shell.nav.budget'),
+    icon: <PiggyBank size={18} strokeWidth={2} aria-hidden="true" />,
+    group: 'main',
+    route: 'var(--route-green)',
   },
   {
     to: '/reports',
     label: t('shell.nav.reports'),
     icon: <ChartColumn size={18} strokeWidth={2} aria-hidden="true" />,
+    group: 'main',
+    route: 'var(--route-blue)',
+  },
+  {
+    to: '/pending',
+    label: t('shell.nav.pending'),
+    icon: <HandCoins size={18} strokeWidth={2} aria-hidden="true" />,
+    group: 'money',
+  },
+  {
+    to: '/shared',
+    label: t('shell.nav.shared'),
+    icon: <Users size={18} strokeWidth={2} aria-hidden="true" />,
+    group: 'money',
+  },
+  {
+    to: '/investments',
+    label: t('shell.nav.investments'),
+    icon: <Sprout size={18} strokeWidth={2} aria-hidden="true" />,
+    group: 'money',
+  },
+  {
+    to: '/recurring',
+    label: t('shell.nav.recurring'),
+    icon: <Repeat size={18} strokeWidth={2} aria-hidden="true" />,
+    group: 'money',
+  },
+  {
+    to: '/installments',
+    label: t('shell.nav.installments'),
+    icon: <CalendarRange size={18} strokeWidth={2} aria-hidden="true" />,
+    group: 'money',
   },
   {
     to: '/accounts',
@@ -125,16 +141,25 @@ const NAV: NavItem[] = [
         <path d="M2 10h20M6 15h4" />
       </svg>
     ),
+    group: 'money',
+  },
+  {
+    to: '/tags',
+    label: t('tags.nav'),
+    icon: <Tags size={18} strokeWidth={2} aria-hidden="true" />,
+    group: 'data',
   },
   {
     to: '/categories',
     label: t('shell.nav.categories'),
     icon: <Shapes size={18} strokeWidth={2} aria-hidden="true" />,
+    group: 'data',
   },
   {
     to: '/log',
     label: t('shell.nav.log'),
     icon: <History size={18} strokeWidth={2} aria-hidden="true" />,
+    group: 'data',
   },
 ]
 
@@ -144,6 +169,7 @@ const IMPORT_NAV: NavItem = {
   to: '/import',
   label: t('shell.nav.import'),
   icon: <FileUp size={18} strokeWidth={2} aria-hidden="true" />,
+  group: 'data',
 }
 
 // Only in hosted mode: the account and its devices.
@@ -151,6 +177,7 @@ const SETTINGS_NAV: NavItem = {
   to: '/settings',
   label: t('auth.shell.settings'),
   icon: <Settings size={18} strokeWidth={2} aria-hidden="true" />,
+  group: 'data',
 }
 
 /** The footnote under the menu: where the data lives in each mode. */
@@ -171,29 +198,64 @@ function ModeNote({ demo, hosted }: { demo: boolean; hosted: boolean }) {
   )
 }
 
-function Logo({ name }: { name: string }) {
+/** The mark: an ink route plate with the month's route in mango and today's stop. Compact on a
+ * phone, where it heads the page (there is no sidebar). */
+function Logo({ name, compact = false }: { name: string; compact?: boolean }) {
+  const size = compact ? 22 : 28
   return (
-    <div className="flex items-center gap-2.5 px-3 pt-1 pb-6">
-      <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
-        <rect width="28" height="28" rx="8" fill="#1F6F5C" />
+    <div className={cn('flex items-center', compact ? 'gap-2' : 'gap-2.5 px-3 pt-1 pb-6')}>
+      <svg width={size} height={size} viewBox="0 0 28 28" aria-hidden="true">
+        <rect width="28" height="28" rx="6" fill="var(--band)" />
         <path
-          d="M8 18l5-6 4 3 4-6"
-          stroke="#FFFFFF"
-          strokeWidth="2.2"
+          d="M6 19l5-6 4 3 5-7"
+          stroke="var(--route-mango)"
+          strokeWidth="2.4"
           fill="none"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
+        <circle cx="20" cy="9" r="2.6" fill="var(--band)" stroke="var(--band-foreground)" strokeWidth="1.6" />
       </svg>
-      <span className="text-[17px] font-bold tracking-tight">{name}</span>
+      <span
+        className={cn(
+          'font-heading font-extrabold tracking-wide uppercase',
+          compact ? 'text-[17px] leading-none' : 'text-[20px]',
+        )}
+      >
+        {name}
+      </span>
     </div>
   )
 }
 
-/** The phone's bottom bar: these four in this order, then "More" with the rest. */
-const BAR_PATHS = ['/', '/transactions', '/budget', '/reports']
-const BAR_LABELS: Record<string, string> = {
-  '/transactions': t('shell.nav.barTransactions'),
+/** The heading of a group of sections, in the sidebar and in the «More» sheet. */
+const GROUP_LABEL: Record<Exclude<NavGroup, 'main'>, string> = {
+  money: t('shell.nav.groupMoney'),
+  data: t('shell.nav.groupData'),
+}
+const GROUP_HEADING =
+  'px-3 pt-5 pb-1.5 font-heading text-[13px] font-bold tracking-[0.08em] text-muted-foreground uppercase'
+
+/** A sidebar link: the main sections paint their icon in their route colour when active. */
+function SideLink({ item, navMonth }: { item: NavItem; navMonth: string | null }) {
+  const { to, label, icon, route } = item
+  return (
+    <NavLink
+      to={navHref(to, navMonth)}
+      end={to === '/'}
+      className={({ isActive }) =>
+        cn(
+          'flex min-h-11 items-center gap-3 rounded-md px-3 text-sm no-underline',
+          FOCUS,
+          isActive ? 'bg-secondary font-semibold text-foreground' : 'font-medium text-ink-2 hover:bg-muted',
+        )
+      }
+      style={({ isActive }) => (isActive && route ? { ['--nav-icon' as string]: route } : undefined)}
+    >
+      <span className="text-[var(--nav-icon,currentColor)]">{icon}</span>
+      {label}
+    </NavLink>
+  )
 }
 
 /** Sidebar + content; on phones (below `md`) a bottom bar replaces the sidebar. While Summary or Transactions
@@ -232,29 +294,33 @@ export function AppShell() {
         className="flex max-w-full max-md:hidden flex-[1_1_232px] flex-col gap-1 border-r border-border bg-card px-4 py-6"
       >
         <Logo name={productName(mode)} />
-        {nav.map(({ to, label, icon }) => (
-          <NavLink
-            key={to}
-            to={navHref(to, navMonth)}
-            end={to === '/'}
-            className={({ isActive }) =>
-              cn(
-                'flex min-h-11 items-center gap-3 rounded-[10px] px-3 text-sm no-underline',
-                isActive
-                  ? 'bg-secondary font-semibold text-secondary-foreground'
-                  : 'font-medium text-ink-2 hover:bg-muted',
-              )
-            }
-          >
-            {icon}
-            {label}
-          </NavLink>
+        {nav
+          .filter((item) => item.group === 'main')
+          .map((item) => (
+            <SideLink key={item.to} item={item} navMonth={navMonth} />
+          ))}
+        {(['money', 'data'] as const).map((group) => (
+          // A labelled group, not a heading: the page's own h1 stays the first heading.
+          <div key={group} role="group" aria-labelledby={`nav-group-${group}`} className="flex flex-col gap-1">
+            <span id={`nav-group-${group}`} className={GROUP_HEADING}>
+              {GROUP_LABEL[group]}
+            </span>
+            {nav
+              .filter((item) => item.group === group)
+              .map((item) => (
+                <SideLink key={item.to} item={item} navMonth={navMonth} />
+              ))}
+          </div>
         ))}
         <div className="mt-auto flex items-center gap-2 px-3 pt-4 text-xs text-muted-foreground">
           <ModeNote demo={demo} hosted={hosted} />
         </div>
       </nav>
-      <main className="flex min-w-0 flex-[999_1_560px] flex-col gap-6 px-4 pt-6 pb-12 max-md:pb-[calc(var(--bottom-bar)+env(safe-area-inset-bottom)+1.5rem)] sm:px-10 sm:pt-8">
+      <main className="flex min-w-0 flex-[999_1_560px] flex-col gap-6 px-4 pt-3 pb-12 max-md:pb-[calc(var(--bottom-bar)+env(safe-area-inset-bottom)+1.5rem)] sm:px-10 md:pt-8">
+        {/* The wordmark on a phone, small and above the page: the sidebar that carries it is hidden. */}
+        <div data-testid="phone-wordmark" className="-mb-3 md:hidden">
+          <Logo name={productName(mode)} compact />
+        </div>
         <OfflineBanner />
         <ErrorBoundary resetKey={`${pathname}${search}`} fallback={(error) => <CrashScreen error={error} />}>
           <Outlet context={context} />
@@ -283,15 +349,22 @@ interface BottomBarProps {
 }
 
 const BAR_ITEM =
-  'flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-[10px] px-0.5 text-[10.5px] leading-tight tracking-tight no-underline'
+  'relative flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 pt-1 font-heading text-[13px] leading-tight tracking-[0.01em] no-underline'
 
-/** Phone navigation, fixed at the bottom (above the home indicator): Summary, Transactions,
- * Budget, Reports and "More", a sheet with the other sections. */
+/** The route band over the active bar item: the section's colour (ink for «More»). */
+function RouteBand({ color }: { color: string }) {
+  return (
+    <span aria-hidden="true" className="absolute inset-x-2 top-0 h-[3px] rounded-b-sm" style={{ background: color }} />
+  )
+}
+
+/** Phone navigation, fixed at the bottom (above the home indicator): the four main sections,
+ * each with its route colour, and "More", a sheet with the other sections in two groups. */
 function BottomBar({ nav, navMonth, demo, hosted }: BottomBarProps) {
   const [open, setOpen] = useState(false)
   const { pathname } = useLocation()
-  const main = BAR_PATHS.flatMap((path) => nav.filter((item) => item.to === path))
-  const rest = nav.filter((item) => !BAR_PATHS.includes(item.to))
+  const main = nav.filter((item) => item.group === 'main')
+  const rest = nav.filter((item) => item.group !== 'main')
   const inRest = rest.some((item) => pathname === item.to || pathname.startsWith(`${item.to}/`))
   return (
     <>
@@ -300,24 +373,23 @@ function BottomBar({ nav, navMonth, demo, hosted }: BottomBarProps) {
         data-bottom-bar=""
         className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] md:hidden"
       >
-        <ul className="flex h-[calc(var(--bottom-bar)-1px)] items-stretch gap-1 px-1.5 py-1.5">
-          {main.map(({ to, label, icon }) => (
+        <ul className="flex h-[calc(var(--bottom-bar)-1px)] items-stretch gap-1 px-1.5 pb-1.5">
+          {main.map(({ to, label, icon, route }) => (
             <li key={to} className="flex min-w-0 flex-1">
               <NavLink
                 to={navHref(to, navMonth)}
                 end={to === '/'}
                 className={({ isActive }) =>
-                  cn(
-                    BAR_ITEM,
-                    FOCUS,
-                    isActive
-                      ? 'bg-secondary font-semibold text-secondary-foreground'
-                      : 'font-medium text-ink-2',
-                  )
+                  cn(BAR_ITEM, FOCUS, isActive ? 'font-semibold text-foreground' : 'font-medium text-ink-2')
                 }
               >
-                {icon}
-                <span className="max-w-full truncate">{BAR_LABELS[to] ?? label}</span>
+                {({ isActive }) => (
+                  <>
+                    {isActive && route && <RouteBand color={route} />}
+                    {icon}
+                    <span className="max-w-full truncate">{label}</span>
+                  </>
+                )}
               </NavLink>
             </li>
           ))}
@@ -332,11 +404,10 @@ function BottomBar({ nav, navMonth, demo, hosted }: BottomBarProps) {
                 BAR_ITEM,
                 FOCUS,
                 'w-full cursor-pointer',
-                inRest
-                  ? 'bg-secondary font-semibold text-secondary-foreground'
-                  : 'font-medium text-ink-2',
+                inRest ? 'font-semibold text-foreground' : 'font-medium text-ink-2',
               )}
             >
+              {inRest && <RouteBand color="var(--foreground)" />}
               <Ellipsis size={18} strokeWidth={2} aria-hidden="true" />
               <span className="max-w-full truncate">{t('shell.nav.more')}</span>
             </button>
@@ -345,28 +416,35 @@ function BottomBar({ nav, navMonth, demo, hosted }: BottomBarProps) {
       </nav>
       {open && (
         <BottomSheet title={t('shell.nav.moreTitle')} onClose={() => setOpen(false)}>
-          <ul className="grid grid-cols-2 gap-1.5">
-            {rest.map(({ to, label, icon }) => (
-              <li key={to} className="flex min-w-0">
-                <NavLink
-                  to={navHref(to, navMonth)}
-                  onClick={() => setOpen(false)}
-                  className={({ isActive }) =>
-                    cn(
-                      'flex min-h-11 w-full min-w-0 items-center gap-3 rounded-[10px] border border-border px-3 text-sm no-underline',
-                      FOCUS,
-                      isActive
-                        ? 'bg-secondary font-semibold text-secondary-foreground'
-                        : 'font-medium text-ink-2',
-                    )
-                  }
-                >
-                  {icon}
-                  <span className="truncate">{label}</span>
-                </NavLink>
-              </li>
-            ))}
-          </ul>
+          {(['money', 'data'] as const).map((group) => (
+            <section key={group} className="flex flex-col gap-1.5">
+              <h3 className="font-heading text-[13px] font-bold tracking-[0.08em] text-muted-foreground uppercase">
+                {GROUP_LABEL[group]}
+              </h3>
+              <ul className="grid grid-cols-2 gap-1.5">
+                {rest
+                  .filter((item) => item.group === group)
+                  .map(({ to, label, icon }) => (
+                    <li key={to} className="flex min-w-0">
+                      <NavLink
+                        to={navHref(to, navMonth)}
+                        onClick={() => setOpen(false)}
+                        className={({ isActive }) =>
+                          cn(
+                            'flex min-h-11 w-full min-w-0 items-center gap-3 rounded-md border border-border px-3 text-sm no-underline',
+                            FOCUS,
+                            isActive ? 'bg-secondary font-semibold text-foreground' : 'font-medium text-ink-2',
+                          )
+                        }
+                      >
+                        {icon}
+                        <span className="truncate">{label}</span>
+                      </NavLink>
+                    </li>
+                  ))}
+              </ul>
+            </section>
+          ))}
           <p className="flex items-center gap-2 text-xs text-muted-foreground">
             <ModeNote demo={demo} hosted={hosted} />
           </p>

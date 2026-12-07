@@ -23,7 +23,7 @@ export function DismissedSection({ items }: DismissedSectionProps) {
         aria-controls={listId}
         onClick={() => setOpen((value) => !value)}
         className={cn(
-          'flex min-h-14 w-full cursor-pointer items-center justify-between gap-3 px-4 text-left transition-colors hover:bg-[#FAFAF8] sm:px-5',
+          'flex min-h-14 w-full cursor-pointer items-center justify-between gap-3 px-4 text-left transition-colors hover:bg-surface-sunken sm:px-5',
           FOCUS,
           'focus-visible:ring-inset',
         )}
@@ -43,7 +43,7 @@ export function DismissedSection({ items }: DismissedSectionProps) {
         />
       </button>
       {open && (
-        <ul id={listId} className="border-t border-[#EFEFEA]">
+        <ul id={listId} className="border-t border-border">
           {items.map((item) => (
             <DismissedRow key={`${item.merchant}|${item.currency}`} item={item} />
           ))}
@@ -56,7 +56,7 @@ export function DismissedSection({ items }: DismissedSectionProps) {
 function DismissedRow({ item }: { item: RecurringItem }) {
   const mark = useMarkRecurring()
   return (
-    <li className="flex flex-col gap-2 border-b border-[#F2F2EE] px-4 py-3 last:border-b-0 sm:px-5">
+    <li className="flex flex-col gap-2 border-b border-divider px-4 py-3 last:border-b-0 sm:px-5">
       <div className="flex items-center justify-between gap-3">
         <span className="flex min-w-0 flex-col gap-0.5">
           <span className="text-sm font-semibold text-ink-2 [overflow-wrap:anywhere]">
@@ -72,7 +72,7 @@ function DismissedRow({ item }: { item: RecurringItem }) {
           disabled={mark.isPending}
           onClick={() => mark.mutate(statusBody(item, null))}
           className={cn(
-            'inline-flex min-h-11 shrink-0 cursor-pointer items-center rounded-xl border border-[#D6D6D0] bg-card px-3.5 text-sm font-semibold text-ink-2 transition-colors hover:bg-muted disabled:cursor-default disabled:opacity-60',
+            'inline-flex min-h-11 shrink-0 cursor-pointer items-center rounded-xl border border-input bg-card px-3.5 text-sm font-semibold text-ink-2 transition-colors hover:bg-muted disabled:cursor-default disabled:opacity-60',
             FOCUS,
           )}
         >

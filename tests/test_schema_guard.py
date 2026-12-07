@@ -18,8 +18,8 @@ from michelito import db
 # migrations, so without it the change never reaches the databases that already exist), then
 # record the new pair here. (A step that only changes rows does not show here: it needs its new
 # version all the same.)
-VERSION = 36
-FINGERPRINT = "091ba96f75bfd915619c842238ed174e22b457bc30bc1443163f518b6c716594"
+VERSION = 37
+FINGERPRINT = "81b08dea206083c9a9e65e16f7a4ddecc5403eed1e53c325d311a8e62a073cda"
 
 
 def _fingerprint(conn: sqlite3.Connection) -> str:

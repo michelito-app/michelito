@@ -22,7 +22,7 @@ export function GroupTimeline({ items, onOpen, onLink }: GroupTimelineProps) {
     <section aria-label={t('shared.group.timeline')} className="flex flex-col">
       {byMonth(items).map((block) => (
         <div key={block.month} role="group" aria-label={monthTitle(block.month)}>
-          <h3 className="sticky top-0 z-10 -mx-4 border-b border-[#EFEFEA] bg-[#FAFAF8] px-4 py-1.5 text-xs font-semibold tracking-[0.04em] text-muted-foreground uppercase sm:mx-0 sm:rounded-lg">
+          <h3 className="sticky top-0 z-10 -mx-4 border-b border-border bg-surface-sunken px-4 py-1.5 text-xs font-semibold tracking-[0.04em] text-muted-foreground uppercase sm:mx-0 sm:rounded-lg">
             {monthTitle(block.month)}
           </h3>
           <ul className="flex flex-col">

@@ -14,7 +14,7 @@ import { useDeleteInsight, useInsights, useSaveInsight } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 
 const SMALL = 'h-10 rounded-xl px-4 text-sm font-semibold'
-const SECONDARY = cn(SMALL, 'border-[#D6D6D0] bg-card text-ink-2')
+const SECONDARY = cn(SMALL, 'border-input bg-card text-ink-2')
 
 interface InsightsSectionProps {
   /** The months it covers (Reports' breakdown passes the month in view alone). */

@@ -489,6 +489,6 @@ describe('byMovement', () => {
 describe('provisionalNote', () => {
   it('says how much of the month is still without a statement, only when there is some', () => {
     expect(provisionalNote(0)).toBeNull()
-    expect(provisionalNote(175000)).toBe('RD$ 1,750 aún sin estado') // spanish-ui
+    expect(provisionalNote(175000)).toBe('RD$ 1,750 por confirmar con el banco') // spanish-ui
   })
 })

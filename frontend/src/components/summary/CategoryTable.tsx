@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { t } from '@/i18n'
 import { type Selection, transactionsHref } from '@/lib/accountFilter'
 import type { CategoryLine } from '@/lib/api'
-import { categoryColor, customColors } from '@/lib/categories'
+import { colorFor, customColors } from '@/lib/categories'
 import { useCategories } from '@/lib/queries'
 import { formatDop } from '@/lib/money'
 import { barWidth, CATEGORY_LIMIT, categoryDiff, splitTop } from '@/lib/summary'
@@ -26,7 +26,7 @@ export function CategoryTable({ month, categories, selection = null }: CategoryT
   const [all, setAll] = useState(false)
   const max = Math.max(0, ...categories.map((c) => c.amount_cents))
   const custom = customColors(useCategories().data ?? [])
-  // They already come from most to least spending; the colour comes from that position.
+  // They already come from most to least spending; each keeps its fixed colour (grey while loading).
   const { shown, rest } = splitTop(categories, CATEGORY_LIMIT, all)
   return (
     <section
@@ -49,7 +49,7 @@ export function CategoryTable({ month, categories, selection = null }: CategoryT
             aria-hidden="true"
             className={cn(
               GRID,
-              'hidden border-b border-[#EFEFEA] px-6 py-2 text-xs font-semibold tracking-[0.04em] text-muted-foreground uppercase @xl:grid',
+              'hidden border-b border-border px-6 py-2 text-xs font-semibold tracking-[0.04em] text-muted-foreground uppercase @xl:grid',
             )}
           >
             <span>{t('summary.categories.column.category')}</span>
@@ -58,11 +58,11 @@ export function CategoryTable({ month, categories, selection = null }: CategoryT
             <span className="text-right">{t('summary.categories.column.versus')}</span>
           </div>
           <ul>
-            {shown.map((c, index) => (
+            {shown.map((c) => (
               <CategoryRow
                 key={c.category}
                 line={c}
-                color={custom[c.category] ?? categoryColor(index)}
+                color={colorFor([], c.category, custom)}
                 width={barWidth(c.amount_cents, max)}
                 href={transactionsHref({ month, category: c.category }, selection)}
               />
@@ -116,7 +116,7 @@ function CategoryRow({ line, color, width, href }: CategoryRowProps) {
         </span>
         <span
           aria-hidden="true"
-          className="col-start-1 row-start-2 h-2 overflow-hidden rounded-full bg-[#F0F0EB] @xl:col-start-2 @xl:row-start-1"
+          className="col-start-1 row-start-2 h-2 overflow-hidden rounded-full bg-track @xl:col-start-2 @xl:row-start-1"
         >
           <span
             className="block h-2 rounded-full"

@@ -38,7 +38,7 @@ export const categories = {
   'categories.loadWhat': 'las categorías',
   'categories.loading': 'Cargando las categorías',
   'categories.new': 'Nueva categoría',
-  'categories.autoColorTitle': 'Color automático: el de su puesto en el Resumen',
+  'categories.autoColorTitle': 'Color automático: el mismo en todas las pantallas',
   'categories.autoColor': 'Color automático',
   'categories.hidden': 'Oculta',
   'categories.system': ' · del sistema',

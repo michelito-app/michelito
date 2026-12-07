@@ -64,7 +64,7 @@ test.describe('bottom bar', () => {
     await page.goto('/')
     await expect(bar(page).locator('a, button')).toHaveText([
       t('shell.nav.summary'),
-      t('shell.nav.barTransactions'),
+      t('shell.nav.transactions'),
       t('shell.nav.budget'),
       t('shell.nav.reports'),
       t('shell.nav.more'),
@@ -77,18 +77,29 @@ test.describe('bottom bar', () => {
     )
   })
 
-  test('«More» opens a sheet with the other sections and marks itself active there', async ({
+  test('the bar holds Summary, Transactions, Budget and Reports; «More» opens the rest', async ({
     page,
   }) => {
     await page.goto('/')
+    for (const key of [
+      'shell.nav.summary',
+      'shell.nav.transactions',
+      'shell.nav.budget',
+      'shell.nav.reports',
+    ] as const) {
+      await expect(bar(page).getByRole('link', { name: t(key) })).toBeVisible()
+    }
     const more = bar(page).getByRole('button', { name: t('shell.nav.more') })
     await more.click()
     const dialog = sheet(page, t('shell.nav.moreTitle'))
     await expect(dialog).toBeVisible()
+    // Two groups: the money sections first, then settings and data.
+    await expect(dialog.getByRole('heading', { name: t('shell.nav.groupMoney') })).toBeVisible()
+    await expect(dialog.getByRole('heading', { name: t('shell.nav.groupData') })).toBeVisible()
     for (const key of [
+      'shell.nav.pending',
       'shell.nav.shared',
       'shell.nav.investments',
-      'shell.nav.pending',
       'shell.nav.recurring',
       'shell.nav.installments',
       'shell.nav.accounts',
@@ -115,6 +126,14 @@ test.describe('bottom bar', () => {
     await expect(page).toHaveURL(/\/shared$/)
     await expect(sheet(page, t('shell.nav.moreTitle'))).toHaveCount(0)
     await expect(more).toHaveAttribute('aria-current', 'page')
+  })
+
+  test('bar labels are at least 12 px', async ({ page }) => {
+    await page.goto('/')
+    for (const label of await bar(page).locator('a span, button span').all()) {
+      const size = await label.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
+      expect(size).toBeGreaterThanOrEqual(12)
+    }
   })
 
   test('a tap outside the sheet closes it', async ({ page }) => {
@@ -480,8 +499,19 @@ test.describe('summary', () => {
     await expect(cards.first()).toBeVisible()
     await expect(page.getByTestId('coverage-pill')).toBeVisible()
     const ids = await cards.evaluateAll((els) => els.map((el) => el.getAttribute('data-card')))
-    expect(ids.slice(0, 2)).toEqual(['spending', 'flow'])
-    expect(ids.at(-1)).toBe('categories')
+    // Spending (its band, then its route), then what moved, the flow and what is coming; then review, budget, shared and
+    // the latest; the invitations (if any) close the column.
+    const order = ['spending', 'spending-route', 'categories', 'flow', 'upcoming', 'review', 'budget', 'shared', 'latest']
+    const panels = ids.filter((id) => !id!.startsWith('invite-'))
+    expect(panels).toEqual(order.filter((id) => panels.includes(id)))
+    for (const id of ['spending', 'spending-route', 'categories', 'flow', 'review', 'latest']) {
+      expect(panels).toContain(id)
+    }
+    expect(ids.slice(0, 3)).toEqual(['spending', 'spending-route', 'categories'])
+    // The wordmark heads the page on a phone, and the verdict stays on the first screen.
+    await expect(page.getByTestId('phone-wordmark')).toBeVisible()
+    await expect(page.getByTestId('verdict-band')).toBeInViewport()
+    expect(ids.slice(panels.length).every((id) => id!.startsWith('invite-'))).toBe(true)
     // One column: every card starts at the same x and they go down in the list's order.
     const boxes = await cards.evaluateAll((els) =>
       els.map((el) => {

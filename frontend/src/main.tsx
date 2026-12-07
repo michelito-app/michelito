@@ -1,7 +1,10 @@
-import '@fontsource/inter/400.css'
-import '@fontsource/inter/500.css'
-import '@fontsource/inter/600.css'
-import '@fontsource/inter/700.css'
+import '@fontsource/barlow/400.css'
+import '@fontsource/barlow/500.css'
+import '@fontsource/barlow/600.css'
+import '@fontsource/barlow/700.css'
+import '@fontsource/barlow-condensed/600.css'
+import '@fontsource/barlow-condensed/700.css'
+import '@fontsource/barlow-condensed/800.css'
 import './index.css'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { StrictMode } from 'react'
@@ -12,6 +15,7 @@ import { CrashScreen } from './components/CrashScreen'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { ModeGate } from './components/demo/ModeGate'
 import { browserOnline } from './lib/connection'
+import { requestFonts } from './lib/fonts'
 import { MEMORY_MS, shouldRetry } from './lib/queryPolicy'
 import { refreshOnReturn } from './lib/refreshOnReturn'
 import { registerServiceWorker } from './lib/serviceWorker'
@@ -33,6 +37,7 @@ const queryClient = new QueryClient({
   },
 })
 refreshOnReturn(queryClient)
+requestFonts()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

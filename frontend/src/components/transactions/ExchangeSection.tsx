@@ -166,7 +166,7 @@ function Linked({ tx, exchange }: { tx: Tx; exchange: ExchangeInfo }) {
         {exchangeLine(exchange)}
       </p>
       {exchange.needs_agreed_rate && (
-        <p className="rounded-lg bg-[#EEF3FB] px-3 py-2 text-[13px] text-[#2F4F7F]">
+        <p className="rounded-lg bg-info-soft px-3 py-2 text-[13px] text-info-ink">
           {t('links.exchange.needsRate')}
         </p>
       )}

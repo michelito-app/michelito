@@ -2,7 +2,7 @@
 import type { Catalog } from '../index'
 
 export const summary = {
-  'summary.provisional': '{amount} aún sin estado',
+  'summary.provisional': '{amount} por confirmar con el banco',
   // lib/summary.ts
   'summary.diff.same': 'igual',
   'summary.diff.new': 'nuevo',
@@ -189,6 +189,8 @@ export const summary = {
   'summary.categories.seeAll': 'Ver las {count}',
   // components/cards/CoveragePill.tsx
   'summary.coverage.label': 'Datos por cuenta',
+  'summary.coverage.missing': { one: 'Falta {count} estado', other: 'Faltan {count} estados' },
+  'summary.coverage.upToDate': 'Estados al día',
   // components/summary/InsightCard.tsx
   'summary.insight.editInReports': 'Editar en Reportes',
   'summary.insight.noReading': 'Aún no hay lectura de este mes ·',

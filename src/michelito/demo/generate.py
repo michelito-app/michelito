@@ -36,6 +36,7 @@ from michelito.analysis import (
     cash_schedule_store,
     catalog,
     categories,
+    category_colors,
     ledger,
     ledger_store,
     links,
@@ -43,6 +44,7 @@ from michelito.analysis import (
     providers,
     rates,
     spending,
+    transfers,
 )
 from michelito.demo import movements as mv
 from michelito.i18n import t
@@ -151,6 +153,16 @@ def fill(path: Path, today: date) -> None:
             catalog.set_keywords(conn, rent, ["ALQUILER APARTAMENTO"])
         _link(conn, today)
         _provisionals(conn, today)
+        _auto_colors(conn, today)
+
+
+def _auto_colors(conn, today: date) -> None:  # noqa: ANN001
+    """The colours the server would hand the used categories on the first read (`web.app`), so a
+    visitor's copy starts with them and that read writes nothing."""
+    known = catalog.load(conn)
+    movements = spending.load_all(conn, transfers.parse_holders(HOLDERS_TEXT), known, today)
+    with conn:
+        catalog.set_auto_colors(conn, category_colors.new_colors(known, movements))
 
 
 def _provisionals(conn, today: date) -> None:  # noqa: ANN001

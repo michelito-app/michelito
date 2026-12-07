@@ -19,7 +19,7 @@ import { EditPlanSheet } from './EditPlanSheet'
 import { PlanTagging } from '@/components/tags/PlanTagging'
 
 const STATE_CLASS: Record<InstallmentState, string> = {
-  paid: 'border-primary/30 bg-[#F6FAF8] text-primary',
+  paid: 'border-primary/30 bg-down-soft text-primary',
   pending: 'border-border bg-card text-muted-foreground',
   missing: 'border-up/40 bg-up-soft text-up-ink',
 }

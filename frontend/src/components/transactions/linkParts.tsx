@@ -11,9 +11,9 @@ export const SECTION = 'flex flex-col gap-3 rounded-xl border border-border px-3
 export const SECTION_TITLE =
   'text-xs font-semibold tracking-[0.04em] text-muted-foreground uppercase'
 export const FIELD =
-  'h-11 w-full min-w-0 rounded-xl border border-[#D6D6D0] bg-card px-3 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30'
+  'h-11 w-full min-w-0 rounded-xl border border-input bg-card px-3 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30'
 const ACTION =
-  'h-11 rounded-xl border-[#D6D6D0] bg-card px-4 text-sm font-semibold text-ink-2 whitespace-normal'
+  'h-11 rounded-xl border-input bg-card px-4 text-sm font-semibold text-ink-2 whitespace-normal'
 
 interface ActionProps {
   onClick: () => void
@@ -170,7 +170,7 @@ export function PickList({ items, chosen, onToggle, label }: PickListProps) {
       {items.map((item) => (
         <label
           key={item.fingerprint}
-          className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg px-1 text-[13px] hover:bg-[#FAFAF8]"
+          className="flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg px-1 text-[13px] hover:bg-surface-sunken"
         >
           <input
             type="checkbox"

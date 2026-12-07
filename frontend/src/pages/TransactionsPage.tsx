@@ -410,7 +410,7 @@ function DetailPanel({ open, mobile, chosen, onClose, children }: DetailPanelPro
         <div
           aria-hidden="true"
           onClick={onClose}
-          className="fixed inset-0 z-40 bg-[#1B1D21]/30 animate-in fade-in-0 xl:hidden"
+          className="fixed inset-0 z-40 bg-black/40 animate-in fade-in-0 xl:hidden"
         />
       )}
       <aside
@@ -477,7 +477,7 @@ function ListSkeleton() {
     <div aria-busy="true" className={cn(PANEL, 'min-w-0 flex-[3_1_560px] overflow-hidden')}>
       <Skeleton className="h-9 rounded-none" />
       {[0, 1, 2, 3, 4, 5].map((i) => (
-        <div key={i} className="flex h-11 items-center gap-3 border-b border-[#F2F2EE] px-5">
+        <div key={i} className="flex h-11 items-center gap-3 border-b border-divider px-5">
           <Skeleton className="h-4 flex-1" />
           <Skeleton className="h-4 w-20" />
         </div>

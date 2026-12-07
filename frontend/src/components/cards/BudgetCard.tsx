@@ -52,9 +52,9 @@ export function BudgetCard({ month, selection }: BudgetCardProps) {
                         )}
                   </span>
                 </span>
-                <span aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-[#EDEDE8]">
+                <span aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-track">
                   <span
-                    className={cn('block h-full rounded-full', over ? 'bg-up' : 'bg-primary')}
+                    className={cn('block h-full rounded-full', over ? 'bg-up' : 'bg-down')}
                     style={{ width: `${capShare(line)}%` }}
                   />
                 </span>

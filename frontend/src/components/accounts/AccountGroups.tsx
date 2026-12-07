@@ -190,7 +190,7 @@ interface RowProps {
 function Row({ to, name, note = null, status, balance, change, side, testId }: RowProps) {
   const moved = changeLine(change)
   return (
-    <li className="border-b border-[#F2F2EE] last:border-b-0">
+    <li className="border-b border-divider last:border-b-0">
       <Link
         to={to}
         data-testid={testId}

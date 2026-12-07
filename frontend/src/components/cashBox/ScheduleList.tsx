@@ -54,7 +54,7 @@ function ScheduleRow({ schedule, onEdit }: { schedule: CashSchedule; onEdit: () 
   return (
     <li
       data-testid="cash-schedule"
-      className="flex flex-col gap-2 border-b border-[#F2F2EE] py-2.5 last:border-b-0"
+      className="flex flex-col gap-2 border-b border-divider py-2.5 last:border-b-0"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-0.5">

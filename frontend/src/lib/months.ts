@@ -8,6 +8,11 @@ const NAMES: readonly string[] = Array.from({ length: 12 }, (_, index) =>
   MONTH_NAME.format(new Date(Date.UTC(2000, index, 1))),
 )
 
+const MONTH_SHORT = new Intl.DateTimeFormat(LOCALE, { month: 'short', timeZone: 'UTC' })
+const SHORT_NAMES: readonly string[] = Array.from({ length: 12 }, (_, index) =>
+  MONTH_SHORT.format(new Date(Date.UTC(2000, index, 1))).replace(/\.$/, ''),
+)
+
 function parts(month: string): { year: number; index: number } {
   return { year: Number(month.slice(0, 4)), index: Number(month.slice(5, 7)) - 1 }
 }
@@ -15,6 +20,11 @@ function parts(month: string): { year: number; index: number } {
 /** "2026-09" → the month name (lowercase). */
 export function monthName(month: string): string {
   return NAMES[parts(month).index] ?? month
+}
+
+/** "2026-11" → the short month name (lowercase, no dot), for tight rows. */
+export function monthShortName(month: string): string {
+  return SHORT_NAMES[parts(month).index] ?? month
 }
 
 /** "2026-09" → month name and year, for phrases. */

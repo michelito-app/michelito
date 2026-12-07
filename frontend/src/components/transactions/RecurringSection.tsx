@@ -98,7 +98,7 @@ function RecurringForm({ tx, name, loan, onCancel }: RecurringFormProps) {
             key={value}
             className={cn(
               'flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border px-3 text-sm',
-              cadence === value ? 'border-primary bg-[#F6FAF8]' : 'border-border',
+              cadence === value ? 'border-primary bg-down-soft' : 'border-border',
             )}
           >
             <input

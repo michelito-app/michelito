@@ -23,7 +23,7 @@ import {
 import { cn } from '@/lib/utils'
 
 const ACTION = 'h-11 flex-[1_1_120px] rounded-xl text-sm font-semibold'
-const SECONDARY = cn(ACTION, 'border-[#D6D6D0] bg-card text-ink-2')
+const SECONDARY = cn(ACTION, 'border-input bg-card text-ink-2')
 
 interface ReviewRowProps {
   item: ReviewItem

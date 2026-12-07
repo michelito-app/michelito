@@ -225,7 +225,7 @@ function MonthPanel({ id, month, year, options, onYear, onPick, onClose }: Month
         aria-hidden="true"
         onClick={() => onClose(true)}
         // Above the phone's bottom bar (z-40), like the sheet itself (z-50).
-        className="fixed inset-0 z-[45] bg-[#1B1D21]/30 animate-in fade-in-0 sm:hidden"
+        className="fixed inset-0 z-[45] bg-black/40 animate-in fade-in-0 sm:hidden"
       />
       <div
         ref={panel}

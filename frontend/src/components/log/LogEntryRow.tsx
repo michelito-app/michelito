@@ -21,7 +21,7 @@ import { useRedo, useSaveReason, useUndo } from '@/lib/logQueries'
 import { cn } from '@/lib/utils'
 
 const SMALL = 'h-11 rounded-xl px-4 text-sm font-semibold'
-const OUTLINE = cn(SMALL, 'border-[#D6D6D0] bg-card text-ink-2')
+const OUTLINE = cn(SMALL, 'border-input bg-card text-ink-2')
 
 interface LogEntryRowProps {
   entry: LogEntry
@@ -153,7 +153,7 @@ function Reason({ entry, line }: { entry: LogEntry; line: string }) {
         rows={2}
         placeholder={t('log.reason.placeholder')}
         onChange={(event) => setText(event.target.value)}
-        className="min-h-11 w-full resize-y rounded-xl border border-[#D6D6D0] bg-card px-3 py-2.5 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
+        className="min-h-11 w-full resize-y rounded-xl border border-input bg-card px-3 py-2.5 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
       />
       <div className="flex flex-wrap items-center gap-2">
         <Button

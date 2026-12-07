@@ -67,7 +67,7 @@ function ChargeButton({
       disabled={disabled}
       onClick={onPick}
       className={cn(
-        'flex min-h-14 w-full items-center gap-3 rounded-xl border border-border bg-card px-3 py-2.5 text-left transition-colors hover:border-primary/40 hover:bg-[#F6FAF8] active:bg-[#EEF5F1] disabled:cursor-not-allowed disabled:opacity-60',
+        'flex min-h-14 w-full items-center gap-3 rounded-xl border border-border bg-card px-3 py-2.5 text-left transition-colors hover:border-primary/40 hover:bg-down-soft active:bg-down-soft disabled:cursor-not-allowed disabled:opacity-60',
         FOCUS,
       )}
     >

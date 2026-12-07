@@ -58,7 +58,9 @@ test('the digest email has no amounts and its link stops the kind only after con
   const digest = emailsTo(email).find((sent) => sent.text.includes('#notice='))
   expect(digest, 'the digest reached the outbox').toBeTruthy()
   expect(digest!.subject).toContain('1234')
-  expect(digest!.text).not.toMatch(/RD\$|US\$|\d[\d,]*\.\d{2}/)
+  // Links left out: a signed token can hold something like "0.47" by chance.
+  const prose = digest!.text.replace(/https?:\/\/\S+/g, '')
+  expect(prose).not.toMatch(/RD\$|US\$|\d[\d,]*\.\d{2}/)
   // A card reminder alone carries two links: "I already paid", then the one that stops the kind.
   const links = digest!.text.match(/http:\/\/127\.0\.0\.1:\d+\/#notice=[A-Za-z0-9._-]+/g) ?? []
   expect(links).toHaveLength(2)

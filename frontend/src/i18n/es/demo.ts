@@ -9,6 +9,7 @@ export const demo = {
 
   'demo.banner.label': 'Aviso de la demo',
   'demo.banner.notice': 'Demo con datos inventados · tus cambios se borran en 24 h',
+  'demo.banner.short': 'Demo · datos inventados, se borran en 24 h',
   'demo.banner.openSource': 'Código abierto',
   'demo.banner.restart': 'Empezar de nuevo',
   'demo.banner.feedback': 'Opinar',

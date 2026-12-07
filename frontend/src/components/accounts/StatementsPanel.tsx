@@ -25,8 +25,8 @@ interface StatementsPanelProps {
 }
 
 const TITLE_ID = 'stm-title'
-const HEAD = 'border-b border-[#EFEFEA] px-2 py-2.5 font-semibold'
-const CELL = 'border-b border-[#F2F2EE] px-2 py-3'
+const HEAD = 'border-b border-border px-2 py-2.5 font-semibold'
+const CELL = 'border-b border-divider px-2 py-3'
 
 /** Detail of the chosen account: balance, due date, minimum payment and statements by cut. */
 export function StatementsPanel({ account, today, ref, titled = true }: StatementsPanelProps) {
@@ -61,7 +61,7 @@ export function StatementsPanel({ account, today, ref, titled = true }: Statemen
           <Link
             to={transactions}
             className={cn(
-              'inline-flex h-11 items-center rounded-[10px] border border-[#D6D6D0] px-3.5 text-sm font-semibold text-primary no-underline hover:bg-muted hover:text-secondary-foreground',
+              'inline-flex h-11 items-center rounded-[10px] border border-input px-3.5 text-sm font-semibold text-primary no-underline hover:bg-muted hover:text-secondary-foreground',
               FOCUS,
             )}
           >
@@ -111,7 +111,7 @@ interface StatProps {
 function Stat({ label, values, note }: StatProps) {
   const [main, ...rest] = values.length ? values : ['—']
   return (
-    <div className="flex min-w-0 flex-col gap-1 rounded-xl border border-[#EFEFEA] bg-[#FAFAF8] px-4 py-3.5">
+    <div className="flex min-w-0 flex-col gap-1 rounded-xl border border-border bg-surface-sunken px-4 py-3.5">
       <span className="text-xs text-muted-foreground">{label}</span>
       <span className="text-xl font-bold tabular-nums">{main}</span>
       {rest.map((value) => (

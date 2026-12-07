@@ -82,7 +82,7 @@ interface BarProps {
   max: number
 }
 
-const MARK_FONT = '600 11px Inter, ui-sans-serif, system-ui, sans-serif'
+const MARK_FONT = '600 11px Barlow, ui-sans-serif, system-ui, sans-serif'
 let measurer: CanvasRenderingContext2D | null | undefined
 
 /** Width in pixels of `text` in the flags' font (Infinity when it cannot be measured). */
@@ -288,7 +288,7 @@ export function TrendBars({ trend, month, onSelect }: TrendBarsProps) {
                   }}
                   className={cn(
                     'flex min-w-0 flex-1 flex-col rounded-lg transition-colors',
-                    selected ? 'cursor-default bg-[#F0F0EB]' : 'cursor-pointer hover:bg-muted/60',
+                    selected ? 'cursor-default bg-muted' : 'cursor-pointer hover:bg-muted/60',
                     FOCUS,
                   )}
                 >

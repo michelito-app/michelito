@@ -37,7 +37,7 @@ const GRID =
   'grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 @xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(9.5rem,auto)] @xl:gap-x-3.5'
 
 // Day and group headers: they stay on top while their group scrolls by.
-const STICKY_HEADER = 'sticky top-0 z-10 border-b border-[#EFEFEA] bg-[#FAFAF8]'
+const STICKY_HEADER = 'sticky top-0 z-10 border-b border-border bg-surface-sunken'
 
 interface TransactionListProps {
   items: Tx[]
@@ -231,7 +231,7 @@ function FieldGroups({
           onClick={() => toggle(group.key)}
           className={cn(
             STICKY_HEADER,
-            'flex w-full cursor-pointer items-center gap-2 px-4 py-2.5 text-left hover:bg-[#F4F4F0] sm:px-5',
+            'flex w-full cursor-pointer items-center gap-2 px-4 py-2.5 text-left hover:bg-surface-sunken sm:px-5',
             FOCUS,
             'focus-visible:ring-inset',
           )}
@@ -289,8 +289,8 @@ function Row({ tx, color, selected, onSelect, onLongPress }: RowProps) {
       className={cn(
         press && 'select-none [-webkit-touch-callout:none]',
         GRID,
-        'relative min-h-11 w-full scroll-mt-16 cursor-pointer items-center border-b border-[#F2F2EE] px-4 py-1.5 text-left text-foreground transition-colors last:border-b-0 sm:px-5',
-        selected ? 'bg-[#F1F7F5]' : 'bg-card hover:bg-[#FAFAF8]',
+        'relative min-h-11 w-full scroll-mt-16 cursor-pointer items-center border-b border-divider px-4 py-1.5 text-left text-foreground transition-colors last:border-b-0 sm:px-5',
+        selected ? 'bg-down-soft' : 'bg-card hover:bg-surface-sunken',
         FOCUS,
         'focus-visible:ring-inset',
       )}
@@ -317,8 +317,8 @@ function PickRow({ tx, color, checked, onToggle }: PickRowProps) {
     <label
       data-fingerprint={tx.fingerprint}
       className={cn(
-        'relative flex min-h-11 w-full cursor-pointer items-stretch border-b border-[#F2F2EE] text-foreground transition-colors last:border-b-0 focus-within:ring-3 focus-within:ring-ring/30 focus-within:ring-inset',
-        checked ? 'bg-[#F1F7F5]' : 'bg-card hover:bg-[#FAFAF8]',
+        'relative flex min-h-11 w-full cursor-pointer items-stretch border-b border-divider text-foreground transition-colors last:border-b-0 focus-within:ring-3 focus-within:ring-ring/30 focus-within:ring-inset',
+        checked ? 'bg-down-soft' : 'bg-card hover:bg-surface-sunken',
       )}
     >
       <span className="flex w-11 shrink-0 items-center justify-center">
@@ -429,7 +429,7 @@ function Badges({ tx }: { tx: Tx }) {
   return (
     <>
       {tx.provisional && (
-        <Badge className="bg-[#FFF6E5] text-[#7A4B00] dark:bg-[#3A2A0A] dark:text-[#F5C97A]">
+        <Badge className="bg-warning-soft text-warning-ink">
           {t('transactions.badge.provisional')}
         </Badge>
       )}
@@ -441,7 +441,7 @@ function Badges({ tx }: { tx: Tx }) {
         </Badge>
       )}
       {tx.approved && (
-        <Badge data-testid="approved-badge" className="bg-[#FDECEC] text-[#8A1F1F] dark:bg-[#3A1414] dark:text-[#F5A3A3]">
+        <Badge data-testid="approved-badge" className="bg-danger-soft text-danger-ink">
           {t('forwarding.badge.approved')}
         </Badge>
       )}
@@ -483,7 +483,7 @@ function Badges({ tx }: { tx: Tx }) {
 }
 
 const LINK_TONE: Record<LinkBadge['tone'], string> = {
-  shared: 'bg-[#EEF3FB] text-[#2F4F7F]',
+  shared: 'bg-info-soft text-info-ink',
   linked: 'bg-muted text-muted-foreground',
   suggested: 'border border-dashed border-primary/40 bg-card text-primary',
 }

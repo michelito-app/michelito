@@ -125,7 +125,7 @@ interface LineProps {
 
 function Line({ row, months, selection, thirdParty, strong = false }: LineProps) {
   return (
-    <tr className={cn('border-b border-[#F2F2EE]', row.key === 'net' && 'border-b-border')}>
+    <tr className={cn('border-b border-divider', row.key === 'net' && 'border-b-border')}>
       <th scope="row" className={cn(STICKY, 'max-w-[180px] truncate py-2 pr-3 pl-6 text-left', strong ? 'font-semibold' : 'font-medium')} title={row.label}>
         <span className="flex items-center gap-1.5">
           <span className="truncate">{row.label}</span>

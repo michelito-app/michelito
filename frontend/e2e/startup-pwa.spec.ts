@@ -69,7 +69,7 @@ test.describe('start-up', () => {
     await expect(boot.locator('svg')).toBeVisible()
     // The background is the app's, not white.
     expect(await boot.evaluate((node) => getComputedStyle(node).backgroundColor)).toBe(
-      'rgb(247, 247, 245)',
+      'rgb(243, 245, 246)',
     )
     release()
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()

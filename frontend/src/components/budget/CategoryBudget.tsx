@@ -232,7 +232,7 @@ function CapEditor({ line, onClose }: { line: BudgetLine; onClose: () => void })
           setInvalid(false)
         }}
         className={cn(
-          'h-11 w-32 min-w-0 rounded-xl border border-[#D6D6D0] bg-card px-3 text-sm',
+          'h-11 w-32 min-w-0 rounded-xl border border-input bg-card px-3 text-sm',
           FOCUS,
         )}
       />

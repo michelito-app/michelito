@@ -23,12 +23,12 @@ export function ReceiptBox({ tx }: { tx: Tx }) {
     <section
       data-testid="receipt-box"
       aria-label={t('receipts.box.title')}
-      className="flex flex-col gap-2 rounded-xl border border-[#EFEFEA] bg-[#FAFAF8] px-3.5 py-3"
+      className="flex flex-col gap-2 rounded-xl border border-border bg-surface-sunken px-3.5 py-3"
     >
       <h3 className="text-xs font-semibold tracking-[0.04em] text-muted-foreground uppercase">
         {t('receipts.box.title')}
       </h3>
-      <ul className="flex flex-col divide-y divide-[#EFEFEA]">
+      <ul className="flex flex-col divide-y divide-border">
         {receipts.map((receipt) => (
           <ReceiptLine
             key={receipt.id}

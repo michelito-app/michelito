@@ -1,8 +1,8 @@
-// Money-flow colors, the same in charts, legends, KPIs and Reports: income in green (the same as
-// "+RD$" and a positive "Left over"), expenses in muted terracotta (not an alarm red) and transfers
-// to third parties in gray. Months not selected or in progress use the light version. The
-// index.css tokens (--color-income, --color-expense…) repeat these values; the tests check the
-// contrast.
+// Money-flow colors, the same in charts, legends, KPIs and Reports: income in route green (the
+// same as "+RD$" and a positive "Left over"), expenses in ink slate (not an alarm) and transfers to
+// third parties in gray. Months not selected or in progress use the light version. Components get
+// CSS variables, so the night theme swaps them; the *_HEX tables hold the day-theme values that
+// index.css repeats, and the tests check their contrast.
 import type { MonthTotal } from './api'
 
 export interface SeriesColor {
@@ -12,17 +12,28 @@ export interface SeriesColor {
   light: string
 }
 
-export const FLOW_COLORS = {
-  income: { strong: '#1F6F5C', light: '#CFE0DA' },
-  expense: { strong: '#BF7050', light: '#EED6CB' },
-  transfer: { strong: '#80868F', light: '#DCDFE3' },
+/** Day-theme values of the flow colors (index.css `:root`). */
+export const FLOW_HEX = {
+  income: { strong: '#0B7A53', light: '#CBE8DB' },
+  expense: { strong: '#2A3A4A', light: '#C9D1D9' },
+  transfer: { strong: '#7D8894', light: '#DDE2E6' },
 } as const satisfies Record<string, SeriesColor>
 
-/** Text for "more spending" (`text-up`) and for "less spending" or income (`text-down`). */
-export const TONE_COLORS = { up: '#9C4F35', down: '#1F6F5C' } as const
+/** Flow colors as CSS variables (they follow the day or night theme). */
+export const FLOW_COLORS = {
+  income: { strong: 'var(--income)', light: 'var(--income-light)' },
+  expense: { strong: 'var(--expense)', light: 'var(--expense-light)' },
+  transfer: { strong: 'var(--transfer)', light: 'var(--transfer-light)' },
+} as const satisfies Record<keyof typeof FLOW_HEX, SeriesColor>
 
-/** App backgrounds the colors sit on. */
-export const SURFACES = { card: '#FFFFFF', background: '#F7F7F5' } as const
+/** Day-theme text for "more spending" (`text-up`) and for "less spending" or income (`text-down`). */
+export const TONE_HEX = { up: '#B81F27', down: '#0B7A53' } as const
+
+/** The same tones as CSS variables. */
+export const TONE_COLORS = { up: 'var(--up)', down: 'var(--down)' } as const
+
+/** Day-theme backgrounds the colors sit on. */
+export const SURFACES = { card: '#FFFFFF', background: '#F3F5F6' } as const
 
 function channel(value: number): number {
   const c = value / 255

@@ -16,7 +16,7 @@ export const home = {
   'home.coverage.allClosed': { one: '{count} cuenta al día', other: '{count} cuentas al día' },
   'home.coverage.sheetTitle': 'Datos por cuenta',
   'home.coverage.sheetNote':
-    'Lo que aún no tiene estado viene de las alertas del banco y ya está contado.',
+    'Lo que el banco aún no confirma viene de sus alertas y ya está contado.',
   // Month spending
   'home.spending.title': 'Gasto del mes',
   'home.spending.chart':
@@ -27,8 +27,27 @@ export const home = {
   'home.spending.total': 'en total este mes',
   'home.spending.totalWhole': 'en total en el mes',
   'home.spending.legendPrevious': '{previous}: cerró en {amount}',
-  'home.spending.todayTick': 'hoy {day}',
   'home.spending.legendOneOff': 'Gasto único',
+  'home.spending.provisional': '{amount} por confirmar con el banco',
+  // The month's route (the cumulative curve): today's plate and the difference at today
+  'home.route.today': 'Hoy',
+  'home.route.diff': '{amount} vs. {previous}',
+  // The destination band: the verdict in big letters, against last month to the same day
+  'home.band.above': 'Vas {amount} arriba',
+  'home.band.below': 'Vas {amount} abajo',
+  'home.band.same': 'Vas parejo',
+  'home.band.aboveWhole': 'Cerraste {amount} arriba',
+  'home.band.belowWhole': 'Cerraste {amount} abajo',
+  'home.band.sameWhole': 'Cerraste parejo',
+  // The line under it: by how much, against what and mainly because of which category
+  'home.band.more': '{amount} más que {reference}',
+  'home.band.less': '{amount} menos que {reference}',
+  'home.band.even': 'Lo mismo que {reference}',
+  'home.band.almost': '{line}, casi igual',
+  'home.band.driver': '{line} · sobre todo {category}',
+  'home.band.reference': '{previous} al día {day}',
+  'home.band.referenceWhole': 'todo {previous}',
+  'home.band.referenceShorter': 'todo {previous}, que solo tiene {days} días',
   // The verdict: this month against last month up to the same day, without one-offs
   'home.verdict.below': '{month} va por debajo de {previous}',
   'home.verdict.same': '{month} va parecido a {previous}',
@@ -60,6 +79,14 @@ export const home = {
   'home.flow.out': 'Salió',
   'home.flow.kept': 'Te quedó',
   'home.flow.overspent': 'Salió más de lo que entró',
+  // Flow, a month in progress before its income (no leftover yet)
+  'home.flow.inSoFar': 'Ha entrado',
+  'home.flow.outSoFar': 'Ha salido',
+  'home.flow.expected': 'Ingreso esperado',
+  'home.flow.expectedAmount': '~{amount}',
+  'home.flow.noIncomeYet': 'Aún no entra el ingreso del mes',
+  'home.flow.keptLater': 'Lo que te quedó se ve cuando entre el resto del ingreso',
+  'home.flow.waitingLabel': 'Flujo: ha entrado {in}, ha salido {out}',
   // Budget
   'home.budget.title': 'Presupuesto',
   'home.budget.line': '{spent} de {cap}',
@@ -87,6 +114,7 @@ export const home = {
   'home.shared.iOwe': 'Debes',
   'home.shared.settled': 'Todo saldado',
   'home.shared.pending': 'Pendientes con cambios incluidos: te deben {owed} · debes {owe}',
+  'home.shared.pendingLink': 'Ver todo lo pendiente, con cambios de moneda',
   // Categories
   'home.categories.title': 'Categorías',
   'home.categories.others': 'Otras',

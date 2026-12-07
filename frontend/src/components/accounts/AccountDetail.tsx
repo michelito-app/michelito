@@ -98,7 +98,7 @@ function Recent({ account, month }: { account: Account; month: string }) {
           <h3 className="text-xs font-semibold text-muted-foreground">{dayLabel(day)}</h3>
           <ul className="flex flex-col">
             {rows.map((tx) => (
-              <li key={tx.fingerprint} className="border-b border-[#F2F2EE] last:border-b-0">
+              <li key={tx.fingerprint} className="border-b border-divider last:border-b-0">
                 <Link
                   to={`/transactions/${encodeURIComponent(tx.fingerprint)}`}
                   className="flex min-h-12 items-center justify-between gap-3 py-2 text-foreground no-underline hover:bg-muted/50"

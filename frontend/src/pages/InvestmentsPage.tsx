@@ -165,7 +165,7 @@ function ChipButton({ label, count, pressed, onClick }: ChipButtonProps) {
         'inline-flex min-h-11 items-center gap-1.5 rounded-full border px-4 text-sm font-semibold',
         pressed
           ? 'border-transparent bg-secondary text-secondary-foreground'
-          : 'border-[#D6D6D0] bg-card text-ink-2 hover:bg-muted',
+          : 'border-input bg-card text-ink-2 hover:bg-muted',
         FOCUS,
       )}
     >
@@ -209,7 +209,7 @@ function Empty({ text }: { text: string }) {
       <Link
         to="/transactions"
         className={cn(
-          'inline-flex min-h-11 items-center rounded-xl border border-[#D6D6D0] bg-card px-4 text-sm font-semibold text-ink-2 no-underline hover:bg-muted',
+          'inline-flex min-h-11 items-center rounded-xl border border-input bg-card px-4 text-sm font-semibold text-ink-2 no-underline hover:bg-muted',
           FOCUS,
         )}
       >

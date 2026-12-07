@@ -24,7 +24,7 @@ export function QuickCashButton() {
         onClick={() => setOpen(true)}
         data-quick-cash=""
         className={cn(
-          'inline-flex min-h-11 shrink-0 items-center gap-2 self-start rounded-xl md:ml-auto bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/85',
+          'inline-flex min-h-11 shrink-0 items-center gap-2 self-start rounded-[10px] md:ml-auto bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/85',
           'max-md:fixed max-md:right-4 max-md:bottom-[calc(var(--bottom-bar)+env(safe-area-inset-bottom)+12px)] max-md:z-30 max-md:min-h-12 max-md:rounded-full max-md:px-5 max-md:shadow-[0_6px_20px_rgba(27,29,33,0.22)]',
           FOCUS,
         )}

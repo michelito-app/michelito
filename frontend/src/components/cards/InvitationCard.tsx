@@ -33,7 +33,7 @@ export function InvitationCard({ kind, href, onDismiss }: InvitationCardProps) {
     >
       <Link
         to={href}
-        className="flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-0.5 text-foreground no-underline outline-none after:absolute after:inset-0 after:z-[1] after:rounded-[20px] after:content-['']"
+        className="flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-0.5 text-foreground no-underline outline-none after:absolute after:inset-0 after:z-[1] after:rounded-lg after:content-['']"
       >
         <span className="text-[13.5px] leading-snug">{text}</span>
         <span className="inline-flex items-center gap-1 text-[13px] font-semibold text-primary">

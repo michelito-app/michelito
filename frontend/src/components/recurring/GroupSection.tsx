@@ -20,7 +20,7 @@ export function GroupSection({ section, month, firstMonth, overview }: GroupSect
   const { group, total, items } = section
   return (
     <section aria-labelledby={titleId} className={cn(PANEL, '@container overflow-hidden')}>
-      <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-[#EFEFEA] px-4 py-4 sm:px-5">
+      <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-border px-4 py-4 sm:px-5">
         <h2 id={titleId} className={PANEL_TITLE}>
           {group}
           <span className="ml-2 text-[13px] font-medium text-muted-foreground">{items.length}</span>

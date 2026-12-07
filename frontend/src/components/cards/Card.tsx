@@ -1,11 +1,12 @@
 import { ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
+import { PANEL, PANEL_TITLE } from '@/components/summary/styles'
 import { cn } from '@/lib/utils'
 
-/** White borderless card: 20 px corners and a soft shadow on the grey page. */
-export const CARD =
-  'relative flex min-w-0 flex-col gap-3 rounded-[20px] bg-card p-5 shadow-[0_1px_2px_rgba(27,29,33,0.05),0_6px_20px_rgba(27,29,33,0.06)]'
+/** A Summary panel: the world's hairline-bordered signboard (8 px corners, no shadow), as tall as
+ * its content. */
+export const CARD = `${PANEL} relative flex min-w-0 flex-col gap-3 p-4 sm:p-5`
 /** Big figures: tabular, tight. */
 export const FIGURE = 'font-bold tracking-[-0.02em] tabular-nums whitespace-nowrap'
 /** Something inside a pressable card that has its own destination: above the card's link. */
@@ -14,14 +15,14 @@ export const ABOVE = 'relative z-[2]'
 export const ROW_LINK =
   'relative z-[2] -mx-2 flex min-h-11 items-center gap-3 rounded-xl px-2 text-foreground no-underline outline-none hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50'
 
-const TITLE = 'inline-flex items-center gap-0.5 text-[13px] font-medium text-muted-foreground'
+const TITLE = `${PANEL_TITLE} inline-flex items-center gap-0.5`
 
 // The card's link covers the whole card (its ::after), so tapping anywhere on it navigates; the
 // card shrinks a little while pressed and shows the focus ring of its link.
 const PRESSABLE =
-  'transition-transform duration-100 has-[a[data-card-link]:active]:scale-[0.98] has-[a[data-card-link]:focus-visible]:ring-3 has-[a[data-card-link]:focus-visible]:ring-ring/50'
+  'transition-colors duration-100 has-[a[data-card-link]:hover]:border-ink-2/40 has-[a[data-card-link]:active]:bg-muted/40 has-[a[data-card-link]:focus-visible]:ring-3 has-[a[data-card-link]:focus-visible]:ring-ring/50'
 const STRETCHED =
-  'outline-none after:absolute after:inset-0 after:z-[1] after:rounded-[20px] after:content-[""]'
+  'outline-none after:absolute after:inset-0 after:z-[1] after:rounded-lg after:content-[""]'
 
 interface CardProps {
   /** Stable id: `data-card`, for the order list and the tests. */
@@ -37,7 +38,7 @@ interface CardProps {
   children: ReactNode
 }
 
-/** A Summary card: a small grey title with «›» and the content. With `href` the whole card is
+/** A Summary card: its heading in condensed caps with «›» and the content. With `href` the whole card is
  * one link; with `titleHref` only the title (its rows lead elsewhere). */
 export function Card({ id, title, href, titleHref, label, className, children }: CardProps) {
   const headingId = `card-${id}-title`

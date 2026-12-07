@@ -19,7 +19,7 @@ function Pending() {
   return (
     <p
       data-testid="provisional-note"
-      className="flex items-start gap-1.5 rounded-xl bg-[#FFF6E5] px-3 py-2 text-[13px] text-[#7A4B00] dark:bg-[#3A2A0A] dark:text-[#F5C97A]"
+      className="flex items-start gap-1.5 rounded-xl bg-warning-soft px-3 py-2 text-[13px] text-warning-ink"
     >
       <Clock size={15} aria-hidden="true" className="mt-0.5 shrink-0" />
       <span>
@@ -36,7 +36,7 @@ function ApprovedNote() {
   return (
     <p
       data-testid="approved-note"
-      className="flex items-start gap-1.5 rounded-xl bg-[#FDECEC] px-3 py-2 text-[13px] text-[#8A1F1F] dark:bg-[#3A1414] dark:text-[#F5A3A3]"
+      className="flex items-start gap-1.5 rounded-xl bg-danger-soft px-3 py-2 text-[13px] text-danger-ink"
     >
       <ShieldAlert size={15} aria-hidden="true" className="mt-0.5 shrink-0" />
       <span>{t('forwarding.badge.approvedDetail')}</span>

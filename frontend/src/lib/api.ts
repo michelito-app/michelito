@@ -55,7 +55,8 @@ export interface Category {
   id: number
   name: string
   kind: Kind
-  color: string | null // null: automatic color (by rank in the Summary)
+  color: string | null // the user's pick; null: the automatic one (`auto_color`)
+  auto_color: string | null // handed out by the server on the first use; null: unused so far
   hidden: boolean
   builtin: boolean // system category: cannot be deleted nor change kind
   builtin_key: string | null // stable identity of a system category ("THIRD_PARTY")

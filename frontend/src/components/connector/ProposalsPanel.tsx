@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Sparkles } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { LoadError } from '@/components/LoadError'
-import { PANEL, PANEL_TITLE } from '@/components/summary/styles'
+import { PANEL } from '@/components/summary/styles'
 import { Button } from '@/components/ui/button'
 import { t } from '@/i18n'
 import {
@@ -107,7 +107,7 @@ function ProposalCard({ proposal, focused, onAnswered }: CardProps) {
       className={cn(PANEL, 'flex scroll-mt-20 flex-col gap-3 px-5 py-4', focused && 'ring-2 ring-primary/40')}
     >
       <header className="flex flex-col gap-1">
-        <h3 id={`proposal-${proposal.id}`} className={PANEL_TITLE}>
+        <h3 id={`proposal-${proposal.id}`} className="text-[15px] font-semibold text-foreground">
           {proposal.title}
         </h3>
         <p className="text-xs text-muted-foreground">

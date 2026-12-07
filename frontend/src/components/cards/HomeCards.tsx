@@ -1,11 +1,10 @@
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import { t } from '@/i18n'
 import type { Selection } from '@/lib/accountFilter'
 import type { Summary } from '@/lib/api'
 import { useBudgetOverview } from '@/lib/budgetQueries'
 import {
   budgetHref,
-  fillRows,
   type Invitation,
   recurringHref,
   recurringSource,
@@ -19,8 +18,10 @@ import { pendingHref } from '@/lib/pending'
 import { cashSource, CASH_ACCOUNT_HREF } from '@/lib/cashBox'
 import { useCashBox, usePending, useRecurring } from '@/lib/queries'
 import { useSharedHome } from '@/lib/sharedQueries'
-import { cn } from '@/lib/utils'
+import { Skeleton } from '@/components/ui/skeleton'
+import { type Applies, sharedApplies, upcomingApplies } from '@/lib/slotReadiness'
 import { BudgetCard } from './BudgetCard'
+import { CARD } from './Card'
 import { CategoriesCard } from './CategoriesCard'
 import { FlowCard } from './FlowCard'
 import { InvitationCard } from './InvitationCard'
@@ -35,21 +36,27 @@ interface HomeCardsProps {
   selection: Selection
 }
 
-/** A slot of the stack: its card, or (when the card does not apply yet) its invitation. */
+/** Where a panel goes: the lead across the width, the main column or the side one. */
+type Place = 'lead' | 'main' | 'side'
+
+/** A slot of the Summary: its card, or (when the card does not apply yet) its invitation. */
 interface Slot {
   id: string
-  /** Spans two columns from the tablet up. */
-  wide?: boolean
-  /** Whether the card applies; undefined while that is loading. Without it, it always applies. */
-  invitation?: { kind: Invitation; applies: boolean | undefined; href: string }
+  place: Place
+  /** Whether the card applies; undefined while that is loading (its place is held by a skeleton
+   * of about its size). Without it, it always applies. */
+  invitation?: { kind: Invitation; applies: Applies; href: string }
+  /** Rows of the skeleton that holds the card's place while it may still apply. */
+  heldRows?: number
   card: () => ReactNode
 }
 
-/** The Summary's cards, in one ordered list: one column on a phone, two on a tablet and three on
- * a desktop («Month spending» across two). The cards of a row stretch to the same height, so
- * rows have no holes. A card that does not apply yet becomes an invitation (at most two at once,
- * by usefulness, each dismissible); the invitations shown go together in one row, where the
- * first of them would be; the rest stay hidden. */
+/** The Summary's panels: «Month spending» (the verdict and the month's route) leads across the
+ * width; under it, from the laptop up, a main column (what moved, the flow, what is coming) and a
+ * calmer side one (review, budget, shared, the latest), each panel as tall as its content. On a
+ * phone everything is one column in that order. A card that does not apply yet becomes a quiet
+ * invitation (at most two at once, by usefulness, each dismissible) at the end of the side
+ * column; the rest stay hidden. */
 export function HomeCards({ summary, selection }: HomeCardsProps) {
   const month = summary.option.month
   const overview = useBudgetOverview(month, selection)
@@ -66,34 +73,32 @@ export function HomeCards({ summary, selection }: HomeCardsProps) {
   const slots: Slot[] = [
     {
       id: 'spending',
-      wide: true,
+      place: 'lead',
       card: () => <SpendingCard summary={summary} selection={selection} />,
     },
-    { id: 'flow', card: () => <FlowCard summary={summary} selection={selection} /> },
     {
-      id: 'budget',
-      invitation: {
-        kind: 'budget',
-        // Without the overview, the card says why (its own error).
-        applies: overview.isError ? true : overview.data?.active,
-        href: budgetHref(month, selection),
-      },
-      card: () => <BudgetCard month={month} selection={selection} />,
+      id: 'categories',
+      place: 'main',
+      card: () => (
+        <CategoriesCard month={month} categories={summary.categories} selection={selection} />
+      ),
     },
-    { id: 'review', card: () => <ReviewCountCard month={month} selection={selection} /> },
+    { id: 'flow', place: 'main', card: () => <FlowCard summary={summary} selection={selection} /> },
     {
       id: 'upcoming',
+      place: 'main',
       invitation: {
         kind: 'recurring',
-        // Undefined (not shown yet) until both sources answer: no card swapping in later.
-        applies:
-          recurring.isError || cashSchedules.length > 0
-            ? true
-            : cash.isPending
-              ? undefined
-              : recurring.data && recurring.data.items.length > 0,
+        // Undefined (its place held) until both sources answer: no card growing or appearing later.
+        applies: upcomingApplies({
+          recurring,
+          cash,
+          recurringCount: recurring.data?.items.length ?? 0,
+          scheduleCount: cashSchedules.length,
+        }),
         href: recurringLink,
       },
+      heldRows: 4,
       card: () => (
         <UpcomingCard
           items={upcoming(
@@ -114,16 +119,35 @@ export function HomeCards({ summary, selection }: HomeCardsProps) {
         />
       ),
     },
-    { id: 'latest', card: () => <LatestCard month={month} selection={selection} /> },
+    {
+      id: 'review',
+      place: 'side',
+      card: () => <ReviewCountCard month={month} selection={selection} />,
+    },
+    {
+      id: 'budget',
+      place: 'side',
+      invitation: {
+        kind: 'budget',
+        // Without the overview, the card says why (its own error).
+        applies: overview.isError ? true : overview.data?.active,
+        href: budgetHref(month, selection),
+      },
+      card: () => <BudgetCard month={month} selection={selection} />,
+    },
     {
       id: 'shared',
+      place: 'side',
       invitation: {
         kind: 'shared',
-        applies: shared.isError
-          ? true
-          : shared.data && (shared.data.groups.length > 0 || shared.data.people.length > 0),
+        applies: sharedApplies({
+          shared,
+          pending,
+          hasShared: !!shared.data && (shared.data.groups.length > 0 || shared.data.people.length > 0),
+        }),
         href: SHARED_GROUPS_PATH,
       },
+      heldRows: 2,
       card: () => (
         <SharedCard
           totals={shared.data?.totals ?? []}
@@ -137,10 +161,9 @@ export function HomeCards({ summary, selection }: HomeCardsProps) {
       ),
     },
     {
-      id: 'categories',
-      card: () => (
-        <CategoriesCard month={month} categories={summary.categories} selection={selection} />
-      ),
+      id: 'latest',
+      place: 'side',
+      card: () => <LatestCard month={month} selection={selection} />,
     },
   ]
 
@@ -150,75 +173,68 @@ export function HomeCards({ summary, selection }: HomeCardsProps) {
     ),
   )
   const invited = visibleInvitations(notApplying, dismissed)
-  const invitationSlots = slots.filter(
-    (slot) => slot.invitation && invited.includes(slot.invitation.kind),
-  )
-
-  // What goes in the grid, in order: each card that applies, and the invitations shown together
-  // (a whole row) in place of the first one.
-  const items = slots.flatMap((slot): GridItem[] => {
-    const invitation = slot.invitation
-    if (!invitation || invitation.applies === true) {
-      return [{ key: slot.id, span: slot.wide ? 2 : 1, node: slot.card() }]
-    }
-    if (invitationSlots[0]?.id !== slot.id) return []
-    const node = invitationSlots.map(({ invitation: shown }) =>
-      shown ? (
-        <InvitationCard
-          key={shown.kind}
-          kind={shown.kind}
-          href={shown.href}
-          onDismiss={() => dismiss(shown.kind)}
-        />
-      ) : null,
-    )
-    return [{ key: 'invitations', span: Infinity, node, invitations: true }]
+  const applying = (slot: Slot) => !slot.invitation || slot.invitation.applies === true
+  const held = (slot: Slot) => slot.invitation !== undefined && slot.invitation.applies === undefined
+  const column = (place: Place) =>
+    slots
+      .filter((slot) => slot.place === place && (applying(slot) || held(slot)))
+      .map((slot) =>
+        applying(slot) ? (
+          <Fragment key={slot.id}>{slot.card()}</Fragment>
+        ) : (
+          <HeldCard key={slot.id} id={slot.id} rows={slot.heldRows ?? 2} />
+        ),
+      )
+  const invitations = invited.flatMap((kind) => {
+    const shown = slots.find((slot) => slot.invitation?.kind === kind)?.invitation
+    return shown
+      ? [
+          <InvitationCard
+            key={kind}
+            kind={kind}
+            href={shown.href}
+            onDismiss={() => dismiss(kind)}
+          />,
+        ]
+      : []
   })
-  const tablet = fillRows(
-    items.map((item) => item.span),
-    2,
-  )
-  const desktop = fillRows(
-    items.map((item) => item.span),
-    3,
-  )
 
   return (
     <div
       data-testid="summary-cards"
       aria-label={t('home.cards.label')}
       role="region"
-      className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3"
+      className="flex flex-col gap-4"
     >
-      {items.map((item, index) => (
-        <div
-          key={item.key}
-          data-testid={item.invitations ? 'invitations' : undefined}
-          className={cn(
-            'grid min-w-0',
-            TABLET_SPAN[tablet[index]],
-            DESKTOP_SPAN[desktop[index]],
-            // One invitation takes the whole row; two share it.
-            item.invitations && 'gap-4 md:grid-cols-[repeat(auto-fit,minmax(260px,1fr))]',
+      {column('lead')}
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className={STACK}>{column('main')}</div>
+        <div className={STACK}>
+          {column('side')}
+          {invitations.length > 0 && (
+            <div data-testid="invitations" className="flex flex-col gap-2">
+              {invitations}
+            </div>
           )}
-        >
-          {item.node}
         </div>
-      ))}
+      </div>
     </div>
   )
 }
 
-interface GridItem {
-  key: string
-  span: number // columns wanted (Infinity: a whole row)
-  node: ReactNode
-  invitations?: boolean
+/** The place of a card that may still apply, about its size, while its sources answer. */
+function HeldCard({ id, rows }: { id: string; rows: number }) {
+  return (
+    <div aria-hidden="true" data-held-card={id} className={CARD}>
+      <Skeleton className="h-4 w-24 rounded" />
+      <div className="flex flex-col gap-2">
+        {Array.from({ length: rows }, (_, row) => (
+          <Skeleton key={row} className="h-6 rounded" />
+        ))}
+      </div>
+    </div>
+  )
 }
 
-const TABLET_SPAN: Record<number, string> = { 1: 'md:col-span-1', 2: 'md:col-span-2' }
-const DESKTOP_SPAN: Record<number, string> = {
-  1: 'xl:col-span-1',
-  2: 'xl:col-span-2',
-  3: 'xl:col-span-3',
-}
+/** A column of panels, each as tall as its content. */
+const STACK = 'flex min-w-0 flex-col gap-4'

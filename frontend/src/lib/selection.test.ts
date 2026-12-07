@@ -20,6 +20,7 @@ function category(id: number, name: string, kind: Category['kind'], extra: Parti
     name,
     kind,
     color: null,
+    auto_color: null,
     hidden: false,
     builtin: true,
     builtin_key: null,

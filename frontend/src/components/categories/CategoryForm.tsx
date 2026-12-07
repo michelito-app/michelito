@@ -23,7 +23,7 @@ interface CategoryFormProps {
 }
 
 export const FIELD_CLASS =
-  'h-11 w-full rounded-xl border border-[#D6D6D0] bg-card px-3 text-sm font-medium text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30'
+  'h-11 w-full rounded-xl border border-input bg-card px-3 text-sm font-medium text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30'
 
 /** Name, kind and colour of a category. */
 export function CategoryForm({

@@ -16,7 +16,7 @@ export const shell = {
   'shell.nav.label': 'Principal',
   'shell.nav.summary': 'Resumen',
   'shell.nav.budget': 'Presupuesto',
-  'shell.nav.transactions': 'Transacciones',
+  'shell.nav.transactions': 'Movimientos',
   'shell.nav.pending': 'Pendientes',
   'shell.nav.shared': 'Compartidos',
   'shell.nav.investments': 'Inversiones',
@@ -30,8 +30,9 @@ export const shell = {
   // Phone: the bottom bar's last button and the sheet it opens.
   'shell.nav.more': 'Más',
   'shell.nav.moreTitle': 'Más secciones',
-  // Shorter label in the bottom bar (five buttons in 360 px).
-  'shell.nav.barTransactions': 'Movimientos',
+  // The two groups of the sidebar's second half and of the «More» sheet.
+  'shell.nav.groupMoney': 'Tu dinero',
+  'shell.nav.groupData': 'Ajustes y datos',
 
   // Account picker.
   'shell.accounts.pick': 'Elegir cuentas ({label})',

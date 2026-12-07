@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
 import { DeltaChip } from '@/components/compare/DeltaChip'
-import { VarianceRow } from '@/components/compare/VarianceRow'
+import { ChangeBarRow } from '@/components/compare/ChangeBarRow'
 import { LoadError } from '@/components/LoadError'
 import { FOCUS, PANEL, PANEL_TITLE } from '@/components/summary/styles'
 import { Disclosure } from '@/components/ui/disclosure'
@@ -180,7 +180,7 @@ function ChangeList({ changes, selection }: { changes: Changes; selection: Selec
   const against = rowAgainst(changes)
   const row = (item: ChangeRow) => (
     <li key={item.category}>
-      <VarianceRow
+      <ChangeBarRow
         label={item.category}
         current={item.current}
         previous={item.reference}

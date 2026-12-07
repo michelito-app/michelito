@@ -72,11 +72,13 @@ function Section({ title, action, onNew, children }: SectionProps) {
   )
 }
 
+/** One row of cards: two side by side from `md`, one on phones (two stacked there would be taller
+ * than a short list and push the next section down when it arrives). */
 function Busy() {
   return (
     <div aria-busy="true" aria-label={t('loans.page.loading')} className="grid gap-3 md:grid-cols-2">
       {[0, 1].map((i) => (
-        <Skeleton key={i} className="h-40 rounded-xl" />
+        <Skeleton key={i} className={cn('h-40 rounded-xl', i > 0 && 'max-md:hidden')} />
       ))}
     </div>
   )
