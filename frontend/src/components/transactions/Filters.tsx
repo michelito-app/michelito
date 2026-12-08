@@ -7,6 +7,7 @@ import {
   activeFilterCount,
   GROUP_OPTIONS,
   KIND_OPTIONS,
+  type SearchScope,
   SORT_OPTIONS,
   type TxFilters,
 } from '@/lib/transactions'
@@ -30,6 +31,8 @@ interface FiltersProps {
   onChange: (patch: Partial<TxFilters>) => void
   /** Search, already debounced (replaces the history entry). */
   onSearch: (q: string) => void
+  /** Where the search looks: «This month · All» next to the field (left out without it). */
+  onScope?: (scope: SearchScope) => void
   /** At the end of the row (the select button). */
   children?: ReactNode
   /** Phone: the search stays visible; the rest goes into a sheet behind "Filters (N)". */
@@ -44,6 +47,7 @@ export function Filters({
   categories,
   onChange,
   onSearch,
+  onScope,
   children,
   mobile = false,
   hasProvisional = false,
@@ -55,6 +59,7 @@ export function Filters({
         categories={categories}
         onChange={onChange}
         onSearch={onSearch}
+        onScope={onScope}
         hasProvisional={hasProvisional}
       >
         {children}
@@ -64,6 +69,7 @@ export function Filters({
   return (
     <div role="search" className="flex flex-wrap items-center gap-2.5">
       <SearchField q={filters.q} onSearch={onSearch} />
+      {onScope && <ScopeSwitch scope={filters.scope} onScope={onScope} />}
       <FilterFields
         filters={filters}
         categories={categories}
@@ -75,51 +81,107 @@ export function Filters({
   )
 }
 
-/** The phone's row: search, the button that opens the filter sheet and the select button. */
+/** The phone's rows: search, the button that opens the filter sheet and the select button; below,
+ * the search scope (a row of its own: next to the field it would leave no room to type). */
 function MobileFilters({
   filters,
   categories,
   onChange,
   onSearch,
+  onScope,
   children,
   hasProvisional,
 }: FiltersProps) {
   const [open, setOpen] = useState(false)
   const count = activeFilterCount(filters)
   return (
-    <div role="search" className="flex items-center gap-2">
-      <SearchField q={filters.q} onSearch={onSearch} />
-      <button
-        type="button"
-        aria-haspopup="dialog"
-        onClick={() => setOpen(true)}
-        className={cn(
-          'flex h-11 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-sm font-semibold',
-          count > 0
-            ? 'border-primary/40 bg-secondary text-secondary-foreground'
-            : 'border-border bg-card text-foreground',
-          FOCUS,
+    <div role="search" className="flex flex-col gap-2">
+      <div className="flex items-center gap-2">
+        <SearchField q={filters.q} onSearch={onSearch} />
+        <button
+          type="button"
+          aria-haspopup="dialog"
+          onClick={() => setOpen(true)}
+          className={cn(
+            'flex h-11 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-sm font-semibold',
+            count > 0
+              ? 'border-primary/40 bg-secondary text-secondary-foreground'
+              : 'border-border bg-card text-foreground',
+            FOCUS,
+          )}
+        >
+          <SlidersHorizontal size={16} aria-hidden="true" />
+          {t('transactions.filters.open', { count })}
+        </button>
+        {children}
+        {open && (
+          <BottomSheet title={t('transactions.filters.title')} onClose={() => setOpen(false)}>
+            <div className="flex flex-col gap-2.5 [&>label]:w-full">
+              <FilterFields
+                filters={filters}
+                categories={categories}
+                onChange={onChange}
+                hasProvisional={hasProvisional}
+              />
+            </div>
+            <Button className="h-11 rounded-xl text-sm font-semibold" onClick={() => setOpen(false)}>
+              {t('transactions.filters.done')}
+            </Button>
+          </BottomSheet>
         )}
-      >
-        <SlidersHorizontal size={16} aria-hidden="true" />
-        {t('transactions.filters.open', { count })}
-      </button>
-      {children}
-      {open && (
-        <BottomSheet title={t('transactions.filters.title')} onClose={() => setOpen(false)}>
-          <div className="flex flex-col gap-2.5 [&>label]:w-full">
-            <FilterFields
-              filters={filters}
-              categories={categories}
-              onChange={onChange}
-              hasProvisional={hasProvisional}
-            />
-          </div>
-          <Button className="h-11 rounded-xl text-sm font-semibold" onClick={() => setOpen(false)}>
-            {t('transactions.filters.done')}
-          </Button>
-        </BottomSheet>
+      </div>
+      {onScope && <ScopeSwitch scope={filters.scope} onScope={onScope} wide />}
+    </div>
+  )
+}
+
+const SCOPE_OPTIONS: readonly { scope: SearchScope; label: string }[] = [
+  { scope: 'month', label: t('transactions.filters.scopeMonth') },
+  { scope: 'all', label: t('transactions.filters.scopeAll') },
+]
+
+interface ScopeSwitchProps {
+  scope: SearchScope
+  onScope: (scope: SearchScope) => void
+  /** Phone: the whole row, each option half of it. */
+  wide?: boolean
+}
+
+/** «This month · All»: two pressed-or-not buttons in one segmented control. */
+function ScopeSwitch({ scope, onScope, wide = false }: ScopeSwitchProps) {
+  return (
+    <div
+      role="group"
+      aria-label={t('transactions.filters.scope')}
+      className={cn(
+        'flex h-11 shrink-0 items-center gap-0.5 rounded-xl border border-border bg-card p-0.5',
+        wide && 'w-full',
       )}
+    >
+      {SCOPE_OPTIONS.map((option) => {
+        const on = option.scope === scope
+        return (
+          <button
+            key={option.scope}
+            type="button"
+            aria-pressed={on}
+            onClick={() => {
+              if (!on) onScope(option.scope)
+            }}
+            className={cn(
+              // The outer 2 px make up the 44 px target with the 40 px button.
+              'flex h-10 min-w-11 items-center justify-center rounded-[10px] px-3 text-sm font-semibold transition-colors',
+              wide && 'flex-1',
+              on
+                ? 'bg-secondary text-secondary-foreground'
+                : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+              FOCUS,
+            )}
+          >
+            {option.label}
+          </button>
+        )
+      })}
     </div>
   )
 }

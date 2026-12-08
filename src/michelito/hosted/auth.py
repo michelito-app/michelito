@@ -106,6 +106,12 @@ def _sha256(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
+def session_key(session: Session) -> str:
+    """A session's identity that is never reused: its row id alone could be (SQLite may hand out
+    a deleted row's id again), its id with its creation time cannot."""
+    return f"{session.id}:{session.created_at}"
+
+
 class SignIn:
     """The sign-in service over the accounts `store`; per-user folders live under `root`."""
 
@@ -433,17 +439,29 @@ class SignIn:
         if session is None:
             return None
         now = self._now()
-        expired = (
-            now - session.created_at > self.policy.absolute
-            or now - session.last_seen_at > self.policy.idle
-            or session.account.status != "active"
-        )
-        if expired:
+        if self._expired(session, now):
             self.store.delete_session(session.id)
             return None
         if now - session.last_seen_at >= self.policy.touch_every:
             self.store.touch_session(session.id, now)
         return session
+
+    def _expired(self, session: Session, now: int) -> bool:
+        return (
+            now - session.created_at > self.policy.absolute
+            or now - session.last_seen_at > self.policy.idle
+            or session.account.status != "active"
+        )
+
+    def live_sessions(self, account_id: int) -> set[str]:
+        """The keys (`session_key`) of the account's sessions that still sign someone in (none
+        is touched)."""
+        now = self._now()
+        return {
+            session_key(session)
+            for session in self.store.sessions_of(account_id)
+            if not self._expired(session, now)
+        }
 
     def workspace(self, session: Session) -> Workspace:
         """The session's own database (only its account's folder), with its data key just

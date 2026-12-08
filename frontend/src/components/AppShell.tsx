@@ -16,7 +16,7 @@ import {
   Users,
 } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
-import { type ReactNode, type SyntheticEvent, useEffect, useMemo, useState } from 'react'
+import { type ReactNode, type SyntheticEvent, useEffect, useMemo, useRef, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router'
 import { CrashScreen } from '@/components/CrashScreen'
 import { DemoBanner } from '@/components/demo/DemoBanner'
@@ -28,6 +28,7 @@ import { FOCUS } from '@/components/summary/styles'
 import { BottomSheet } from '@/components/ui/bottom-sheet'
 import { t } from '@/i18n'
 import { countVisit, isDemo, isHosted, productName, useMode } from '@/lib/demo'
+import { useMonthSwipeArea } from '@/lib/monthSwipe'
 import { type NavMonthContext, navHref } from '@/lib/navMonth'
 import { linkPath, prefetchScreen } from '@/lib/navPrefetch'
 import { useScrollMemory, useScrollToTopOnNewScreen } from '@/lib/scrollMemory'
@@ -270,6 +271,10 @@ export function AppShell() {
   useScrollToTopOnNewScreen()
   // Every screen: going back returns to where its list was.
   useScrollMemory()
+  // A sideways swipe anywhere on the page changes the month of a screen that shows one.
+  const swipeArea = useRef<HTMLElement>(null)
+  const swipeContent = useRef<HTMLDivElement>(null)
+  useMonthSwipeArea(swipeArea, swipeContent)
   const queryClient = useQueryClient()
   // A link pressed or pointed at (the menu, the bottom bar, a card): its screen's first question
   // is asked before the screen is there.
@@ -316,15 +321,17 @@ export function AppShell() {
           <ModeNote demo={demo} hosted={hosted} />
         </div>
       </nav>
-      <main className="flex min-w-0 flex-[999_1_560px] flex-col gap-6 px-4 pt-3 pb-12 max-md:pb-[calc(var(--bottom-bar)+env(safe-area-inset-bottom)+1.5rem)] sm:px-10 md:pt-8">
+      <main ref={swipeArea} className="flex min-w-0 overflow-x-clip flex-[999_1_560px] flex-col gap-6 px-4 pt-3 pb-12 max-md:pb-[calc(var(--bottom-bar)+env(safe-area-inset-bottom)+1.5rem)] sm:px-10 md:pt-8">
         {/* The wordmark on a phone, small and above the page: the sidebar that carries it is hidden. */}
         <div data-testid="phone-wordmark" className="-mb-3 md:hidden">
           <Logo name={productName(mode)} compact />
         </div>
         <OfflineBanner />
-        <ErrorBoundary resetKey={`${pathname}${search}`} fallback={(error) => <CrashScreen error={error} />}>
-          <Outlet context={context} />
-        </ErrorBoundary>
+        <div ref={swipeContent} className="flex min-w-0 flex-col gap-6">
+          <ErrorBoundary resetKey={`${pathname}${search}`} fallback={(error) => <CrashScreen error={error} />}>
+            <Outlet context={context} />
+          </ErrorBoundary>
+        </div>
       </main>
       <BottomBar nav={nav} navMonth={navMonth} demo={demo} hosted={hosted} />
       <SaveFailedToast />

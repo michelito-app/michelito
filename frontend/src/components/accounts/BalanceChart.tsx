@@ -92,6 +92,7 @@ export function BalanceChart({
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
         preserveAspectRatio="none"
         className="h-[120px] w-full touch-pan-y sm:h-[150px]"
+        data-no-swipe
         onPointerMove={point}
         onPointerDown={point}
         onPointerLeave={() => setActive(null)}

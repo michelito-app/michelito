@@ -55,8 +55,11 @@ test('Settings shows the four notification switches with their defaults and keep
 test('the digest email has no amounts and its link stops the kind only after confirming', async ({ page, browser }, info) => {
   const email = await signInPastTheGate(page, info)
   runDigest(FIVE_DAYS_BEFORE)
-  const digest = emailsTo(email).find((sent) => sent.text.includes('#notice='))
-  expect(digest, 'the digest reached the outbox').toBeTruthy()
+  // Another project's run on the same day may have claimed this account first (one email a day,
+  // whoever sends it): it lands in the outbox once that run gets to it.
+  const sentToday = () => emailsTo(email).find((sent) => sent.text.includes('#notice='))
+  await expect.poll(sentToday, { message: 'the digest reached the outbox', timeout: 30_000 }).toBeTruthy()
+  const digest = sentToday()
   expect(digest!.subject).toContain('1234')
   // Links left out: a signed token can hold something like "0.47" by chance.
   const prose = digest!.text.replace(/https?:\/\/\S+/g, '')

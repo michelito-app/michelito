@@ -203,6 +203,12 @@ def add_commands(commands: Any) -> None:
         default=NOTIFY_MAX_EMAILS,
         help=f"emails sent at most in this run ({NOTIFY_MAX_EMAILS})",
     )
+    digest.add_argument(
+        "--push",
+        choices=("send", "off"),
+        default="send",
+        help="web push to the subscribed devices (off: email only, as the end-to-end tests do)",
+    )
     digest.add_argument("--today", type=date.fromisoformat, default=None, help=argparse.SUPPRESS)
     _hosted_options(digest)
     digest.set_defaults(handler=cmd_notify_digest, server=True)
@@ -613,7 +619,7 @@ def cmd_forwarding_check(args: argparse.Namespace, paths: config.Paths) -> int:
 def cmd_notify_digest(args: argparse.Namespace, paths: config.Paths) -> int:
     """0: every account was looked at; 1: at least one failed (counts only, no detail)."""
     from michelito.hosted import app as hosted_app
-    from michelito.hosted import notify_digest
+    from michelito.hosted import notify_digest, webpush
     from michelito.hosted.keys import MasterKeyError
 
     if args.max_emails < 0:
@@ -640,6 +646,7 @@ def cmd_notify_digest(args: argparse.Namespace, paths: config.Paths) -> int:
         settings.url,
         args.today or config.local_today(),
         args.max_emails,
+        post=None if args.push == "off" else webpush.post,
     )
     print(
         f"Notification emails sent: {done.sent} of {done.accounts} account(s); "

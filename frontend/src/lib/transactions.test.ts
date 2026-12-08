@@ -12,6 +12,12 @@ import {
   dayLabel,
   editBody,
   groupByDay,
+  groupByMonth,
+  HISTORY_MAX_ROWS,
+  HISTORY_PAGE_SIZE,
+  historyLimit,
+  historyTotalsParts,
+  searchesHistory,
   hasNarrowing,
   historyText,
   KIND_OPTIONS,
@@ -88,6 +94,7 @@ describe('parseFilters', () => {
     )
     expect(parseFilters(params)).toEqual({
       month: '2026-09',
+      scope: 'month',
       accounts: ['visa'],
       category: 'Salud', // spanish-data
       q: 'farmacia', // spanish-data
@@ -110,6 +117,7 @@ describe('parseFilters', () => {
   it('treats empty or missing values as no filter', () => {
     expect(parseFilters(new URLSearchParams('account=&q=%20%20'))).toEqual({
       month: null,
+      scope: 'month',
       accounts: null,
       category: null,
       q: '',
@@ -139,6 +147,7 @@ describe('toParams', () => {
   it('omits empty filters and keeps the order month, account, category, q, tx', () => {
     const params = toParams({
       month: '2026-09',
+      scope: 'month',
       accounts: null,
       category: 'Salud', // spanish-data
       q: '',
@@ -155,6 +164,7 @@ describe('toParams', () => {
   it('is the inverse of parseFilters', () => {
     const filters = {
       month: '2026-09',
+      scope: 'month' as const,
       accounts: ['bhd', 'visa'],
       category: null,
       q: 'café', // spanish-data
@@ -175,6 +185,7 @@ describe('clearFilters / hasNarrowing', () => {
   it('clears account, category and search; keeps the month and the selection', () => {
     const filters = {
       month: '2026-09',
+      scope: 'month' as const,
       accounts: ['bhd'],
       category: 'Salud', // spanish-data
       q: 'x',
@@ -187,6 +198,7 @@ describe('clearFilters / hasNarrowing', () => {
     }
     expect(clearFilters(filters)).toEqual({
       month: '2026-09',
+      scope: 'month',
       accounts: null,
       category: null,
       q: '',
@@ -751,5 +763,113 @@ describe('activeFilterCount', () => {
     expect(on.provisional).toBe(true)
     expect(activeFilterCount(on)).toBe(1)
     expect(parseFilters(new URLSearchParams('provisional=yes')).provisional).toBe(false)
+  })
+})
+
+describe('search scope', () => {
+  const NO_FILTERS = {
+    accounts: null,
+    category: null,
+    q: '',
+    kind: null,
+    shared: null,
+    provisional: false,
+  }
+
+  it('reads `scope=all` and anything else as the month', () => {
+    expect(parseFilters(new URLSearchParams('scope=all&q=cafe')).scope).toBe('all')
+    expect(parseFilters(new URLSearchParams('q=cafe')).scope).toBe('month')
+    expect(parseFilters(new URLSearchParams('scope=everything')).scope).toBe('month')
+  })
+
+  it('writes `scope` only when it is the whole history', () => {
+    const month = parseFilters(new URLSearchParams('month=2026-09&q=cafe'))
+    expect(toParams(month).has('scope')).toBe(false)
+    const all = { ...month, scope: 'all' as const }
+    expect(toParams(all).toString()).toBe('month=2026-09&scope=all&q=cafe')
+    expect(parseFilters(toParams(all))).toEqual(all)
+  })
+
+  it('clearing the filters goes back to the month', () => {
+    const all = parseFilters(new URLSearchParams('month=2026-09&scope=all&q=cafe&tx=f'))
+    expect(clearFilters(all)).toMatchObject({ scope: 'month', q: '', month: '2026-09', tx: 'f' })
+  })
+
+  it('asks the API for every month with the text, the other filters and a limit', () => {
+    const filters = { ...NO_FILTERS, scope: 'all' as const, q: ' cafe ', kind: 'expense' as const }
+    expect(apiPath('2026-09', filters, HISTORY_PAGE_SIZE)).toBe(
+      `/api/transactions?scope=all&q=cafe&kind=expense&limit=${HISTORY_PAGE_SIZE}`,
+    )
+    expect(apiPath('2026-09', { ...NO_FILTERS, scope: 'month' as const, q: 'cafe' })).toBe(
+      '/api/transactions?month=2026-09&q=cafe',
+    )
+  })
+
+  it('only a whole-history scope with text is a history search', () => {
+    expect(searchesHistory({ ...NO_FILTERS, scope: 'all', q: 'cafe' })).toBe(true)
+    expect(searchesHistory({ ...NO_FILTERS, scope: 'all', q: '   ' })).toBe(false)
+    expect(searchesHistory({ ...NO_FILTERS, scope: 'month', q: 'cafe' })).toBe(false)
+    expect(searchesHistory({ ...NO_FILTERS, q: 'cafe' })).toBe(false)
+  })
+})
+
+describe('whole-history list', () => {
+  it('labels the days with their year', () => {
+    expect(dayLabel('2025-09-27', true)).toBe(
+      t('transactions.dayLabelYear', {
+        weekday: dayLabel('2025-09-27').split(' ')[0],
+        day: 27,
+        month: 'septiembre', // spanish-ui
+        year: 2025,
+      }),
+    )
+    expect(compactDayLabel('2024-11-12', '2026-03-01', true)).toMatch(/ 2024$/)
+    expect(compactDayLabel('2026-03-01', '2026-03-01', true)).toBe(t('transactions.day.today'))
+  })
+
+  it('puts consecutive days of the same month together, newest first', () => {
+    const days = groupByDay([
+      tx({ fingerprint: 'a', day: '2026-01-20' }),
+      tx({ fingerprint: 'b', day: '2026-01-05' }),
+      tx({ fingerprint: 'c', day: '2025-12-30' }),
+    ])
+    expect(groupByMonth(days).map((m) => [m.month, m.days.map((d) => d.day)])).toEqual([
+      ['2026-01', ['2026-01-20', '2026-01-05']],
+      ['2025-12', ['2025-12-30']],
+    ])
+    expect(groupByMonth([])).toEqual([])
+  })
+
+  it('says how many results, what was spent and which months were searched', () => {
+    const rows = [tx({ kind: 'expense', amount_dop_cents: 150_00 })]
+    const data = {
+      items: rows,
+      count: 3,
+      total_cents: 450_00,
+      income_cents: 0,
+      unconverted_usd_cents: 0,
+      searched: { from: '2025-11', to: '2026-02' },
+      next_offset: null,
+    }
+    const parts = historyTotalsParts(data)
+    expect(parts.count).toBe(t('transactions.all.results', { count: 3 }))
+    expect(parts.total).toBe(t('transactions.all.spent', { amount: totalsParts(data).total! }))
+    expect(parts.span).toBe(
+      t('transactions.all.span', {
+        from: 'noviembre 2025', // spanish-ui
+        to: 'febrero 2026', // spanish-ui
+      }),
+    )
+    const oneMonth = historyTotalsParts({ ...data, searched: { from: '2026-02', to: '2026-02' } })
+    expect(oneMonth.span).toBe(t('transactions.all.inMonth', { month: 'febrero 2026' })) // spanish-ui
+    expect(historyTotalsParts({ ...data, searched: null }).span).toBeNull()
+  })
+})
+
+describe('historyLimit', () => {
+  it('grows a page at a time and never asks past the API cap', () => {
+    expect(historyLimit(1)).toBe(HISTORY_PAGE_SIZE)
+    expect(historyLimit(2)).toBe(2 * HISTORY_PAGE_SIZE)
+    expect(historyLimit(99)).toBe(HISTORY_MAX_ROWS)
   })
 })

@@ -8,6 +8,8 @@ MESSAGES: dict[str, str] = {
     "web.billing.no_statements": "esa tarjeta no tiene estados",
     "web.billing.range": "el mes inicial va después del final",
     "web.transactions.month_or_range": "usa un mes o un rango, no los dos",
+    "web.transactions.all_or_month": "busca en todo el historial o en un mes, no en los dos",
+    "web.transactions.all_needs_text": "para buscar en todo el historial escribe qué buscas",
     "web.transactions.range": "el mes inicial va después del final",
     "web.range_too_long": "el rango no puede pasar de {months} meses",
     # Installment plans (`web.installment_routes`).

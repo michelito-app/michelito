@@ -79,3 +79,46 @@ def test_one_end_alone_is_a_single_month(client: TestClient) -> None:
     january = _list(client, month="2026-01")
     assert _list(client, **{"from": "2026-01"})["count"] == january["count"]
     assert _list(client, to="2026-01")["searched"] == {"from": "2026-01", "to": "2026-01"}
+
+
+def _merchant_in_two_months(client: TestClient) -> str:
+    """A merchant the demo has in more than one month (so "all" finds more than one month)."""
+    whole = _list(client, **{"from": "2025-11", "to": "2026-02"})
+    months: dict[str, set[str]] = {}
+    for row in whole["items"]:
+        months.setdefault(row["merchant"], set()).add(row["day"][:7])
+    return next(name for name, seen in months.items() if len(seen) > 1)
+
+
+def test_all_history_searches_every_month_with_no_range_cap(client: TestClient) -> None:
+    merchant = _merchant_in_two_months(client)
+    found = _list(client, scope="all", q=merchant)
+    months = {row["day"][:7] for row in found["items"]}
+    assert len(months) > 1
+    assert all(merchant.lower() in row["merchant"].lower() for row in found["items"])
+    # It says where it looked: the oldest month with any movement to the newest.
+    assert found["searched"]["from"] <= min(months)
+    assert found["searched"]["to"] >= max(months)
+    in_range = _list(
+        client, q=merchant, **{"from": found["searched"]["from"], "to": found["searched"]["to"]}
+    )
+    assert [r["fingerprint"] for r in found["items"]] == [
+        r["fingerprint"] for r in in_range["items"]
+    ]
+
+
+def test_all_history_pages_like_a_range(client: TestClient) -> None:
+    merchant = _merchant_in_two_months(client)
+    first = _list(client, scope="all", q=merchant, limit=1)
+    assert len(first["items"]) == 1 and first["count"] > 1 and first["next_offset"] == 1
+
+
+def test_all_history_needs_text_and_no_month(client: TestClient) -> None:
+    for params in (
+        {"scope": "all"},
+        {"scope": "all", "q": "   "},
+        {"scope": "all", "q": "x", "month": "2026-01"},
+        {"scope": "all", "q": "x", "from": "2026-01"},
+        {"scope": "everything", "q": "x"},
+    ):
+        assert client.get("/api/transactions", params=params).status_code == 422, params

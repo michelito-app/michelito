@@ -3,6 +3,7 @@
 // never sees its token, and it never stores the code anywhere.
 import { t } from '@/i18n'
 import { ApiError, request } from '@/lib/api'
+import { forgetThisDevice } from '@/lib/push'
 
 export const CODE_LENGTH = 6
 /** Seconds before "resend the code" is offered again. */
@@ -107,10 +108,12 @@ export function fetchDevices(): Promise<Device[]> {
 }
 
 export async function signOut(): Promise<void> {
+  await forgetThisDevice()
   await request('/api/auth/sign-out', { method: 'POST' })
 }
 
 export async function signOutEverywhere(): Promise<void> {
+  await forgetThisDevice()
   await request('/api/auth/sign-out-everywhere', { method: 'POST' })
 }
 

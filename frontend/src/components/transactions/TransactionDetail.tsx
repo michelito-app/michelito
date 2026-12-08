@@ -47,6 +47,8 @@ interface TransactionDetailProps {
   onSaved: (tx: Tx) => void
   onClose: () => void
   onShowMerchant: (merchant: string) => void
+  /** A whole-history search: «See in its month» opens the row's month (left out without it). */
+  onShowMonth?: ((tx: Tx) => void) | null
 }
 
 /** Detail of the chosen transaction and its correction (category, scope, one-off). */
@@ -57,6 +59,7 @@ export function TransactionDetail({
   onSaved,
   onClose,
   onShowMerchant,
+  onShowMonth = null,
 }: TransactionDetailProps) {
   const heading = useRef<HTMLHeadingElement>(null)
   const correction = useCorrection(tx, categories, onSaved)
@@ -162,6 +165,15 @@ export function TransactionDetail({
           >
             {t('transactions.detail.showMerchant')}
           </Button>
+          {onShowMonth && (
+            <Button
+              variant="outline"
+              className="h-11 flex-[1_1_140px] rounded-xl border-input bg-card text-sm font-semibold text-ink-2"
+              onClick={() => onShowMonth(tx)}
+            >
+              {t('transactions.detail.showMonth')}
+            </Button>
+          )}
         </div>
         <SavedStatus note={savedNote} />
       </div>

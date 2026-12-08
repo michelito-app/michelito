@@ -4,7 +4,7 @@ import type { EditBody, Kind, Transactions, Tx } from './api'
 import { ACCOUNTS_PARAM, selectionFromParams } from './accountFilter'
 import { canonicalCategory } from './categories'
 import { formatDop, formatSignedDop, formatUsd } from './money'
-import { monthName } from './months'
+import { monthName, monthPhrase } from './months'
 
 /** How the list is grouped: by day (the default), by category or by merchant. */
 export type GroupBy = 'day' | 'category' | 'merchant'
@@ -12,12 +12,28 @@ export type GroupBy = 'day' | 'category' | 'merchant'
 /** Order of the rows inside each group: the API's (date) or largest amount first. */
 export type SortBy = 'date' | 'amount'
 
+/** Where the search looks: the open month, or the whole history (`scope=all`, which needs text). */
+export type SearchScope = 'month' | 'all'
+
+/** Rows per page of a whole-history search: «See more» asks for one more page. */
+export const HISTORY_PAGE_SIZE = 100
+/** The most rows one answer may hold (`MAX_PAGE` in web/app.py): past it, the search has to be
+ * narrowed instead of paged further. */
+export const HISTORY_MAX_ROWS = 500
+
+/** How many whole-history rows to ask for with `pages` pages shown (never past the API's cap). */
+export function historyLimit(pages: number): number {
+  return Math.min(HISTORY_PAGE_SIZE * pages, HISTORY_MAX_ROWS)
+}
+
 /** Filters as they live in the URL: `month`, `accounts` (comma-separated keys; the older single
  * `account` is read too), `category`, `q`, `tx` (the fingerprint), `kind` (expense, income,
- * neutral or third-party; an old `transfer` reads as neutral), `group` and `sort`. The last two do not narrow the list, they only present it
- * differently. */
+ * neutral or third-party; an old `transfer` reads as neutral), `group`, `sort` and `scope`
+ * (only written when it is `all`). `group` and `sort` do not narrow the list, they only present
+ * it differently. */
 export interface TxFilters {
   month: string | null
+  scope: SearchScope
   accounts: readonly string[] | null // null: all
   category: string | null
   q: string
@@ -63,11 +79,12 @@ export const KIND_OPTIONS: readonly { param: string; kind: KindFilter; label: st
 /** Old URL values of the "Type" filter. */
 const OLD_KIND_PARAMS: Readonly<Record<string, KindFilter>> = { transfer: 'neutral' }
 
-/** Filters that narrow the list (the ones sent to the API besides the month). */
+/** Filters that narrow the list (the ones sent to the API besides the month). Without `scope`,
+ * the month. */
 export type ListFilters = Pick<
   TxFilters,
   'accounts' | 'category' | 'q' | 'kind' | 'shared' | 'provisional'
->
+> & { scope?: SearchScope }
 
 export type Scope = NonNullable<EditBody['scope']>
 
@@ -87,6 +104,7 @@ export interface DayGroup {
 
 const PARAM = {
   month: 'month',
+  scope: 'scope',
   accounts: ACCOUNTS_PARAM,
   category: 'category',
   q: 'q',
@@ -97,6 +115,8 @@ const PARAM = {
   shared: 'shared',
   provisional: 'provisional',
 } as const
+
+const ALL_SCOPE_PARAM = 'all'
 
 function groupOf(param: string | null): GroupBy {
   return GROUP_OPTIONS.find((o) => o.param !== null && o.param === param)?.group ?? 'day'
@@ -129,6 +149,7 @@ function optional(text: string | null, map: (text: string) => string): string | 
 export function parseFilters(params: URLSearchParams): TxFilters {
   return {
     month: value(params, PARAM.month),
+    scope: value(params, PARAM.scope) === ALL_SCOPE_PARAM ? 'all' : 'month',
     accounts: selectionFromParams(params),
     category: optional(value(params, PARAM.category), canonicalCategory),
     q: value(params, PARAM.q) ?? '',
@@ -155,6 +176,8 @@ function paramText(filters: TxFilters, key: keyof TxFilters): string | null {
       return filters.shared === 'pending' ? SHARED_PENDING_PARAM : null
     case 'provisional':
       return filters.provisional ? PROVISIONAL_PARAM : null
+    case 'scope':
+      return filters.scope === 'all' ? ALL_SCOPE_PARAM : null
     default:
       return filters[key]
   }
@@ -182,11 +205,12 @@ export function hasNarrowing(filters: TxFilters): boolean {
   )
 }
 
-/** Clears accounts, category, kind, shared, provisional and search; keeps the month, the chosen
- * row, the grouping and the sort. */
+/** Clears accounts, category, kind, shared, provisional and search (back to the month); keeps
+ * the month, the chosen row, the grouping and the sort. */
 export function clearFilters(filters: TxFilters): TxFilters {
   return {
     ...filters,
+    scope: 'month',
     accounts: null,
     category: null,
     q: '',
@@ -196,26 +220,37 @@ export function clearFilters(filters: TxFilters): TxFilters {
   }
 }
 
-/** Path of /api/transactions with the filters set. */
-export function apiPath(month: string, filters: ListFilters): string {
-  const params = new URLSearchParams({ month })
+/** Is it a whole-history search with text (the only kind the API answers)? */
+export function searchesHistory(filters: ListFilters): boolean {
+  return filters.scope === 'all' && filters.q.trim() !== ''
+}
+
+/** Path of /api/transactions with the filters set. The whole history (`scope: 'all'`) sends no
+ * month; `limit` bounds the rows (one or more pages). */
+export function apiPath(month: string, filters: ListFilters, limit?: number): string {
+  const params = new URLSearchParams(filters.scope === 'all' ? { scope: 'all' } : { month })
   if (filters.accounts) params.set('accounts', filters.accounts.join(','))
   if (filters.category) params.set('category', filters.category)
   if (filters.q.trim()) params.set('q', filters.q.trim())
   if (filters.kind) params.set('kind', filters.kind)
   if (filters.shared) params.set('shared', filters.shared)
   if (filters.provisional) params.set('provisional', 'true')
+  if (limit !== undefined) params.set('limit', String(limit))
   return `/api/transactions?${params}`
 }
 
 const WEEKDAY = new Intl.DateTimeFormat(LOCALE, { weekday: 'long', timeZone: 'UTC' })
 
-/** "2026-09-26" → the weekday, the day and the month name ("Saturday 26 September" in es). */
-export function dayLabel(iso: string): string {
+/** "2026-09-26" → the weekday, the day and the month name ("Saturday 26 September" in es);
+ * `withYear` adds the year (the whole history spans several). */
+export function dayLabel(iso: string, withYear = false): string {
   const [year, month, day] = iso.split('-').map(Number)
   const name = WEEKDAY.format(new Date(Date.UTC(year, month - 1, day)))
   const weekday = name.charAt(0).toUpperCase() + name.slice(1)
-  return t('transactions.dayLabel', { weekday, day, month: monthName(iso.slice(0, 7)) })
+  const parts = { weekday, day, month: monthName(iso.slice(0, 7)) }
+  return withYear
+    ? t('transactions.dayLabelYear', { ...parts, year })
+    : t('transactions.dayLabel', parts)
 }
 
 const SHORT_WEEKDAY = new Intl.DateTimeFormat(LOCALE, { weekday: 'short', timeZone: 'UTC' })
@@ -232,17 +267,17 @@ function previousDay(iso: string): string {
   return new Date(Date.UTC(year, month - 1, day - 1)).toISOString().slice(0, 10)
 }
 
-/** Short day header for the phone list: "Hoy", "Ayer" or "mar 12 nov" (`today`: ISO date). */
-export function compactDayLabel(iso: string, today: string): string {
+/** Short day header for the phone list: "Hoy", "Ayer" or "mar 12 nov" (`today`: ISO date);
+ * `withYear` adds the year to the last form ("mar 12 nov 2025"). */
+export function compactDayLabel(iso: string, today: string, withYear = false): string {
   if (iso === today) return t('transactions.day.today')
   if (iso === previousDay(today)) return t('transactions.day.yesterday')
   const [year, month, day] = iso.split('-').map(Number)
   const weekday = SHORT_WEEKDAY.format(new Date(Date.UTC(year, month - 1, day))).replace('.', '')
-  return t('transactions.day.short', {
-    weekday,
-    day,
-    month: monthName(iso.slice(0, 7)).slice(0, 3),
-  })
+  const parts = { weekday, day, month: monthName(iso.slice(0, 7)).slice(0, 3) }
+  return withYear
+    ? t('transactions.day.shortYear', { ...parts, year })
+    : t('transactions.day.short', parts)
 }
 
 /** How many settings the phone's filter sheet holds that differ from the default (kind,
@@ -258,14 +293,33 @@ export function activeFilterCount(filters: TxFilters): number {
   ].filter(Boolean).length
 }
 
-/** Groups consecutive rows of the same day; the API already sends them newest first. */
-export function groupByDay(items: Tx[]): DayGroup[] {
+/** Groups consecutive rows of the same day; the API already sends them newest first.
+ * `withYear`: the labels carry the year. */
+export function groupByDay(items: Tx[], withYear = false): DayGroup[] {
   return items.reduce<DayGroup[]>((groups, item) => {
     const last = groups[groups.length - 1]
     if (last && last.day === item.day) {
       return [...groups.slice(0, -1), { ...last, items: [...last.items, item] }]
     }
-    return [...groups, { day: item.day, label: dayLabel(item.day), items: [item] }]
+    return [...groups, { day: item.day, label: dayLabel(item.day, withYear), items: [item] }]
+  }, [])
+}
+
+/** The days of one month, under its divider in the whole-history list. */
+export interface MonthGroup {
+  month: string
+  days: DayGroup[]
+}
+
+/** Consecutive days of the same month together (the days come newest first). */
+export function groupByMonth(days: DayGroup[]): MonthGroup[] {
+  return days.reduce<MonthGroup[]>((groups, day) => {
+    const month = day.day.slice(0, 7)
+    const last = groups[groups.length - 1]
+    if (last && last.month === month) {
+      return [...groups.slice(0, -1), { ...last, days: [...last.days, day] }]
+    }
+    return [...groups, { month, days: [day] }]
   }, [])
 }
 
@@ -282,8 +336,8 @@ export function sortItems(items: Tx[], sort: SortBy): Tx[] {
 }
 
 /** Groups by day; when sorting by amount, sorts inside each day. */
-export function dayGroups(items: Tx[], sort: SortBy): DayGroup[] {
-  const groups = groupByDay(items)
+export function dayGroups(items: Tx[], sort: SortBy, withYear = false): DayGroup[] {
+  const groups = groupByDay(items, withYear)
   return sort === 'date' ? groups : groups.map((g) => ({ ...g, items: sortItems(g.items, sort) }))
 }
 
@@ -411,6 +465,34 @@ export function totalsParts(data: Transactions): TotalsParts {
       data.unconverted_usd_cents > 0
         ? t('transactions.totals.unconverted', { amount: formatUsd(data.unconverted_usd_cents) })
         : null,
+  }
+}
+
+export interface HistoryTotalsParts {
+  count: string
+  total: string | null
+  income: string | null
+  unconverted: string | null
+  span: string | null // the months searched; null when the API does not say
+}
+
+/** Line over a whole-history search: N results · RD$ X spent · income · from month A to B. */
+export function historyTotalsParts(data: Transactions): HistoryTotalsParts {
+  const parts = totalsParts(data)
+  const searched = data.searched
+  return {
+    count: t('transactions.all.results', { count: data.count }),
+    total: parts.total && t('transactions.all.spent', { amount: parts.total }),
+    income: parts.income,
+    unconverted: parts.unconverted,
+    span: !searched
+      ? null
+      : searched.from === searched.to
+        ? t('transactions.all.inMonth', { month: monthPhrase(searched.from) })
+        : t('transactions.all.span', {
+            from: monthPhrase(searched.from),
+            to: monthPhrase(searched.to),
+          }),
   }
 }
 

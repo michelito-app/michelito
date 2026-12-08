@@ -390,7 +390,7 @@ def create_hosted_app(
     )
 
     notifications = notify_routes.Hooks(
-        service=service, secret=load_secret(data), proxies=proxies, clock=clock
+        service=service, secret=load_secret(data), proxies=proxies, clock=clock, url=settings.url
     )
 
     recorder = _recorder(data)

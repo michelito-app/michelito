@@ -5,7 +5,31 @@ import type { Catalog } from '../index'
 export const notifications = {
   'notifications.title': 'Avisos',
   'notifications.lead':
-    'Un correo en la mañana, como máximo uno al día y solo cuando hay algo nuevo. Nunca trae montos ni nombres de comercios: eso lo ves aquí, después de entrar.',
+    'En la mañana y solo cuando hay algo nuevo: como máximo un correo al día y un aviso de cada tipo. Nunca traen montos ni nombres de comercios: eso lo ves aquí, después de entrar.',
+  'notifications.channels.title': 'Dónde te avisamos',
+  'notifications.channels.email.title': 'Correo',
+  'notifications.channels.email.hint': 'Un solo correo con todo lo del día.',
+  'notifications.channels.install.title': 'Michelito como app',
+  'notifications.channels.install.hint': 'Instálalo en este dispositivo: se abre desde su ícono, a pantalla completa.',
+  'notifications.channels.install.action': 'Instalar Michelito',
+  'notifications.channels.install.done': 'Instalado. Ábrelo desde su ícono.',
+  'notifications.channels.device.title': 'Avisos en este dispositivo',
+  'notifications.channels.device.hint': 'Avisos en la pantalla de este teléfono o computadora, además del correo.',
+  'notifications.channels.device.on': 'Activados: los avisos llegan a este dispositivo.',
+  'notifications.channels.device.enable': 'Activar en este dispositivo',
+  'notifications.channels.device.enabled': 'Listo: los avisos llegarán aquí.',
+  'notifications.channels.device.disable': 'Desactivar',
+  'notifications.channels.device.disabled': 'Este dispositivo ya no recibe avisos.',
+  'notifications.channels.device.test': 'Enviar aviso de prueba',
+  'notifications.channels.device.testSent': 'Enviado. Debería aparecer en unos segundos.',
+  'notifications.channels.device.blocked':
+    'Bloqueaste los avisos de Michelito en este navegador. Para recibirlos, permítelos en los ajustes del navegador y vuelve aquí.',
+  'notifications.channels.device.unsupported': 'Este navegador no puede recibir avisos.',
+  'notifications.channels.device.noWorker':
+    'Este navegador no terminó de preparar Michelito para recibir avisos. Recarga la página y vuelve a intentarlo.',
+  'notifications.channels.device.install':
+    'En iPhone y iPad los avisos llegan solo si Michelito está en la pantalla de inicio. Abre Compartir (en Safari está dentro de «···»; en Chrome, en el menú), elige «Agregar a inicio», abre Michelito desde ese ícono y vuelve a esta página.',
+  'notifications.kinds.title': 'Qué te avisamos',
   'notifications.what': 'tus avisos',
   'notifications.kind.card_due.title': 'Pago de tarjeta',
   'notifications.kind.card_due.hint':

@@ -15,6 +15,7 @@ import { CrashScreen } from './components/CrashScreen'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { ModeGate } from './components/demo/ModeGate'
 import { browserOnline } from './lib/connection'
+import { captureInstallPrompt } from './lib/install'
 import { requestFonts } from './lib/fonts'
 import { MEMORY_MS, shouldRetry } from './lib/queryPolicy'
 import { refreshOnReturn } from './lib/refreshOnReturn'
@@ -37,6 +38,7 @@ const queryClient = new QueryClient({
   },
 })
 refreshOnReturn(queryClient)
+captureInstallPrompt() // before the browser's offer, which comes right after start-up
 requestFonts()
 
 createRoot(document.getElementById('root')!).render(

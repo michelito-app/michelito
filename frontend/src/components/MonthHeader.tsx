@@ -4,6 +4,7 @@ import { t } from '@/i18n'
 import { cn } from '@/lib/utils'
 import type { MonthOption } from '@/lib/api'
 import { lastDay, monthName, type Neighbors } from '@/lib/months'
+import { useMonthSwipeTarget } from '@/lib/monthSwipe'
 import { FOCUS } from '@/components/summary/styles'
 import { MonthPicker } from './MonthPicker'
 
@@ -81,6 +82,8 @@ export function MonthHeader({
   heading,
   children,
 }: MonthHeaderProps) {
+  // While this header is on screen, a sideways swipe on the page moves between its months.
+  useMonthSwipeTarget(neighbors, onNavigate)
   const compact = aside !== undefined
   return (
     <header

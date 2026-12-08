@@ -1,5 +1,5 @@
 import { ChevronRight, StickyNote } from 'lucide-react'
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { t } from '@/i18n'
 import type { Tx } from '@/lib/api'
 import { shortAccountLabel, splitLabel } from '@/lib/accounts'
@@ -15,6 +15,8 @@ import {
   amountTone,
   compactDayLabel,
   dayGroups,
+  type DayGroup,
+  groupByMonth,
   isoToday,
   fieldGroups,
   groupLine,
@@ -27,7 +29,7 @@ import {
 } from '@/lib/transactions'
 import { visibleRows } from '@/lib/selection'
 import { useLongPress } from '@/lib/useLongPress'
-import { shortDay } from '@/lib/months'
+import { monthTitle, shortDay } from '@/lib/months'
 import { cn } from '@/lib/utils'
 import { FOCUS, PANEL } from '@/components/summary/styles'
 
@@ -53,6 +55,10 @@ interface TransactionListProps {
   onLongPress?: ((tx: Tx) => void) | null
   /** Phone: short day headers ("Hoy", "Ayer", "mar 12 nov"). */
   compact?: boolean
+  /** A whole-history search: the days carry the year and each month opens with a divider. */
+  wholeHistory?: boolean
+  /** After the rows, inside the panel (the whole history's «See more»). */
+  footer?: ReactNode
 }
 
 export interface Picking {
@@ -75,6 +81,8 @@ export function TransactionList({
   picking = null,
   onLongPress = null,
   compact = false,
+  wholeHistory = false,
+  footer = null,
 }: TransactionListProps) {
   const rowProps = { selected, ranking, onSelect, picking, onLongPress }
   const today = isoToday()
@@ -98,9 +106,25 @@ export function TransactionList({
   const groups = useMemo(
     () =>
       group === 'day'
-        ? { kind: 'day' as const, days: dayGroups(items, sort) }
+        ? { kind: 'day' as const, days: dayGroups(items, sort, wholeHistory) }
         : { kind: 'field' as const, field: group, fields: fieldGroups(items, group, sort) },
-    [items, group, sort],
+    [items, group, sort, wholeHistory],
+  )
+  const dayLabelOf = (day: DayGroup) =>
+    compact ? compactDayLabel(day.day, today, wholeHistory) : day.label
+  const renderDay = (day: DayGroup) => (
+    <div key={day.day} role="group" aria-label={day.label}>
+      <div
+        data-day-header
+        className={cn(
+          STICKY_HEADER,
+          'px-4 py-2 text-xs font-semibold tracking-[0.04em] text-muted-foreground uppercase sm:px-5',
+        )}
+      >
+        {dayLabelOf(day)}
+      </div>
+      <Rows items={day.items} {...rowProps} />
+    </div>
   )
   return (
     <section
@@ -114,21 +138,22 @@ export function TransactionList({
         stale && 'opacity-60',
       )}
     >
-      {groups.kind === 'day' ? (
-        groups.days.map((day) => (
-          <div key={day.day} role="group" aria-label={day.label}>
-            <div
-              data-day-header
-              className={cn(
-                STICKY_HEADER,
-                'px-4 py-2 text-xs font-semibold tracking-[0.04em] text-muted-foreground uppercase sm:px-5',
-              )}
+      {groups.kind === 'day' && wholeHistory ? (
+        // The month divider scrolls away (only the day headers stay on top): each month's days
+        // sit in their own block, so a day header never sticks past its month.
+        groupByMonth(groups.days).map((month) => (
+          <div key={month.month} role="group" aria-label={monthTitle(month.month)}>
+            <h2
+              data-month-divider
+              className="border-b border-border bg-card px-4 pt-4 pb-2 font-heading text-sm font-extrabold tracking-[0.06em] text-foreground uppercase sm:px-5"
             >
-              {compact ? compactDayLabel(day.day, today) : day.label}
-            </div>
-            <Rows items={day.items} {...rowProps} />
+              {monthTitle(month.month)}
+            </h2>
+            {month.days.map(renderDay)}
           </div>
         ))
+      ) : groups.kind === 'day' ? (
+        groups.days.map(renderDay)
       ) : (
         // Changing the grouping closes every group.
         <FieldGroups
@@ -138,6 +163,7 @@ export function TransactionList({
           {...rowProps}
         />
       )}
+      {footer}
     </section>
   )
 }

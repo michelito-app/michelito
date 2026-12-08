@@ -11,7 +11,7 @@ from dataclasses import replace as dc_replace
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi import Path as PathParam
@@ -324,6 +324,13 @@ def create_app(
         """Only the expenses, with the same criteria as the Summary (holders included)."""
         return tuple(m for m in load_flow(conn) if m.kind == "expense")
 
+    def history_span(movements: Sequence[Movement]) -> tuple[str, str]:
+        """The oldest and the newest month with any movement (the whole history)."""
+        if not movements:
+            raise HTTPException(404, t("web.no_data"))
+        found = [m.month for m in movements]
+        return min(found), max(found)
+
     def default_month(options: list[summary.MonthOption]) -> str:
         if not options:
             raise HTTPException(404, t("web.no_data"))
@@ -407,6 +414,7 @@ def create_app(
         category_id: int | None = None,
         shared: transactions.SharedFilter | None = None,
         provisional: bool = False,
+        scope: Literal["month", "all"] = "month",
         first: Annotated[str | None, Query(alias="from", pattern=_MONTH_PATTERN)] = None,
         last: Annotated[str | None, Query(alias="to", pattern=_MONTH_PATTERN)] = None,
         limit: Annotated[int | None, Query(ge=1, le=MAX_PAGE)] = None,
@@ -417,10 +425,17 @@ def create_app(
         name (`category`: the current one or an earlier one). `shared`: only shared expenses
         ("shared") or the ones with an amount pending ("pending"). `provisional`: only the ones
         from bank alerts still waiting for their statement. `from`/`to`: a range of months
-        instead of `month` (one end alone is that month). `limit`/`offset`: one page of the
+        instead of `month` (one end alone is that month). `scope=all`: every month with
+        movements, with no cap on the range; it needs a search (`q`) and no month or range.
+        `limit`/`offset`: one page of the
         rows; `count` and the totals are always of every row that matches."""
         if month and (first or last):
             raise HTTPException(422, t("web.transactions.month_or_range"))
+        whole = scope == "all"
+        if whole and (month or first or last):
+            raise HTTPException(422, t("web.transactions.all_or_month"))
+        if whole and not (q or "").strip():
+            raise HTTPException(422, t("web.transactions.all_needs_text"))
         first, last = first or last, last or first
         if first and last and first > last:
             raise HTTPException(422, t("web.transactions.range"))
@@ -431,6 +446,8 @@ def create_app(
             movements = load_flow(conn, known)
             infos = account_data.account_infos(conn)
             selected = parse_accounts(accounts, infos)
+            if whole:
+                first, last = history_span(movements)
             chosen = (
                 month or first or default_month(summary.month_options(movements, infos, selected))
             )
@@ -453,6 +470,7 @@ def create_app(
                 ),
                 # The suggestions, with the same history as the Summary card.
                 only(movements, selected),
+                suggest=not whole,
             )
         items = [TxOut.of(v) for v in views]
         spent = [i for i in items if i.kind == "expense"]
@@ -474,9 +492,12 @@ def create_app(
         infos: Sequence[account_data.AccountInfo],
         filters: transactions.Filters,
         history: Sequence[Movement] | None = None,
+        suggest: bool = True,
     ) -> list[transactions.TxView]:
         """Transactions rows with their suggestions and links. `history`: the movements that
-        one-off expenses are judged against (by default, all of them)."""
+        one-off expenses are judged against (by default, all of them). `suggest=False` leaves
+        the one-off suggestions out: judging every month of the history takes seconds, and a
+        search over all of it does without them (each month's list still has them)."""
         by_month = rates.load(conn)
         ctx = links_view.context(
             movements,
@@ -496,7 +517,9 @@ def create_app(
                 movements if history is None else history,
                 by_month,
                 tuple(billing.months_between(filters.month, filters.last)),
-            ),
+            )
+            if suggest
+            else {},
             dismissals.load(conn),
             known,
             lambda fingerprints: links_view.row_links(ctx, fingerprints),

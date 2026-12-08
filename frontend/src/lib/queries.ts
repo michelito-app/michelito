@@ -63,7 +63,7 @@ import { type Dossier, dossierPath, hashFrom, pastedBody } from './claude'
 import { insightPath } from './insights'
 import { type Range, rangeQuery } from './reports'
 import { reviewPath } from './review'
-import { apiPath, type ListFilters } from './transactions'
+import { apiPath, type ListFilters, searchesHistory } from './transactions'
 
 /** Root of the budget and reserve keys (`budgetQueries.budgetKeys.all`). */
 const BUDGET_KEY = ['budget'] as const
@@ -79,10 +79,11 @@ export const queryKeys = {
   summaries: ['summary'] as const,
   summary: (month: string, selection: Selection) => ['summary', month, scope(selection)] as const,
   transactions: ['transactions'] as const,
-  transactionList: (month: string, filters: ListFilters) =>
+  transactionList: (month: string, filters: ListFilters, limit?: number) =>
     [
       'transactions',
-      month,
+      // The whole history has no month: its key holds how many rows were asked for.
+      ...(filters.scope === 'all' ? (['all', limit ?? null] as const) : ([month] as const)),
       scope(filters.accounts),
       filters.category,
       filters.q.trim(),
@@ -202,12 +203,18 @@ export function usePending(selection: Selection = null, enabled = true) {
 }
 
 /** Transactions of the month with the filters; when a filter changes the previous list stays. */
-export function useTransactions(month: string | null, filters: ListFilters) {
+/** The month's transactions, or a whole-history search (`scope: 'all'`, only with text; `limit`:
+ * how many rows, the pages shown so far). */
+export function useTransactions(month: string | null, filters: ListFilters, limit?: number) {
+  const history = filters.scope === 'all'
   return useQuery({
-    queryKey: queryKeys.transactionList(month ?? '', filters),
-    queryFn: () => request<Transactions>(apiPath(month ?? '', filters)),
-    enabled: month !== null,
-    placeholderData: keepPreviousData,
+    queryKey: queryKeys.transactionList(month ?? '', filters, limit),
+    queryFn: () => request<Transactions>(apiPath(month ?? '', filters, limit)),
+    enabled: history ? searchesHistory(filters) : month !== null,
+    // While the next answer loads the previous list stays, but only within the same scope: a
+    // month's rows (and totals) never stand in for the whole history's, nor the other way round.
+    placeholderData: (previous, query) =>
+      query && (query.queryKey[1] === 'all') === history ? keepPreviousData(previous) : undefined,
   })
 }
 

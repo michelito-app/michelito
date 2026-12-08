@@ -13,10 +13,12 @@ export const transactions = {
   'transactions.kind.neutral': 'Neutras',
   'transactions.kind.thirdParty': 'A terceros',
   'transactions.dayLabel': '{weekday} {day} de {month}',
+  'transactions.dayLabelYear': '{weekday} {day} de {month} de {year}',
   // Phone list day headers.
   'transactions.day.today': 'Hoy',
   'transactions.day.yesterday': 'Ayer',
   'transactions.day.short': '{weekday} {day} {month}',
+  'transactions.day.shortYear': '{weekday} {day} {month} {year}',
   'transactions.history': {
     one: '{count} compra en {year}',
     other: '{count} compras en {year}',
@@ -59,6 +61,10 @@ export const transactions = {
   'transactions.filters.search': 'Buscar',
   'transactions.filters.searchPlaceholder': 'Buscar comercio o descripción',
   'transactions.filters.clearSearch': 'Borrar búsqueda',
+  // The search scope switch: the open month or the whole history.
+  'transactions.filters.scope': 'Buscar en',
+  'transactions.filters.scopeMonth': 'Este mes',
+  'transactions.filters.scopeAll': 'Todo',
   // Forms
   'transactions.cancel': 'Cancelar',
   // CandidatePicker.tsx
@@ -159,6 +165,22 @@ export const transactions = {
   'transactions.detail.label': 'Detalle',
   'transactions.empty': 'Ninguna transacción con estos filtros',
   'transactions.clearFilters': 'Quitar filtros',
+  // Whole-history search (scope=all).
+  'transactions.all.title': 'Todo el historial',
+  'transactions.all.hint': 'Escribe qué buscar: un comercio, una descripción o una nota.',
+  'transactions.all.results': {
+    one: '{count} resultado',
+    other: '{count} resultados',
+  },
+  'transactions.all.spent': '{amount} gastado',
+  'transactions.all.span': 'de {from} a {to}',
+  'transactions.all.inMonth': 'en {month}',
+  'transactions.all.searchAll': 'Buscar en todo el historial',
+  'transactions.all.more': 'Ver más',
+  'transactions.all.loadingMore': 'Cargando…',
+  'transactions.all.capped': 'Se muestran los {shown} más recientes: precisa la búsqueda para ver los demás.',
+  'transactions.all.scope': 'En {scope}',
+  'transactions.detail.showMonth': 'Ver en su mes',
   'transactions.noStatements': 'Todavía no hay estados. Corre {command}.',
   'transactions.loading': 'Cargando las transacciones',
 

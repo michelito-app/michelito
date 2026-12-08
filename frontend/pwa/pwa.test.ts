@@ -2,7 +2,15 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { crc32, iconPixels, iconPng } from './icon.ts'
 import { isShell, manifest, SHARE_TARGET, THEME_COLOR } from './plugin.ts'
-import { APP_ROOTS, CACHE_PREFIX, isAppPage, serviceWorkerSource } from './sw.ts'
+import {
+  APP_ROOTS,
+  CACHE_PREFIX,
+  clickTarget,
+  isAppPage,
+  notificationOf,
+  sameOrigin,
+  serviceWorkerSource,
+} from './sw.ts'
 
 describe('icon', () => {
   it('is a PNG of the requested size', () => {
@@ -143,3 +151,44 @@ describe('app shell', () => {
     expect(share).toBeLessThan(source.indexOf("request.method !== 'GET'"))
   })
 })
+
+describe('push', () => {
+  const ORIGIN = 'https://michelito.app'
+
+  it('shows the message with its tag, and a single button that opens its own page', () => {
+    const shown = notificationOf(
+      {
+        title: 'Cards',
+        body: 'Card ···1234 is due on Monday.',
+        tag: 'card_due',
+        url: `${ORIGIN}/accounts`,
+        actions: [{ action: 'paid', title: 'Paid', url: `${ORIGIN}/#notice=abc` }],
+      },
+      ORIGIN,
+    )
+    expect(shown.title).toBe('Cards')
+    expect(shown.options.tag).toBe('card_due')
+    expect(shown.options.actions).toEqual([{ action: 'paid', title: 'Paid' }])
+    expect(clickTarget(shown.options.data, '', ORIGIN)).toBe(`${ORIGIN}/accounts`)
+    expect(clickTarget(shown.options.data, 'paid', ORIGIN)).toBe(`${ORIGIN}/#notice=abc`)
+  })
+
+  it('never leads outside the app, and survives a message with nothing in it', () => {
+    expect(sameOrigin('https://evil.example/x', ORIGIN)).toBe(`${ORIGIN}/`)
+    expect(sameOrigin('javascript:alert(1)', ORIGIN)).toBe(`${ORIGIN}/`)
+    expect(sameOrigin('/review', ORIGIN)).toBe(`${ORIGIN}/review`)
+    const empty = notificationOf({}, ORIGIN)
+    expect(empty.title).toBe('Michelito')
+    expect(empty.options.actions).toEqual([])
+    expect(clickTarget(null, 'paid', ORIGIN)).toBe(`${ORIGIN}/`)
+  })
+
+  it('the worker shows pushes and opens their page on a click', () => {
+    const source = serviceWorkerSource('v1', ['/'])
+    expect(source).toContain("self.addEventListener('push'")
+    expect(source).toContain("self.addEventListener('notificationclick'")
+    expect(source).toContain('self.registration.showNotification(shown.title, shown.options)')
+    expect(() => new Function(source)).not.toThrow()
+  })
+})
+

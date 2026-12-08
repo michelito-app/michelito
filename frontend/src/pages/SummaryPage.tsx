@@ -1,4 +1,3 @@
-import { type ReactNode, type TouchEvent, useRef } from 'react'
 import { useSearchParams } from 'react-router'
 import { AccountPicker } from '@/components/filters/AccountPicker'
 import { CoveragePill } from '@/components/cards/CoveragePill'
@@ -26,8 +25,6 @@ import { useSummaryPrefetch } from '@/lib/summaryPrefetch'
 import { useAccountSelection } from '@/lib/useAccountSelection'
 import { cn } from '@/lib/utils'
 
-/** A horizontal swipe longer than this (and mostly sideways) changes the month. */
-const SWIPE_PX = 60
 const NO_NEIGHBORS: Neighbors = { older: null, newer: null }
 
 /** Summary screen: a compact month header (month line; accounts and coverage on one line), the
@@ -63,7 +60,7 @@ export function SummaryPage() {
   const option = months.data.find((o) => o.month === month) ?? months.data[0]
   return (
     <>
-      <Swipe around={around} onNavigate={goTo}>
+      <div data-testid="summary-header">
         <MonthHeader
           month={month}
           label={option.label}
@@ -95,7 +92,7 @@ export function SummaryPage() {
           // On a phone it floats above the bottom bar; from the tablet up it ends the month line.
           actions={<QuickCashButton />}
         />
-      </Swipe>
+      </div>
       <SummaryOnboarding />
       {summary.isError ? (
         <LoadError what={t('summary.page.summary')} error={summary.error} onRetry={() => summary.refetch()} />
@@ -111,38 +108,6 @@ export function SummaryPage() {
       )}
       <FabSpace />
     </>
-  )
-}
-
-interface SwipeProps {
-  around: Neighbors
-  onNavigate: (month: string) => void
-  children: ReactNode
-}
-
-/** Swiping the header sideways changes the month: to the left, the next one; to the right, the
- * previous one (like turning pages). */
-function Swipe({ around, onNavigate, children }: SwipeProps) {
-  const start = useRef<{ x: number; y: number } | null>(null)
-  function onTouchStart(event: TouchEvent) {
-    const touch = event.touches[0]
-    start.current = touch ? { x: touch.clientX, y: touch.clientY } : null
-  }
-  function onTouchEnd(event: TouchEvent) {
-    const from = start.current
-    const touch = event.changedTouches[0]
-    start.current = null
-    if (!from || !touch) return
-    const dx = touch.clientX - from.x
-    const dy = touch.clientY - from.y
-    if (Math.abs(dx) < SWIPE_PX || Math.abs(dx) < 2 * Math.abs(dy)) return
-    const target = dx < 0 ? around.newer : around.older
-    if (target) onNavigate(target)
-  }
-  return (
-    <div data-testid="summary-header" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-      {children}
-    </div>
   )
 }
 

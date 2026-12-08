@@ -1,6 +1,12 @@
 """Notification routes (hosted mode): the Settings switches and the links in the emails.
 
 - `GET` / `PUT /api/notifications/preferences` (a session): which kinds are on.
+- `GET /api/notifications/push` (a session): the VAPID public key browsers subscribe with, and
+  whether the email channel is on; `PUT /api/notifications/channels/email` switches it.
+- `POST` / `DELETE /api/notifications/push/subscriptions` (a session): this device starts or
+  stops receiving push; only endpoints on known push services are accepted (`webpush`).
+  `POST /api/notifications/push/test` sends a data-free test notification to one of this
+  account's own devices.
 - `POST /api/notifications/link/peek` and `POST /api/notifications/link` (no session; the
   signed token of an email link, `hosted.notify_links`): what a link would do, and doing it. The
   email puts the token in the URL fragment, so opening (or prefetching) the link sends nothing
@@ -30,8 +36,8 @@ from pydantic import BaseModel, Field
 
 from michelito import db
 from michelito.demo import network
-from michelito.hosted import notify_links, notify_store
-from michelito.hosted.auth import SignIn
+from michelito.hosted import notify_links, notify_push, notify_store, webpush
+from michelito.hosted.auth import SignIn, session_key
 from michelito.hosted.limits import Window
 from michelito.hosted.notify_collect import KINDS, Kind
 from michelito.hosted.notify_digest import NOTICE_FRAGMENT, UNSUBSCRIBE_PATH
@@ -40,6 +46,10 @@ from michelito.hosted.store import Account
 from michelito.i18n import t
 
 PREFERENCES_PATH = "/api/notifications/preferences"
+PUSH_PATH = "/api/notifications/push"
+SUBSCRIPTIONS_PATH = "/api/notifications/push/subscriptions"
+PUSH_TEST_PATH = "/api/notifications/push/test"
+EMAIL_CHANNEL_PATH = "/api/notifications/channels/email"
 PEEK_PATH = "/api/notifications/link/peek"
 LINK_PATH = "/api/notifications/link"
 OPEN_PATHS = (PEEK_PATH, LINK_PATH, UNSUBSCRIBE_PATH)  # a token instead of a session
@@ -61,6 +71,8 @@ class Hooks:
     proxies: tuple[network.Network, ...] = ()
     clock: Callable[[], float] | None = None
     caps: Caps = Caps()
+    url: str = ""  # the app's public address (push links and the VAPID subject)
+    post: webpush.Post | None = None  # by default `webpush.post`, looked up on each send
 
 
 class PreferenceOut(BaseModel):
@@ -75,6 +87,29 @@ class PreferenceBody(BaseModel):
 
 class TokenBody(BaseModel):
     token: str = Field(max_length=notify_links.MAX_TOKEN)
+
+
+class PushOut(BaseModel):
+    public_key: str
+    email: bool
+
+
+class ChannelBody(BaseModel):
+    enabled: bool
+
+
+class SubscriptionKeys(BaseModel):
+    p256dh: str = Field(max_length=100)
+    auth: str = Field(max_length=40)
+
+
+class SubscriptionBody(BaseModel):
+    endpoint: str = Field(max_length=webpush.ENDPOINT_MAX)
+    keys: SubscriptionKeys
+
+
+class EndpointBody(BaseModel):
+    endpoint: str = Field(max_length=webpush.ENDPOINT_MAX)
 
 
 class LinkOut(BaseModel):
@@ -165,3 +200,73 @@ def register(app: FastAPI, hooks: Hooks, connection: Connect) -> None:
         checked or changed here."""
         target = f"/{NOTICE_FRAGMENT}{token}" if _TOKEN.fullmatch(token) else "/"
         return RedirectResponse(target, status_code=303)
+
+    vapid = webpush.vapid_key(hooks.secret)
+    base = hooks.url.rstrip("/")
+
+    def counted(request: Request) -> None:
+        """A change by this account: 429 past `changes_per_hour`."""
+        if not changes.take([(f"account:{current(request).account.id}", 1)]):
+            raise HTTPException(429, t("notify.link.rate_limited"))
+
+    def push_out(conn: sqlite3.Connection) -> PushOut:
+        email = notify_store.channel_enabled(conn, notify_store.EMAIL)
+        return PushOut(public_key=webpush.public_key(vapid), email=email)
+
+    @app.get(PUSH_PATH)
+    def get_push(request: Request) -> PushOut:
+        current(request)
+        with connection() as conn:
+            return push_out(conn)
+
+    @app.put(EMAIL_CHANNEL_PATH)
+    def put_email_channel(request: Request, body: ChannelBody) -> PushOut:
+        counted(request)
+        with connection() as conn:
+            with conn:
+                notify_store.set_channel(conn, notify_store.EMAIL, body.enabled)
+            return push_out(conn)
+
+    @app.post(SUBSCRIPTIONS_PATH, status_code=204)
+    def post_subscription(request: Request, body: SubscriptionBody) -> Response:
+        session = session_key(current(request))
+        counted(request)
+        if not webpush.allowed_endpoint(body.endpoint):
+            raise HTTPException(422, t("notify.push.endpoint"))
+        if not webpush.valid_keys(body.keys.p256dh, body.keys.auth):
+            raise HTTPException(422, t("notify.push.keys"))
+        device = webpush.Subscription(body.endpoint, body.keys.p256dh, body.keys.auth)
+        with connection() as conn, conn:
+            notify_store.subscribe(conn, device, session)
+        return Response(status_code=204)
+
+    @app.delete(SUBSCRIPTIONS_PATH, status_code=204)
+    def delete_subscription(request: Request, body: EndpointBody) -> Response:
+        current(request)
+        with connection() as conn, conn:
+            notify_store.unsubscribe(conn, body.endpoint)
+        return Response(status_code=204)
+
+    @app.post(PUSH_TEST_PATH, status_code=204)
+    def post_push_test(request: Request, body: EndpointBody) -> Response:
+        counted(request)
+        with connection() as conn:
+            device = next(
+                (d for d in notify_store.subscriptions(conn) if d.endpoint == body.endpoint), None
+            )
+            if device is None:
+                raise HTTPException(404, t("notify.push.unknown_device"))
+            outcome = webpush.send(
+                device,
+                notify_push.test_message(base),
+                vapid,
+                base,
+                post=hooks.post or webpush.post,
+            )
+            if outcome == "gone":
+                with conn:
+                    notify_store.unsubscribe(conn, device.endpoint)
+                raise HTTPException(410, t("notify.push.gone"))
+        if outcome == "failed":
+            raise HTTPException(502, t("notify.push.failed"))
+        return Response(status_code=204)

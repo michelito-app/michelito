@@ -9,6 +9,7 @@ import { LoadError } from '@/components/LoadError'
 import { MonthHeader } from '@/components/MonthHeader'
 import { PANEL } from '@/components/summary/styles'
 import { Filters } from '@/components/transactions/Filters'
+import { HistoryHeader, HistoryTotals } from '@/components/transactions/HistoryHeader'
 import { MobileDetail } from '@/components/transactions/MobileDetail'
 import { BatchNotice, SelectionBar } from '@/components/transactions/SelectionBar'
 import { FabSpace, QuickCashButton } from '@/components/cashBox/QuickCash'
@@ -40,7 +41,12 @@ import {
 import {
   clearFilters,
   hasNarrowing,
+  HISTORY_MAX_ROWS,
+  historyLimit,
+  type ListFilters,
   parseFilters,
+  type SearchScope,
+  searchesHistory,
   toParams,
   totalsParts,
   type TxFilters,
@@ -54,11 +60,12 @@ import { cn } from '@/lib/utils'
 
 const NO_RANKING: readonly string[] = []
 
-/** Transactions screen: filters and selection in the URL (`month`, `accounts`, `kind`,
+/** Transactions screen: filters and selection in the URL (`month`, `scope`, `accounts`, `kind`,
  * `category`, `q`, `tx`, `group`, `sort`), a list by day, category or merchant and a panel to
  * correct the category or mark a one-off expense. Without `accounts` in the URL the accounts
  * remembered from the Summary apply (or the single `account` of older links). The month is
- * chosen in the same header as the Summary. */
+ * chosen in the same header as the Summary; with `scope=all` the search looks in every month
+ * instead, a page at a time. */
 export function TransactionsPage() {
   const [params, setParams] = useSearchParams()
   const fromUrl = parseFilters(params)
@@ -70,7 +77,13 @@ export function TransactionsPage() {
   const filters: TxFilters = { ...fromUrl, accounts: selection }
   const months = useMonths(selection, ready)
   const month = months.data ? resolveMonth(months.data, filters.month) : null
-  const list = useTransactions(month, filters)
+  const history = filters.scope === 'all'
+  // Whole history: how many pages are shown; a new search (or other filters) starts at one.
+  const pageKey = history ? listKey(filters) : null
+  const [paged, setPaged] = useState({ key: pageKey, pages: 1 })
+  if (paged.key !== pageKey) setPaged({ key: pageKey, pages: 1 })
+  const pages = paged.key === pageKey ? paged.pages : 1
+  const list = useTransactions(month, filters, history ? historyLimit(pages) : undefined)
   const categories = useCategories()
   // The month's Summary gives the spending order: category colors match its table.
   const summary = useSummary(month, selection)
@@ -114,7 +127,9 @@ export function TransactionsPage() {
   if (month === null) return <NoStatements />
 
   const option = months.data.find((o) => o.month === month)!
-  const items = list.data?.items ?? []
+  // "All" without text: nothing is asked for, the list asks what to search.
+  const needsText = history && !searchesHistory(filters)
+  const items = needsText ? [] : (list.data?.items ?? [])
   const selected = filters.tx
     ? (items.find((t) => t.fingerprint === filters.tx) ??
       (pinned?.fingerprint === filters.tx ? pinned : null))
@@ -167,6 +182,26 @@ export function TransactionsPage() {
     picker.startWith(tx)
   }
 
+  // «This month · All». The chosen row belongs to the list it came from: it is released.
+  function setScope(scope: SearchScope) {
+    setPinned(null)
+    picker.cancel()
+    navigate((current) => ({ ...current, month, scope, tx: null }))
+  }
+
+  // «See in its month»: the row's month, with the same search and the row still chosen. On a phone
+  // the detail closes to show it in that month's list (it stays marked there).
+  function showMonth(tx: Tx) {
+    const patch = { scope: 'month' as const, month: tx.day.slice(0, 7) }
+    setPinned(tx)
+    if (!mobile) {
+      navigate((current) => ({ ...current, ...patch, tx: tx.fingerprint }))
+      return
+    }
+    setRevealed(tx.fingerprint)
+    navigate((current) => ({ ...current, ...patch, tx: null }), pushedDetail)
+  }
+
   function clearAll() {
     writeStored(null)
     navigate(clearFilters)
@@ -185,30 +220,64 @@ export function TransactionsPage() {
   }
 
   const accountList = accounts.data ?? []
+  const accountPicker = accountList.length > 1 && (
+    <AccountPicker
+      selection={filters.accounts}
+      accounts={accountList}
+      onChange={(next) => changeFilters({ accounts: next })}
+    />
+  )
+  // «See more» until the API's cap; past it the search has to be narrowed. The button stays
+  // focusable while the next rows load (aria-disabled), so the keyboard keeps its place.
+  const capped = (list.data?.items.length ?? 0) >= HISTORY_MAX_ROWS
+  const more = history && list.data?.next_offset != null && (
+    <div className="flex justify-center border-t border-divider p-3">
+      {capped ? (
+        <p className="text-sm text-muted-foreground">
+          {t('transactions.all.capped', { shown: HISTORY_MAX_ROWS })}
+        </p>
+      ) : (
+        <Button
+          variant="outline"
+          className="h-11 rounded-xl bg-card px-5 text-sm font-semibold aria-disabled:opacity-60"
+          aria-disabled={list.isFetching}
+          onClick={() => {
+            if (!list.isFetching) setPaged({ key: pageKey, pages: pages + 1 })
+          }}
+        >
+          {list.isFetching ? t('transactions.all.loadingMore') : t('transactions.all.more')}
+        </Button>
+      )}
+    </div>
+  )
   return (
     <>
-      <MonthHeader
-        title={t('transactions.title')}
-        month={month}
-        label={option.label}
-        months={months.data}
-        neighbors={neighbors(months.data, month)}
-        onNavigate={goTo}
-        home={home}
-        onReturn={() => goTo(null)}
-        scope={scopeText(filters.accounts, accountList)}
-        picker={
-          accountList.length > 1 && (
-            <AccountPicker
-              selection={filters.accounts}
-              accounts={accountList}
-              onChange={(next) => changeFilters({ accounts: next })}
-            />
-          )
-        }
-      >
-        {list.data && <Totals data={list.data} />}
-      </MonthHeader>
+      {history ? (
+        <HistoryHeader
+          title={t('transactions.title')}
+          monthLabel={option.label}
+          onBack={() => setScope('month')}
+          scope={scopeText(filters.accounts, accountList)}
+          picker={accountPicker}
+        >
+          {list.data && !needsText && <HistoryTotals data={list.data} />}
+        </HistoryHeader>
+      ) : (
+        <MonthHeader
+          title={t('transactions.title')}
+          month={month}
+          label={option.label}
+          months={months.data}
+          neighbors={neighbors(months.data, month)}
+          onNavigate={goTo}
+          home={home}
+          onReturn={() => goTo(null)}
+          scope={scopeText(filters.accounts, accountList)}
+          picker={accountPicker}
+        >
+          {list.data && <Totals data={list.data} />}
+        </MonthHeader>
+      )}
       {/* While choosing rows, the selection bar takes the bottom of a phone. */}
       {!chosen && (
         <div className="flex justify-end">
@@ -221,6 +290,7 @@ export function TransactionsPage() {
         categories={categories.data ?? []}
         onChange={changeFilters}
         onSearch={onSearch}
+        onScope={setScope}
         mobile={mobile}
         hasProvisional={(summary.data?.provisional_cents ?? 0) > 0}
       >
@@ -250,10 +320,15 @@ export function TransactionsPage() {
               onRetry={() => list.refetch()}
             />
           </div>
+        ) : needsText ? (
+          <HistoryHint />
         ) : !list.data ? (
           <ListSkeleton />
         ) : items.length === 0 ? (
-          <EmptyList onClear={hasNarrowing(filters) ? clearAll : null} />
+          <EmptyList
+            onClear={hasNarrowing(filters) ? clearAll : null}
+            onSearchAll={!history && filters.q.trim() !== '' ? () => setScope('all') : null}
+          />
         ) : (
           <TransactionList
             items={items}
@@ -268,6 +343,8 @@ export function TransactionsPage() {
             }
             onLongPress={mobile && !picking ? pickFrom : null}
             compact={mobile}
+            wholeHistory={history}
+            footer={more}
           />
         )}
         <DetailPanel
@@ -285,6 +362,7 @@ export function TransactionsPage() {
               onSaved={setPinned}
               onClose={closeDetail}
               onShowMerchant={showMerchant}
+              onShowMonth={history ? showMonth : null}
             />
           ) : selected ? (
             <TransactionDetail
@@ -295,6 +373,7 @@ export function TransactionsPage() {
               onSaved={setPinned}
               onClose={() => select(null)}
               onShowMerchant={showMerchant}
+              onShowMonth={history ? showMonth : null}
             />
           ) : (
             <p className="text-sm text-muted-foreground">
@@ -329,6 +408,18 @@ function effectiveSelection(
 ): Selection {
   if (failed) return null
   return fromUrl !== null ? normalize(fromUrl, accounts) : resolveSelection(null, stored, accounts)
+}
+
+/** What narrows a whole-history search: a change starts it again at its first page. */
+function listKey(filters: ListFilters): string {
+  return JSON.stringify([
+    filters.accounts,
+    filters.category,
+    filters.q.trim(),
+    filters.kind,
+    filters.shared,
+    filters.provisional,
+  ])
 }
 
 function Totals({ data }: { data: Transactions }) {
@@ -431,8 +522,14 @@ function DetailPanel({ open, mobile, chosen, onClose, children }: DetailPanelPro
   )
 }
 
-/** Empty list; the button only appears when there are filters to clear. */
-function EmptyList({ onClear }: { onClear: (() => void) | null }) {
+interface EmptyListProps {
+  onClear: (() => void) | null
+  /** A month search with no match: offers the same search in the whole history. */
+  onSearchAll: (() => void) | null
+}
+
+/** Empty list; each button only appears when it has something to do. */
+function EmptyList({ onClear, onSearchAll }: EmptyListProps) {
   return (
     <div
       className={cn(
@@ -441,6 +538,11 @@ function EmptyList({ onClear }: { onClear: (() => void) | null }) {
       )}
     >
       <p className="text-[15px] font-semibold">{t('transactions.empty')}</p>
+      {onSearchAll && (
+        <Button className="h-11 rounded-xl px-4 text-sm font-semibold" onClick={onSearchAll}>
+          {t('transactions.all.searchAll')}
+        </Button>
+      )}
       {onClear && (
         <Button
           variant="outline"
@@ -450,6 +552,21 @@ function EmptyList({ onClear }: { onClear: (() => void) | null }) {
           {t('transactions.clearFilters')}
         </Button>
       )}
+    </div>
+  )
+}
+
+/** "All" with no text yet: what to type (the whole history is never listed in full). */
+function HistoryHint() {
+  return (
+    <div
+      className={cn(
+        PANEL,
+        'flex min-w-0 flex-[3_1_560px] flex-col items-center gap-2 px-6 py-14 text-center',
+      )}
+    >
+      <p className="text-[15px] font-semibold">{t('transactions.all.title')}</p>
+      <p className="text-sm text-muted-foreground">{t('transactions.all.hint')}</p>
     </div>
   )
 }

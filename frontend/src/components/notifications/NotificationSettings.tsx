@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { useId, useState } from 'react'
 import { LoadError } from '@/components/LoadError'
+import { ChannelSettings } from '@/components/notifications/ChannelSettings'
 import { FOCUS, PANEL } from '@/components/summary/styles'
 import { t } from '@/i18n'
 import {
@@ -17,8 +18,8 @@ import { cn } from '@/lib/utils'
 
 const SECTION_ID = 'notifications'
 
-/** Settings → Avisos (hosted): which kinds of the daily email are on. Only the card reminder is
- * on until the person turns the others on. */
+/** Settings → Avisos (hosted): where notifications go (email, this device) and which kinds are on,
+ * for both. Only the card reminder is on until the person turns the others on. */
 export function NotificationSettings() {
   const preferences = usePreferences()
   const client = useQueryClient()
@@ -53,6 +54,10 @@ export function NotificationSettings() {
         </h2>
         <p className="text-sm text-muted-foreground">{t('notifications.lead')}</p>
       </div>
+      <ChannelSettings />
+      <h3 id="notification-kinds" className="-mb-2 text-sm font-semibold">
+        {t('notifications.kinds.title')}
+      </h3>
       {preferences.error ? (
         <LoadError
           what={t('notifications.what')}
@@ -61,7 +66,7 @@ export function NotificationSettings() {
         />
       ) : (
         preferences.data && (
-          <ul className={cn(PANEL, 'flex flex-col divide-y divide-border')}>
+          <ul aria-labelledby="notification-kinds" className={cn(PANEL, 'flex flex-col divide-y divide-border')}>
             {ordered(preferences.data).map((preference) => (
               <KindRow
                 key={preference.kind}

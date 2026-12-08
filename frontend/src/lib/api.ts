@@ -874,6 +874,14 @@ export interface Transactions {
   total_cents: number // expenses of the list, only rows converted to RD$
   income_cents: number // income of the list in RD$, positive
   unconverted_usd_cents: number // US$ without the month's rate
+  searched?: SearchedMonths | null // the months it looked in (both included)
+  next_offset?: number | null // the next page's offset when `limit` cut the list; null: the last
+}
+
+/** The months a transactions list looked in. */
+export interface SearchedMonths {
+  from: string
+  to: string
 }
 
 export interface StatementLine {

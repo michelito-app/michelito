@@ -371,3 +371,21 @@ def test_a_new_invitation_can_be_a_test_account(env, capsys) -> None:  # noqa: A
     assert cli.main(mark) == 0
     assert "test account" in capsys.readouterr().out
     assert Store(env["hosted"] / FILENAME).is_test_email("tester@example.com")
+
+
+def test_notify_digest_push_can_be_turned_off(env, capsys, monkeypatch) -> None:  # noqa: ANN001
+    from michelito.hosted import notify_digest, webpush
+
+    _import(env, capsys)
+    seen: list[object] = []
+    real = notify_digest.run
+
+    def spy(*args, post=webpush.post, **kwargs):  # noqa: ANN002, ANN003, ANN202
+        seen.append(post)
+        return real(*args, post=post, **kwargs)
+
+    monkeypatch.setattr(notify_digest, "run", spy)
+    data = ["--data", str(env["hosted"]), "--mailer", "outbox"]
+    assert cli.main(["notify-digest", *data, "--push", "off"]) == 0
+    assert cli.main(["notify-digest", *data]) == 0
+    assert seen == [None, webpush.post]  # off: no request leaves for a push service

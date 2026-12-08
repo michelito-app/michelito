@@ -3,6 +3,7 @@ import {
   ArrowLeftRight,
   ChevronDown,
   ChevronRight,
+  CalendarDays,
   CalendarRange,
   History,
   PiggyBank,
@@ -102,6 +103,8 @@ interface MobileDetailProps {
   onSaved: (tx: Tx) => void
   onClose: () => void
   onShowMerchant: (merchant: string) => void
+  /** A whole-history search: «See in its month» opens the row's month (left out without it). */
+  onShowMonth?: ((tx: Tx) => void) | null
 }
 
 /** The phone's transaction detail (full screen): "Back", the amount, merchant, date, account
@@ -114,6 +117,7 @@ export function MobileDetail({
   onSaved,
   onClose,
   onShowMerchant,
+  onShowMonth = null,
 }: MobileDetailProps) {
   const heading = useRef<HTMLHeadingElement>(null)
   const correction = useCorrection(tx, categories, onSaved)
@@ -289,6 +293,14 @@ export function MobileDetail({
           <ActionRow icon={<Search size={18} aria-hidden="true" />} onClick={() => onShowMerchant(tx.merchant)}>
             {t('transactions.actions.merchant')}
           </ActionRow>
+          {onShowMonth && (
+            <ActionRow
+              icon={<CalendarDays size={18} aria-hidden="true" />}
+              onClick={() => onShowMonth(tx)}
+            >
+              {t('transactions.detail.showMonth')}
+            </ActionRow>
+          )}
         </ul>
         {plan.reserveNote && (
           <p data-testid="reserve-note" className="truncate pt-2 text-[13px] text-muted-foreground">
