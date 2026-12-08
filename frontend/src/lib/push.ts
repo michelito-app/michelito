@@ -78,6 +78,22 @@ export async function currentSubscription(): Promise<PushSubscription | null> {
 }
 
 const WORKER_WAIT_MS = 10_000
+/** How long Settings waits to learn whether this device has push before offering «Activar». */
+export const CHECK_WAIT_MS = 3_000
+
+/** The promise's answer, or `fallback` when it has none within `ms`: some browsers (the iOS
+ * Simulator's installed web apps) leave `pushManager.getSubscription()` unanswered for good. */
+export async function settleWithin<T>(promise: Promise<T>, ms: number, fallback: T): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<T>((resolve) => {
+    timer = setTimeout(() => resolve(fallback), ms)
+  })
+  try {
+    return await Promise.race([promise, late])
+  } finally {
+    clearTimeout(timer)
+  }
+}
 
 /** The service worker that will show the notifications; an error instead of waiting forever when
  * none starts (a browser that blocks them, or a page opened before it was installed). */

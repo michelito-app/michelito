@@ -97,7 +97,7 @@ function BankRequest() {
           id={id}
           value={bank}
           onChange={(event) => setBank(event.target.value as RequestableBank)}
-          className={cn('h-11 rounded-lg border border-input bg-card px-2 text-sm', FOCUS)}
+          className={cn('h-11 rounded-lg border border-input bg-card px-2 text-base md:text-sm', FOCUS)}
         >
           {REQUESTABLE_BANKS.map((key) => (
             <option key={key} value={key}>

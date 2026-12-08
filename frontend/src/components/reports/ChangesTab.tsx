@@ -51,7 +51,7 @@ export function ReferenceSelect({ month, months, value, onChange }: ReferenceSel
         value={value}
         onChange={(event) => onChange(event.target.value)}
         className={cn(
-          'h-11 min-w-0 flex-1 rounded-[10px] border border-border bg-card px-2 text-sm font-medium text-foreground sm:flex-none',
+          'h-11 min-w-0 flex-1 rounded-[10px] border border-border bg-card px-2 text-base md:text-sm font-medium text-foreground sm:flex-none',
           FOCUS,
         )}
       >

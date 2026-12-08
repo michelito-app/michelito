@@ -213,7 +213,7 @@ export function CategoryField({ tx, correction }: FieldProps) {
             if (isNewCategoryOption(event.target.selectedOptions[0])) setCreating(true)
             else change({ category: event.target.value })
           }}
-          className="h-11 w-full cursor-pointer rounded-xl border border-input bg-card px-3 text-sm font-medium text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-60"
+          className="h-11 w-full cursor-pointer rounded-xl border border-input bg-card px-3 text-base md:text-sm font-medium text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-60"
         >
           <CategoryOptions categories={options} current={tx.category} allowNew />
         </select>
@@ -303,7 +303,7 @@ export function NoteField({ correction }: { correction: Correction }) {
         rows={2}
         placeholder={t('transactions.detail.notePlaceholder')}
         onChange={(event) => change({ note: event.target.value })}
-        className="min-h-11 w-full resize-y rounded-xl border border-input bg-card px-3 py-2.5 text-sm font-normal text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
+        className="min-h-11 w-full resize-y rounded-xl border border-input bg-card px-3 py-2.5 text-base md:text-sm font-normal text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
       />
       <span className="text-xs font-normal text-muted-foreground">
         {t('transactions.detail.noteHint', { length: draft.note.length, max: NOTE_MAX })}

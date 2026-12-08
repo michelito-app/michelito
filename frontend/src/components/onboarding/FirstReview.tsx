@@ -144,7 +144,7 @@ function ChangeSheet({ merchant, onClose, onSaved }: ChangeSheetProps) {
           id={id}
           value={chosen ?? ''}
           onChange={(event) => setChosen(Number(event.target.value))}
-          className={cn('h-11 rounded-lg border border-input bg-card px-2 text-sm', FOCUS)}
+          className={cn('h-11 rounded-lg border border-input bg-card px-2 text-base md:text-sm', FOCUS)}
         >
           {options.map((category) => (
             <option key={category.id} value={category.id}>

@@ -38,7 +38,7 @@ function MonthSelect({
       <select
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className={cn('h-9 rounded-lg border border-border bg-card px-2 text-sm text-foreground', FOCUS)}
+        className={cn('h-9 rounded-lg border border-border bg-card px-2 text-base md:text-sm text-foreground', FOCUS)}
       >
         {options.map((o) => (
           <option key={o.month} value={o.month}>

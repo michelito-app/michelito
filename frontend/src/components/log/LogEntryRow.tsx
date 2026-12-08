@@ -153,7 +153,7 @@ function Reason({ entry, line }: { entry: LogEntry; line: string }) {
         rows={2}
         placeholder={t('log.reason.placeholder')}
         onChange={(event) => setText(event.target.value)}
-        className="min-h-11 w-full resize-y rounded-xl border border-input bg-card px-3 py-2.5 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
+        className="min-h-11 w-full resize-y rounded-xl border border-input bg-card px-3 py-2.5 text-base md:text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
       />
       <div className="flex flex-wrap items-center gap-2">
         <Button

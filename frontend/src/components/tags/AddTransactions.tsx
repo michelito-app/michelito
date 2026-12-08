@@ -62,7 +62,7 @@ export function AddTransactions({ tagId, onClose }: AddTransactionsProps) {
                   category_id: event.target.value === '' ? undefined : Number(event.target.value),
                 })
               }
-              className="h-10 rounded-lg border border-input bg-transparent px-2 text-sm"
+              className="h-10 rounded-lg border border-input bg-transparent px-2 text-base md:text-sm"
             >
               <option value="">{t('tags.picker.anyCategory')}</option>
               {(categories.data ?? []).map((category) => (

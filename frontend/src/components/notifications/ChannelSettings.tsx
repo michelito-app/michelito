@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { t } from '@/i18n'
 import { install, installedHere, installView, isAndroid, useInstallPrompt } from '@/lib/install'
 import {
+  CHECK_WAIT_MS,
   currentSubscription,
   disablePush,
   enablePush,
@@ -17,6 +18,7 @@ import {
   refreshSubscription,
   sendTest,
   setEmailChannel,
+  settleWithin,
   usePushInfo,
 } from '@/lib/push'
 import { cn } from '@/lib/utils'
@@ -119,7 +121,7 @@ function DeviceRow({ publicKey }: { publicKey: string }) {
   useEffect(() => {
     if (support !== 'supported') return
     let alive = true
-    refreshSubscription(publicKey)
+    settleWithin(refreshSubscription(publicKey), CHECK_WAIT_MS, false)
       .then((on) => {
         if (!alive) return
         if (on) setState('on')

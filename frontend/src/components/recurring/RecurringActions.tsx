@@ -227,7 +227,7 @@ export function RecurringActions({ item, id, overview }: RecurringActionsProps) 
               aria-label={t('recurring.actions.groupLabel')}
               value={group}
               onChange={(event) => setGroup(event.target.value as RecurringGroupKey | '')}
-              className="h-11 w-full min-w-0 cursor-pointer rounded-xl border border-input bg-card px-3 text-sm font-medium text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
+              className="h-11 w-full min-w-0 cursor-pointer rounded-xl border border-input bg-card px-3 text-base md:text-sm font-medium text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
             >
               <option value="">{t('recurring.actions.byCategory')}</option>
               {GROUP_OPTIONS.map((option) => (
@@ -262,7 +262,7 @@ export function RecurringActions({ item, id, overview }: RecurringActionsProps) 
               aria-label={t('recurring.actions.joinLabel')}
               value={target}
               onChange={(event) => setTarget(event.target.value)}
-              className="h-11 w-full min-w-0 cursor-pointer rounded-xl border border-input bg-card px-3 text-sm font-medium text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
+              className="h-11 w-full min-w-0 cursor-pointer rounded-xl border border-input bg-card px-3 text-base md:text-sm font-medium text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
             >
               <option value="">{t('recurring.actions.joinPlaceholder')}</option>
               {targets.map((option) => (

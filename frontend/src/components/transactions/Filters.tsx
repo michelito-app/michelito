@@ -340,7 +340,7 @@ function SearchField({ q, onSearch }: SearchFieldProps) {
           if (event.key === 'Enter') onSearch(text.trim())
         }}
         placeholder={t('transactions.filters.searchPlaceholder')}
-        className="h-full min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:hidden"
+        className="h-full min-w-0 flex-1 bg-transparent text-base md:text-sm text-foreground outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:hidden"
       />
       {text !== '' && (
         <button
@@ -376,7 +376,7 @@ function SelectField({ label, value, onChange, children }: SelectFieldProps) {
       <select
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="h-full max-w-full min-w-0 flex-1 cursor-pointer truncate bg-transparent pr-2 text-sm font-semibold text-foreground outline-none sm:max-w-[240px]"
+        className="h-full max-w-full min-w-0 flex-1 cursor-pointer truncate bg-transparent pr-2 text-base md:text-sm font-semibold text-foreground outline-none sm:max-w-[240px]"
       >
         {children}
       </select>

@@ -43,7 +43,7 @@ export function NameInput({ value, onChange }: { value: string; onChange: (value
       value={value}
       maxLength={NAME_MAX}
       onChange={(event) => onChange(event.target.value)}
-      className={cn(FIELD, 'h-10 border-dashed text-[13px] text-ink-2')}
+      className={cn(FIELD, 'h-10 border-dashed text-base md:text-[13px] text-ink-2')}
     />
   )
 }

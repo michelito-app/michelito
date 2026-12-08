@@ -93,7 +93,7 @@ function InsightRow({ insight, selection }: { insight: Insight; selection: Selec
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
               rows={8}
-              className={cn('min-h-40 w-full rounded-lg border border-border bg-card p-3 text-sm text-foreground', FOCUS)}
+              className={cn('min-h-40 w-full rounded-lg border border-border bg-card p-3 text-base md:text-sm text-foreground', FOCUS)}
             />
           </label>
           <p className={cn('text-[12px]', remaining(draft) < 0 ? 'font-semibold text-up' : 'text-muted-foreground')}>

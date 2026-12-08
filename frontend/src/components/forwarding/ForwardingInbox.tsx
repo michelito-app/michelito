@@ -151,7 +151,7 @@ function Waiting({ items }: { items: WaitingStatement[] }) {
             id={`${id}-bank`}
             value={bank}
             onChange={(event) => setBank(event.target.value as UnlockBank)}
-            className={cn('h-11 rounded-lg border border-input bg-card px-2 text-sm', FOCUS)}
+            className={cn('h-11 rounded-lg border border-input bg-card px-2 text-base md:text-sm', FOCUS)}
           >
             {(banks.length ? banks : UNLOCK_BANKS).map((key) => (
               <option key={key} value={key}>

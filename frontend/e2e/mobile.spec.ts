@@ -178,6 +178,20 @@ test.describe('transactions', () => {
     await noSidewaysScroll(page, 'filtered list')
   })
 
+  test('search and filter fields are at least 16 px, so iOS Safari does not zoom in on them', async ({
+    page,
+  }) => {
+    await page.goto(`/transactions?month=${MONTH}`)
+    const size = (field: Locator) => field.evaluate((el) => parseFloat(getComputedStyle(el).fontSize))
+    expect(await size(page.getByRole('searchbox'))).toBeGreaterThanOrEqual(16)
+    await page.getByRole('button', { name: t('transactions.filters.open', { count: 0 }) }).click()
+    const filters = sheet(page, t('transactions.filters.title'))
+    for (const field of await filters.locator('input, select, textarea').all()) {
+      expect(await size(field)).toBeGreaterThanOrEqual(16)
+    }
+    await filters.getByRole('button', { name: t('transactions.filters.done') }).click()
+  })
+
   test('grouping by category stays available from the sheet', async ({ page }) => {
     await page.goto(`/transactions?month=${MONTH}`)
     await page.getByRole('button', { name: t('transactions.filters.open', { count: 0 }) }).click()
