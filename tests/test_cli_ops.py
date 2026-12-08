@@ -389,3 +389,21 @@ def test_notify_digest_push_can_be_turned_off(env, capsys, monkeypatch) -> None:
     assert cli.main(["notify-digest", *data, "--push", "off"]) == 0
     assert cli.main(["notify-digest", *data]) == 0
     assert seen == [None, webpush.post]  # off: no request leaves for a push service
+
+
+def test_notify_digest_takes_another_daily_mail_limit(env, capsys, monkeypatch) -> None:  # noqa: ANN001
+    from michelito.hosted import notify_digest
+
+    _import(env, capsys)
+    limits: list[int] = []
+    real = notify_digest.run
+
+    def spy(service, *args, **kwargs):  # noqa: ANN001, ANN002, ANN003, ANN202
+        limits.append(service.dispatcher.daily_limit)
+        return real(service, *args, **kwargs)
+
+    monkeypatch.setattr(notify_digest, "run", spy)
+    data = ["--data", str(env["hosted"]), "--mailer", "outbox", "--push", "off"]
+    assert cli.main(["notify-digest", *data]) == 0
+    assert cli.main(["notify-digest", *data, "--daily-mail-limit", "10000"]) == 0
+    assert limits == [100, 10_000]  # the end-to-end server's codes would use up Resend's 100

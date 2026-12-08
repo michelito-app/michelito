@@ -57,6 +57,11 @@ def _checked(directory: str) -> Path:
     return path
 
 
+# Every spec signs in by email: a full run sends far more than Resend's free 100 a day, and past
+# that the daily digest is held (notify-digest gets the same limit: frontend/e2e/hostedServer.ts).
+E2E_DAILY_MAIL_LIMIT = 10_000
+
+
 def serve(port: int, directory: Path, demo_url: str) -> None:
     shutil.rmtree(directory, ignore_errors=True)
     directory.mkdir(mode=0o700)
@@ -76,6 +81,7 @@ def serve(port: int, directory: Path, demo_url: str) -> None:
         caps=Caps(codes_per_ip=10_000, verifications_per_ip=10_000, emails_per_ip_day=10_000),
         master_key=master,
         inbound_secret=inbound,
+        daily_mail_limit=E2E_DAILY_MAIL_LIMIT,
     )
     app = create_hosted_app(settings, OutboxMailer(directory / "outbox"), cli.STATIC_DIR)
     try:

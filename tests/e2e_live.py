@@ -7,7 +7,10 @@ last statement closes on January 13) and two test-only routes the Playwright spe
   through ingestion, as a downloaded statement would be. It has the colmado purchase (so that
   provisional is confirmed) and not the shoe store's (so it becomes a To review item); the
   bookstore one stays pending (its window is not covered yet).
-- `POST /e2e/live/reset`: rebuilds the database, so each spec starts from the same state.
+- `POST /e2e/live/reset`: rebuilds the database, so each spec starts from the same state. It waits
+  for the requests still in flight (a page the previous spec left loading) and holds new ones
+  until the database is whole again: deleting the file under them gave `disk I/O error`, and a
+  request in between created an empty one.
 
 Both exist only in this server; the board never has them.
 """
@@ -15,13 +18,15 @@ Both exist only in this server; the board never has them.
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Callable
-from contextlib import closing
+import threading
+from collections.abc import Awaitable, Callable, Iterator
+from contextlib import closing, contextmanager
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, Response
+from starlette.concurrency import run_in_threadpool
 
 from michelito import db
 from michelito.analysis import live_store
@@ -61,9 +66,60 @@ def register(app: FastAPI, path: Path, build: Callable[[Path], None]) -> None:
         with closing(db.connect(path)) as conn:
             return {"status": ingest_card(conn, statement)}
 
-    @app.post("/e2e/live/reset")
+    gate = _Gate()
+
+    @app.middleware("http")
+    async def through_gate(
+        request: Request, call_next: Callable[[Request], Awaitable[Response]]
+    ) -> Response:
+        if request.url.path == RESET_PATH:
+            return await call_next(request)
+        await run_in_threadpool(gate.enter)
+        try:
+            return await call_next(request)
+        finally:
+            gate.leave()
+
+    @app.post(RESET_PATH)
     def post_reset() -> dict[str, str]:
-        for leftover in path.parent.glob(f"{path.name}*"):
-            leftover.unlink()
-        build(path)
+        with gate.alone():
+            for leftover in path.parent.glob(f"{path.name}*"):
+                leftover.unlink()
+            build(path)
         return {"status": "ok"}
+
+
+RESET_PATH = "/e2e/live/reset"
+
+
+class _Gate:
+    """Requests share the database; a reset has it alone (requests wait, with threads, since the
+    test client may run each request on an event loop of its own)."""
+
+    def __init__(self) -> None:
+        self._changed = threading.Condition()
+        self._inside = 0
+        self._resetting = False
+
+    def enter(self) -> None:
+        with self._changed:
+            self._changed.wait_for(lambda: not self._resetting)
+            self._inside += 1
+
+    def leave(self) -> None:
+        with self._changed:
+            self._inside -= 1
+            self._changed.notify_all()
+
+    @contextmanager
+    def alone(self) -> Iterator[None]:
+        with self._changed:
+            self._changed.wait_for(lambda: not self._resetting)
+            self._resetting = True
+            self._changed.wait_for(lambda: self._inside == 0)
+        try:
+            yield
+        finally:
+            with self._changed:
+                self._resetting = False
+                self._changed.notify_all()

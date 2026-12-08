@@ -145,6 +145,9 @@ export function runDigest(today: string): void {
       // The made-up devices of the push specs sit on real push hosts: nothing is sent to them.
       '--push',
       'off',
+      // As tests/e2e_hosted_server.py: a full run's sign-in codes would use up the day's emails.
+      '--daily-mail-limit',
+      '10000',
       '--public-url',
       `http://127.0.0.1:${HOSTED_PORT}`,
       '--today',

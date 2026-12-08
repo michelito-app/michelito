@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import os
 import sys
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -209,6 +210,8 @@ def add_commands(commands: Any) -> None:
         default="send",
         help="web push to the subscribed devices (off: email only, as the end-to-end tests do)",
     )
+    # The end-to-end server sends far more sign-in codes a day than Resend's free plan allows.
+    digest.add_argument("--daily-mail-limit", type=int, default=None, help=argparse.SUPPRESS)
     digest.add_argument("--today", type=date.fromisoformat, default=None, help=argparse.SUPPRESS)
     _hosted_options(digest)
     digest.set_defaults(handler=cmd_notify_digest, server=True)
@@ -636,6 +639,8 @@ def cmd_notify_digest(args: argparse.Namespace, paths: config.Paths) -> int:
         master_key=hosted_app.master_key_path(args.master_key),
         background_mail=False,
     )
+    if args.daily_mail_limit is not None:
+        settings = replace(settings, daily_mail_limit=args.daily_mail_limit)
     try:
         service = hosted_app.build_service(settings, mailer)
     except (MasterKeyError, hosted_app.HostedStateError) as error:
