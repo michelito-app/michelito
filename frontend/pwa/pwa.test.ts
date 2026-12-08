@@ -66,6 +66,10 @@ describe('manifest', () => {
     expect(value.icons.some((icon) => icon.purpose === 'maskable')).toBe(true)
   })
 
+  it('lists itself, so the app can tell it is already installed', () => {
+    expect(manifest().related_applications).toEqual([{ platform: 'webapp', url: '/manifest.webmanifest' }])
+  })
+
   it('receives PDFs shared from the phone (Web Share Target) as a multipart POST', () => {
     const value = manifest() as {
       share_target: {

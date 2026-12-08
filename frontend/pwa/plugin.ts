@@ -27,6 +27,9 @@ export function manifest(): Record<string, unknown> {
     start_url: '/',
     scope: '/',
     display: 'standalone',
+    // The app lists itself so that `navigator.getInstalledRelatedApps()` tells Settings it is
+    // already installed on this phone (Chrome on Android; resolved against the manifest's URL).
+    related_applications: [{ platform: 'webapp', url: '/manifest.webmanifest' }],
     // Android: share a statement PDF to Michelito. Only hosted mode serves this route; the
     // service worker leaves it to the network, like /api.
     share_target: {

@@ -13,6 +13,10 @@ export const notifications = {
   'notifications.channels.install.hint': 'Instálalo en este dispositivo: se abre desde su ícono, a pantalla completa.',
   'notifications.channels.install.action': 'Instalar Michelito',
   'notifications.channels.install.done': 'Instalado. Ábrelo desde su ícono.',
+  'notifications.channels.install.installed':
+    'Ya está instalado en este teléfono: ábrelo desde su ícono en la pantalla de inicio o en tus apps.',
+  'notifications.channels.install.manual':
+    'En Chrome, toca el menú ⋮ y elige «Agregar a la pantalla principal» o «Instalar app». Si ahí dice «Abrir en Michelito», ya está instalado.',
   'notifications.channels.device.title': 'Avisos en este dispositivo',
   'notifications.channels.device.hint': 'Avisos en la pantalla de este teléfono o computadora, además del correo.',
   'notifications.channels.device.on': 'Activados: los avisos llegan a este dispositivo.',

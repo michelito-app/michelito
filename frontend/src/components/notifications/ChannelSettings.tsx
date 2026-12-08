@@ -4,7 +4,7 @@ import { LoadError } from '@/components/LoadError'
 import { FOCUS, PANEL } from '@/components/summary/styles'
 import { Button } from '@/components/ui/button'
 import { t } from '@/i18n'
-import { install, useInstallPrompt } from '@/lib/install'
+import { install, installedHere, installView, isAndroid, useInstallPrompt } from '@/lib/install'
 import {
   currentSubscription,
   disablePush,
@@ -219,22 +219,42 @@ function DeviceRow({ publicKey }: { publicKey: string }) {
  * becomes a button here, since the browser's own menu entry is easy to miss. */
 function InstallRow() {
   const offer = useInstallPrompt()
+  const [accepted, setAccepted] = useState(false)
   const [installed, setInstalled] = useState(false)
-  if (!offer && !installed) return null
+  useEffect(() => {
+    let live = true
+    void installedHere().then((value) => live && setInstalled(value))
+    return () => {
+      live = false
+    }
+  }, [])
+  const env = environment()
+  const view = installView({
+    standalone: env.standalone,
+    offered: offer !== null,
+    accepted,
+    installed,
+    android: isAndroid(env.userAgent),
+  })
+  if (view === 'none') return null
+  const hint = {
+    offer: t('notifications.channels.install.hint'),
+    done: t('notifications.channels.install.done'),
+    installed: t('notifications.channels.install.installed'),
+    manual: t('notifications.channels.install.manual'),
+  }[view]
   return (
     <li data-testid="notification-install" className="flex flex-col gap-2 px-5 py-4">
       <div className="flex flex-col gap-0.5">
         <p className="text-sm font-medium">{t('notifications.channels.install.title')}</p>
-        <p className="text-sm text-muted-foreground">
-          {installed ? t('notifications.channels.install.done') : t('notifications.channels.install.hint')}
-        </p>
+        <p className="text-sm text-muted-foreground">{hint}</p>
       </div>
-      {offer && (
+      {view === 'offer' && (
         <div className="flex flex-wrap gap-2">
           <Button
             type="button"
             variant="outline"
-            onClick={() => void install().then(setInstalled)}
+            onClick={() => void install().then(setAccepted)}
             className="h-11 rounded-xl px-4"
           >
             {t('notifications.channels.install.action')}
