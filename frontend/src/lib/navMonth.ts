@@ -1,16 +1,16 @@
-// The month viewed in Summary or Transactions travels through the menu, only in the URL.
+// The month viewed in a month screen travels through the menu, only in the URL.
 import { useEffect } from 'react'
 import { useOutletContext } from 'react-router'
 
 /** Menu screens that show a month. */
-const MONTH_ROUTES: readonly string[] = ['/', '/transactions']
+const MONTH_ROUTES: readonly string[] = ['/', '/transactions', '/budget', '/reports', '/review']
 
 /** What `AppShell` gives the screens to report which month is viewed. */
 export interface NavMonthContext {
   setNavMonth: (month: string | null) => void
 }
 
-/** Menu link: Summary and Transactions carry `?month=` when a month other than the default one
+/** Menu link: the month screens carry `?month=` when a month other than the default one
  * is viewed (`month` not null). */
 export function navHref(to: string, month: string | null): string {
   if (month === null || !MONTH_ROUTES.includes(to)) return to

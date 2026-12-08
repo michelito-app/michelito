@@ -175,6 +175,20 @@ test('the menu carries the month between Summary and Transactions', async ({ pag
   )
 })
 
+test('Budget and Reports receive the month too and pass it on', async ({ page }) => {
+  await page.goto('/?month=2026-01')
+  await nav(page).getByRole('link', { name: t('shell.nav.reports') }).click()
+  await expect(page).toHaveURL(/\/reports\?month=2026-01$/)
+  // Reports has its own h1: the month is the h2 under it.
+  await expect(page.getByRole('heading', { level: 2, name: monthTitle('2026-01') })).toBeVisible()
+  await nav(page).getByRole('link', { name: t('shell.nav.budget') }).click()
+  await expect(page).toHaveURL(/\/budget\?month=2026-01$/)
+  await expect(page.getByRole('heading', { level: 1, name: monthTitle('2026-01') })).toBeVisible()
+  // The budget is not a list of movements: no line under the month saying whose movements they are.
+  await expect(page.locator('header p', { hasText: t('common.allYourAccounts') })).toHaveCount(0)
+  await expect(nav(page).getByRole('link', { name: t('shell.nav.summary') })).toHaveAttribute('href', '/?month=2026-01')
+})
+
 test('at 390 px: no sideways scroll and the grid as a bottom sheet', async ({
   page,
 }) => {

@@ -9,8 +9,9 @@ import { ReviewCard } from '@/components/summary/ReviewCard'
 import { Disclosure } from '@/components/ui/disclosure'
 import { Skeleton } from '@/components/ui/skeleton'
 import { t } from '@/i18n'
-import { ACCOUNTS_PARAM, scopeText } from '@/lib/accountFilter'
+import { ACCOUNTS_PARAM } from '@/lib/accountFilter'
 import { neighbors, resolveMonth, returnTarget } from '@/lib/months'
+import { usePublishNavMonth } from '@/lib/navMonth'
 import { useMonths } from '@/lib/queries'
 import { useAccountSelection } from '@/lib/useAccountSelection'
 
@@ -23,6 +24,7 @@ export function ReviewPage() {
   const { selection, accounts, ready, select } = useAccountSelection()
   const months = useMonths(selection, ready)
   const month = months.data ? resolveMonth(months.data, params.get('month')) : null
+  usePublishNavMonth(months.data && month && returnTarget(months.data, month) ? month : null)
 
   function goTo(target: string | null) {
     const next = new URLSearchParams(target ? { month: target } : {})
@@ -48,7 +50,7 @@ export function ReviewPage() {
         onNavigate={goTo}
         home={returnTarget(months.data, month)}
         onReturn={() => goTo(null)}
-        scope={scopeText(selection, accounts)}
+        scope={null}
         title={t('home.reviewPage.title')}
         picker={
           accounts.length > 1 && (

@@ -8,9 +8,10 @@ import { LoadError } from '@/components/LoadError'
 import { MonthHeader } from '@/components/MonthHeader'
 import { Skeleton } from '@/components/ui/skeleton'
 import { t } from '@/i18n'
-import { ACCOUNTS_PARAM, scopeText } from '@/lib/accountFilter'
+import { ACCOUNTS_PARAM } from '@/lib/accountFilter'
 import { useBudget, useReserves } from '@/lib/budgetQueries'
 import { localToday, neighbors, resolveMonth, returnTarget } from '@/lib/months'
+import { usePublishNavMonth } from '@/lib/navMonth'
 import { useCategories, useMonths } from '@/lib/queries'
 import { useAccountSelection } from '@/lib/useAccountSelection'
 import { cn } from '@/lib/utils'
@@ -26,6 +27,7 @@ export function BudgetPage() {
   const reserves = useReserves(selection, ready)
   const categories = useCategories()
   const home = months.data && month ? returnTarget(months.data, month) : null
+  usePublishNavMonth(home ? month : null)
 
   function goTo(target: string | null) {
     const next = new URLSearchParams(target ? { month: target } : {})
@@ -52,7 +54,7 @@ export function BudgetPage() {
         onNavigate={goTo}
         home={home}
         onReturn={() => goTo(null)}
-        scope={scopeText(selection, accounts)}
+        scope={null}
         title={t('budget.title')}
         picker={
           accounts.length > 1 && (

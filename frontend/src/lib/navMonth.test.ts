@@ -10,6 +10,11 @@ describe('navHref', () => {
     expect(navHref('/', '2025-12')).toBe('/?month=2025-12')
     expect(navHref('/transactions', '2025-12')).toBe('/transactions?month=2025-12')
   })
+  it('Budget, Reports and Review carry it too', () => {
+    expect(navHref('/budget', '2025-12')).toBe('/budget?month=2025-12')
+    expect(navHref('/reports', '2025-12')).toBe('/reports?month=2025-12')
+    expect(navHref('/review', '2025-12')).toBe('/review?month=2025-12')
+  })
   it('the other screens carry no month', () => {
     expect(navHref('/pending', '2025-12')).toBe('/pending')
     expect(navHref('/accounts', '2025-12')).toBe('/accounts')

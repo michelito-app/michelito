@@ -33,7 +33,7 @@ export function HistoryHeader({
     <header className="flex flex-wrap items-end justify-between gap-4">
       <div className="flex min-w-0 flex-col gap-1.5">
         <div className="flex flex-wrap items-center gap-2">
-          <h1 className="min-w-0 px-1.5 font-heading text-[26px] leading-none font-extrabold tracking-[0.02em] uppercase sm:text-[30px]">
+          <h1 className="min-w-0 font-heading text-[26px] leading-none font-extrabold tracking-[0.02em] uppercase sm:text-[30px]">
             <span className="sr-only">{title}: </span>
             {t('transactions.all.title')}
           </h1>

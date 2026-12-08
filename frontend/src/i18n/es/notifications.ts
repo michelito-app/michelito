@@ -32,7 +32,7 @@ export const notifications = {
   'notifications.channels.device.noWorker':
     'Este navegador no terminó de preparar Michelito para recibir avisos. Recarga la página y vuelve a intentarlo.',
   'notifications.channels.device.install':
-    'En iPhone y iPad los avisos llegan solo si Michelito está en la pantalla de inicio. Abre Compartir (en Safari está dentro de «···»; en Chrome, en el menú), elige «Agregar a inicio», abre Michelito desde ese ícono y vuelve a esta página.',
+    'En iPhone y iPad los avisos llegan solo si Michelito está en la pantalla de inicio. Abre Compartir (en Safari, desde el botón de menú junto a la dirección, «☰» o «···» según la versión; en Chrome, en el menú), elige «Agregar a inicio» (si no aparece, búscalo en «Ver más»), abre Michelito desde ese ícono y vuelve a esta página.',
   'notifications.kinds.title': 'Qué te avisamos',
   'notifications.what': 'tus avisos',
   'notifications.kind.card_due.title': 'Pago de tarjeta',

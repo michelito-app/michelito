@@ -12,6 +12,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { t } from '@/i18n'
 import { scopeText } from '@/lib/accountFilter'
 import { neighbors, resolveMonth, returnTarget } from '@/lib/months'
+import { usePublishNavMonth } from '@/lib/navMonth'
 import { useMonths } from '@/lib/queries'
 import { FROM_PARAM, orderedRange, parseRange, type Range, TO_PARAM } from '@/lib/reports'
 import {
@@ -39,6 +40,7 @@ export function ReportsPage() {
   const months = useMonths(selection, ready)
   const tab = parseTab(params)
   const month = months.data ? resolveMonth(months.data, params.get(MONTH_PARAM)) : null
+  usePublishNavMonth(months.data && month && returnTarget(months.data, month) ? month : null)
 
   /** Sets (or, with null, removes) URL parameters, keeping the rest. */
   function patch(changes: Record<string, string | null>, replace = false) {
