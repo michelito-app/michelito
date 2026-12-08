@@ -26,6 +26,19 @@ describe('icon', () => {
     expect(center(iconPixels(32), 32)).toBe(255)
     expect(corner(iconPixels(32, true))).toBe(255)
   })
+
+  it('is the sidebar logo: a mango route with a ringed stop on the night band', () => {
+    const size = 112
+    const pixels = iconPixels(size)
+    const rgb = (x: number, y: number) => {
+      const at = (Math.floor((y / 28) * size) * size + Math.floor((x / 28) * size)) * 4
+      return [pixels[at], pixels[at + 1], pixels[at + 2]]
+    }
+    expect(rgb(4, 24)).toEqual([0x14, 0x20, 0x2b]) // the band
+    expect(rgb(13.5, 14.1)).toEqual([0xf2, 0xa9, 0x00]) // on the route, between two bends
+    expect(rgb(20, 11.6)).toEqual([0xff, 0xff, 0xff]) // the stop's ring
+    expect(rgb(20, 9)).toEqual([0x14, 0x20, 0x2b]) // the stop's hollow centre
+  })
 })
 
 describe('manifest', () => {

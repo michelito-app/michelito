@@ -29,6 +29,13 @@ URL = "https://app.example"
 PREFS = "/api/notifications/preferences"
 _NOTICE = re.compile(r"#notice=([A-Za-z0-9._-]+)")
 _UNSUBSCRIBE = re.compile(r"<https://app\.example(/api/notifications/unsubscribe\?token=[^>]+)>")
+_LINK = re.compile(r"https?://[^\s\"'<>]+")
+_AMOUNT = re.compile(r"\d[\d,]*\.\d{2}")
+
+
+def has_amount(part: str) -> bool:
+    """An amount in the prose; links are left out (a signed token can hold "9.87" by chance)."""
+    return bool(_AMOUNT.search(_LINK.sub("", part)))
 
 
 @pytest.fixture
@@ -79,7 +86,7 @@ def test_the_first_reminder_goes_once_and_carries_no_amount_or_merchant(h: Hoste
     (email,) = digests(h)
     assert email.subject.startswith("Tu tarjeta") and "1234" in email.subject  # spanish-ui
     for part in (email.subject, email.text, email.html):
-        assert not re.search(r"\d[\d,]*\.\d{2}", part)  # no amount
+        assert not has_amount(part)
         assert "RD$" not in part and "US$" not in part
         assert "COLMADO" not in part and "CAFE" not in part  # spanish-data
     # The same day, and the following days: nothing new, no email.
@@ -236,7 +243,7 @@ def test_the_opt_in_kinds_read_the_apps_own_routes(h: Hosted) -> None:
     assert run(h, FIVE_BEFORE).failed == 0
     (email,) = digests(h)
     assert "Estados de cuenta" in email.text and "Tarjetas" in email.text  # spanish-ui
-    assert not re.search(r"\d[\d,]*\.\d{2}", email.text)
+    assert not has_amount(email.text)
 
 
 def test_a_run_limit_holds_the_email_for_the_next_run(h: Hosted) -> None:

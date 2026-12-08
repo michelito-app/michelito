@@ -73,9 +73,7 @@ test('reports: a category row opens its transactions of the month with the accou
   await page.goto('/reports?accounts=demo%3Acredit_card')
   const first = page.getByTestId('changes-moved').locator('[data-variance-row]').first()
   await expect(first).toContainText(top.category)
-  await expect(first).toContainText(
-    t('compare.delta.more', { amount: dop(top.current_cents - top.reference_cents) }),
-  )
+  await expect(first).toContainText(`+${dop(top.current_cents - top.reference_cents)}`)
   await expect(first).toContainText(
     t('compare.row.amounts', { current: dop(top.current_cents), previous: dop(top.reference_cents) }),
   )

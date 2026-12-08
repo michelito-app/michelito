@@ -1,6 +1,7 @@
 import { Link } from 'react-router'
 import { DeltaChip } from '@/components/compare/DeltaChip'
 import { ChangeBarRow } from '@/components/compare/ChangeBarRow'
+import { CategoryChip } from '@/components/compare/VarianceRow'
 import { LoadError } from '@/components/LoadError'
 import { FOCUS, PANEL, PANEL_TITLE } from '@/components/summary/styles'
 import { Disclosure } from '@/components/ui/disclosure'
@@ -8,9 +9,11 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { t } from '@/i18n'
 import type { Selection } from '@/lib/accountFilter'
 import type { MonthOption } from '@/lib/api'
+import { colorFor, customColors } from '@/lib/categories'
 import { spendingDelta } from '@/lib/delta'
 import { formatDop, unbreakableDop } from '@/lib/money'
 import { monthName } from '@/lib/months'
+import { useCategories } from '@/lib/queries'
 import {
   againstNote,
   type ChangeRow,
@@ -242,6 +245,7 @@ function ChangeList({ changes, selection }: { changes: Changes; selection: Selec
 }
 
 function PlainRow({ item, href }: { item: ChangeRow; href: string }) {
+  const custom = customColors(useCategories().data ?? [])
   const amount = formatDop(item.current)
   return (
     <Link
@@ -252,8 +256,10 @@ function PlainRow({ item, href }: { item: ChangeRow; href: string }) {
         FOCUS,
       )}
     >
-      <span className="min-w-0 truncate text-[13.5px] font-medium">{item.category}</span>
-      <span className="text-[13.5px] font-semibold whitespace-nowrap tabular-nums">{amount}</span>
+      <CategoryChip label={item.category} color={colorFor([item.category], item.category, custom)} />
+      <span className="font-heading text-[17px] font-semibold tracking-[0.02em] whitespace-nowrap tabular-nums">
+        {amount}
+      </span>
     </Link>
   )
 }

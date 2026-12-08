@@ -1,19 +1,25 @@
 // The app icon as PNG, drawn at build time (no binary files in the repository): the same mark as
-// the sidebar logo, a green rounded square with a white rising line. `maskable` fills the square
-// edge to edge and keeps the line inside the central safe zone.
+// the sidebar logo (Logo in AppShell), a route in mango on the night band with a ringed stop at
+// its end. `maskable` fills the square edge to edge and keeps the mark inside the central safe zone.
 import { deflateSync } from 'node:zlib'
 
-const GREEN: readonly [number, number, number] = [0x1f, 0x6f, 0x5c]
-const WHITE: readonly [number, number, number] = [0xff, 0xff, 0xff]
-/** The logo, in its 28-unit box: corner radius, the line's points and its width. */
-const RADIUS = 8
+type Rgb = readonly [number, number, number]
+
+/** The light theme's --band, --route-mango and --band-foreground (src/index.css). */
+const BAND: Rgb = [0x14, 0x20, 0x2b]
+const MANGO: Rgb = [0xf2, 0xa9, 0x00]
+const WHITE: Rgb = [0xff, 0xff, 0xff]
+/** The logo, in its 28-unit box: corner radius, the route's points and its width. */
+const RADIUS = 6
 const LINE: readonly (readonly [number, number])[] = [
-  [8, 18],
-  [13, 12],
-  [17, 15],
-  [21, 9],
+  [6, 19],
+  [11, 13],
+  [15, 16],
+  [20, 9],
 ]
-const STROKE = 2.2
+const STROKE = 2.4
+/** The stop at the route's end: its centre, radius and ring width. */
+const STOP = { x: 20, y: 9, r: 2.6, ring: 1.6 }
 /** Samples per pixel side (antialiasing). */
 const SAMPLES = 4
 
@@ -42,6 +48,15 @@ function onLine(x: number, y: number): boolean {
   return false
 }
 
+/** The colour at a point of the 28-unit box, drawn in the SVG's order: band, route, stop. */
+function colorAt(x: number, y: number): Rgb {
+  const fromStop = Math.hypot(x - STOP.x, y - STOP.y)
+  if (fromStop <= STOP.r + STOP.ring / 2) {
+    return fromStop >= STOP.r - STOP.ring / 2 ? WHITE : BAND
+  }
+  return onLine(x, y) ? MANGO : BAND
+}
+
 /** RGBA pixels of the icon, `size` pixels square. */
 export function iconPixels(size: number, maskable = false): Uint8Array {
   const pixels = new Uint8Array(size * size * 4)
@@ -50,26 +65,23 @@ export function iconPixels(size: number, maskable = false): Uint8Array {
   const unit = 28 / size
   for (let row = 0; row < size; row++) {
     for (let col = 0; col < size; col++) {
-      let background = 0
-      let line = 0
+      let covered = 0
+      const sum = [0, 0, 0]
       for (let sy = 0; sy < SAMPLES; sy++) {
         for (let sx = 0; sx < SAMPLES; sx++) {
           const x = (col + (sx + 0.5) / SAMPLES) * unit
           const y = (row + (sy + 0.5) / SAMPLES) * unit
           if (!maskable && !insideRoundedRect(x, y, 28, RADIUS)) continue
-          background++
-          const mx = 14 + (x - 14) / scale
-          const my = 14 + (y - 14) / scale
-          if (onLine(mx, my)) line++
+          covered++
+          const color = colorAt(14 + (x - 14) / scale, 14 + (y - 14) / scale)
+          for (let c = 0; c < 3; c++) sum[c] += color[c]
         }
       }
-      const total = SAMPLES * SAMPLES
-      const share = background === 0 ? 0 : line / background
       const offset = (row * size + col) * 4
       for (let c = 0; c < 3; c++) {
-        pixels[offset + c] = Math.round(GREEN[c] + (WHITE[c] - GREEN[c]) * share)
+        pixels[offset + c] = covered === 0 ? 0 : Math.round(sum[c] / covered)
       }
-      pixels[offset + 3] = Math.round((background / total) * 255)
+      pixels[offset + 3] = Math.round((covered / (SAMPLES * SAMPLES)) * 255)
     }
   }
   return pixels

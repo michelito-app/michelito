@@ -1,13 +1,17 @@
 import { Link } from 'react-router'
-import { type Against, type Delta, deltaText, rowAmounts, rowLabel, type Tone, toneOf } from '@/lib/delta'
+import { t } from '@/i18n'
+import { colorFor, customColors } from '@/lib/categories'
+import { type Against, type Delta, deltaText, rowAmounts, rowLabel } from '@/lib/delta'
 import { formatDop, unbreakableDop } from '@/lib/money'
+import { useCategories } from '@/lib/queries'
 import { cn } from '@/lib/utils'
-import { DeltaChip } from './DeltaChip'
+import { CategoryChip, SignedDifference } from './VarianceRow'
 
-const FILL: Record<Tone, string> = { good: 'bg-down', neutral: 'bg-ink-2', bad: 'bg-up' }
 const ROW =
-  'relative z-[2] -mx-2 flex min-h-11 flex-col justify-center gap-1 rounded-xl px-2 py-1.5 text-foreground no-underline'
+  'relative z-[2] -mx-2 flex min-h-12 flex-col justify-center gap-1 rounded-lg px-2 py-1.5 text-foreground no-underline'
 const PRESSABLE = 'outline-none hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/50'
+/** The bar and the line under it line up with the name, past the chip's square. */
+const UNDER_NAME = 'ml-[18px]'
 
 interface ChangeBarRowProps {
   label: string
@@ -24,10 +28,12 @@ interface ChangeBarRowProps {
   percent?: boolean
   /** What `previous` is, for the caption: an earlier period unless said otherwise. */
   against?: Against
+  /** The category's colour; by default its fixed one (`customColors`). */
+  color?: string
 }
 
-/** One line of a comparison in Reports (Changes): the name and how much it moved, over a bar of the amount now with
- * a tick where it was before. */
+/** One line of a comparison in Reports (Changes): the category's chip and the signed difference,
+ * over a bar of the amount now in the category's colour with a tick where it was before. */
 export function ChangeBarRow({
   label,
   current,
@@ -38,20 +44,30 @@ export function ChangeBarRow({
   higherIsBetter = false,
   percent = false,
   against,
+  color,
 }: ChangeBarRowProps) {
-  const tone = toneOf(delta.direction, higherIsBetter)
+  const custom = customColors(useCategories().data ?? [])
+  const fill = color ?? colorFor([label], label, custom)
   const share = (cents: number) => (scale > 0 ? Math.min(100, Math.max(0, (cents / scale) * 100)) : 0)
   const amounts = { current: formatDop(current), previous: formatDop(previous) }
+  const showPercent = percent && delta.direction !== 'same' && delta.percent !== null
   const content = (
     <>
-      <span className="flex items-baseline justify-between gap-3">
-        <span className="min-w-0 truncate text-[13.5px] font-medium">{label}</span>
-        <DeltaChip delta={delta} variant="plain" amountOnly={!percent} higherIsBetter={higherIsBetter} />
+      <span className="flex items-center justify-between gap-3">
+        <CategoryChip label={label} color={fill} />
+        <span className="flex shrink-0 items-baseline gap-1.5">
+          {showPercent && (
+            <span className="text-[12px] text-muted-foreground tabular-nums">
+              {t('compare.delta.percent', { percent: delta.percent ?? 0 })}
+            </span>
+          )}
+          <SignedDifference delta={delta} higherIsBetter={higherIsBetter} />
+        </span>
       </span>
-      <span aria-hidden="true" className="relative my-1 block h-1.5 rounded-full bg-muted">
+      <span aria-hidden="true" className={cn(UNDER_NAME, 'relative my-1 block h-1.5 rounded-full bg-muted')}>
         <span
-          className={cn('absolute inset-y-0 left-0 rounded-full', FILL[tone])}
-          style={{ width: `${share(current)}%` }}
+          className="absolute inset-y-0 left-0 rounded-full"
+          style={{ width: `${share(current)}%`, background: fill }}
         />
         <span
           data-testid="variance-before"
@@ -59,7 +75,7 @@ export function ChangeBarRow({
           style={{ left: `clamp(1px, ${share(previous)}%, calc(100% - 1px))` }}
         />
       </span>
-      <span className="text-[12px] text-muted-foreground tabular-nums">
+      <span className={cn(UNDER_NAME, 'text-[12.5px] leading-snug text-muted-foreground tabular-nums')}>
         {unbreakableDop(rowAmounts(amounts, against))}
       </span>
     </>
