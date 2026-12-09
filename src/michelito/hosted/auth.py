@@ -14,7 +14,11 @@
   90 days absolute; revoking deletes the row, so it is immediate.
 - **Step-up**: a verification (the sign-in itself or a new code) within the last 10 minutes.
 - **Invitations**: signing up needs an unused invitation for that email; without one, no account
-  is ever created.
+  is ever created. Only the **owner** (`michelito owner`) invites from the app: by email, or with
+  an **invitation link** (`#invite=<token>`, in the fragment like the desktop link; only its keyed
+  hash is stored). A link is not tied to an email: whoever opens it gives one and gets the usual
+  invitation code; it is spent only when the account is created, never by opening it (chat
+  previews fetch links), and claiming it again replaces the previous claim (a typo).
 - **Encrypted databases**: each account's database is encrypted with its own data key, stored
   only wrapped by the master key (`hosted.keys`). The key is unwrapped for each request that
   has a session of that account (`workspace`) and never kept between requests.
@@ -42,6 +46,7 @@ from pathlib import Path
 from michelito import config, db, encrypted
 from michelito.hosted import devices, keys
 from michelito.hosted.guard import Guard
+from michelito.hosted.invitation_store import Pending
 from michelito.hosted.keys import MasterKey
 from michelito.hosted.limits import Caps, Keys
 from michelito.hosted.mailer import Dispatcher, Email
@@ -73,7 +78,7 @@ class Policy:
     touch_every: int = 60  # how often a session's last activity is written
     known_device_ttl: int = 90 * DAY  # a known device lasts at most this
     email_link: bool = True  # the desktop link in the code email
-    user_invitations: bool = False  # people inviting people: off (only the owner, by CLI)
+    user_invitations: bool = False  # people inviting people: off (only the owner invites)
 
 
 class KeyStateError(Exception):
@@ -559,14 +564,98 @@ class SignIn:
         now = self._now()
         expires = now + self.policy.invitation_ttl
         invitation = self.store.create_invitation(email, now, expires, invited_by)
+        if not self.dispatcher.submit(self._invitation_email(email, invitation, now, expires)):
+            raise AuthError("send")
+
+    def _invitation_email(self, email: str, invitation: int, now: int, expires: int) -> Email:
+        """A new invitation code (valid as long as the invitation) and the email that carries
+        it."""
         code, link = self._new_code(email, "invitation", now, expires, invitation)
         extra = t("hosted.email.link", url=f"{self.public_url}/#link={link}") if link else ""
+        days = (expires - now) // DAY  # a link claimed late has less left than a new one
+        if days > 1:
+            expiry = t("hosted.email.invite_days", days=days)
+        else:
+            expiry = t("hosted.email.invite_one_day" if days else "hosted.email.invite_today")
         text = t(
-            "hosted.email.invite_body",
-            code=code,
-            days=self.policy.invitation_ttl // DAY,
-            url=self.public_url,
-            link=extra,
+            "hosted.email.invite_body", code=code, expiry=expiry, url=self.public_url, link=extra
         )
-        if not self.dispatcher.submit(Email(email, t("hosted.email.invite_subject"), text)):
-            raise AuthError("send")
+        return Email(email, t("hosted.email.invite_subject"), text)
+
+    def is_owner(self, account: Account) -> bool:
+        return self.store.is_owner(account.email)
+
+    def _require_owner(self, account: Account) -> None:
+        if not self.is_owner(account):
+            raise AuthError("owner")
+
+    def may_invite(self, account: Account) -> bool:
+        """Whether this account may invite by email: the owner, or anyone when people may
+        invite people (`Policy.user_invitations`)."""
+        return self.policy.user_invitations or self.is_owner(account)
+
+    def create_link(self, account: Account) -> tuple[str, int]:
+        """A new invitation link of the owner: (its address, when it expires). The token is in
+        the fragment and only its keyed hash is stored, so the address is shown only now."""
+        self._require_owner(account)
+        token = secrets.token_urlsafe(32)
+        now = self._now()
+        expires = now + self.policy.invitation_ttl
+        self.store.create_invitation_link(self._keyed("invite", token), now, expires, account.id)
+        return f"{self.public_url}/#invite={token}", expires
+
+    def peek_invitation(self, token: str, source: Keys) -> None:
+        """Whether an invitation link can still make an account, without spending anything;
+        `AuthError("code")` if not, `("rate")` over the per-network checks."""
+        if not self._guard.check("", source, trusted=True):  # per network only
+            raise AuthError("rate")
+        if self.store.invitation_link(self._keyed("invite", token), self._now()) is None:
+            raise AuthError("code")
+
+    def claim_invitation(self, token: str, email: str, source: Keys, trusted: bool = False) -> None:
+        """Whoever opened an invitation link gives their email: a new invitation for it, bound
+        to the link (replacing an earlier claim), and its code by email; the account is created
+        when the code is verified, and only then is the link spent. An email that already has
+        an account gets a sign-in code instead and the link stays as it was: the answer is the
+        same. `AuthError("code")` for a dead link, `("rate")` and `("mail")` as `request_code`."""
+        email = normalize(email)
+        key = self._keyed("email", email)
+        if not self._guard.code_request(key, source, trusted):
+            raise AuthError("rate")
+        if not self.dispatcher.available():
+            raise AuthError("mail")
+        now = self._now()
+        link = self.store.invitation_link(self._keyed("invite", token), now)
+        if link is None:
+            raise AuthError("code")
+        account = self.store.account_by_email(email)
+        if account is not None:
+            if account.status == "active" and self._may_send(
+                email, key, source, now, trusted, SIGN_IN
+            ):
+                code, desktop = self._new_code(email, "login", now, now + self.policy.code_ttl)
+                self.dispatcher.submit(self._code_email(email, code, desktop))
+            return
+        # Checked first: when no email may go out now (its code from moments ago is in the
+        # inbox), the claim is left as it was, so that code keeps working.
+        if not self._may_send(email, key, source, now, trusted, SIGN_IN):
+            return
+        try:
+            invitation = self.store.claim_link(link, email, now)
+        except LookupError:  # claimed by someone else at this very moment, or revoked
+            raise AuthError("code") from None
+        self.dispatcher.submit(self._invitation_email(email, invitation, now, link.expires_at))
+
+    def pending_invitations(self, account: Account) -> list[Pending]:
+        self._require_owner(account)
+        return self.store.pending_invitations(self._now())
+
+    def revoke_invitation(self, account: Account, kind: str, item: int) -> bool:
+        """Revoke a pending link or email invitation (its codes stop working); False if there
+        is none."""
+        self._require_owner(account)
+        if kind == "link":
+            return self.store.revoke_link(item)
+        if kind == "email":
+            return self.store.revoke_invitation(item)
+        return False

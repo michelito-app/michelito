@@ -257,13 +257,14 @@ def test_the_shell_is_revalidated_on_every_load_and_a_gone_asset_is_missing(
     (static / "index.html").write_text('<html><div id="root"></div></html>')
     (static / "sw.js").write_text("// worker")
     (static / "manifest.webmanifest").write_text("{}")
+    (static / "theme.js").write_text("// theme")
     (static / "assets" / "app-1.js").write_text("console.log(1)")
     client = TestClient(create_app(db_path, static), "http://127.0.0.1")
 
     # A page kept by the browser would ask for the files of a build that is gone.
     assert client.get("/transactions").headers["cache-control"] == "no-cache"
     assert client.get("/").headers["cache-control"] == "no-cache"
-    for unhashed in ("/sw.js", "/index.html", "/manifest.webmanifest"):
+    for unhashed in ("/sw.js", "/index.html", "/manifest.webmanifest", "/theme.js"):
         assert client.get(unhashed).headers["cache-control"] == "no-cache"
     assert "cache-control" not in client.get("/assets/app-1.js").headers
     # An earlier build's file: never the page in its place (a script that is HTML fails silently).

@@ -5,6 +5,7 @@ import { ConnectorSettings } from '@/components/connector/ConnectorSettings'
 import { ExtensionSettings } from '@/components/extension/ExtensionSettings'
 import { ForwardingSettings } from '@/components/forwarding/ForwardingSettings'
 import { DeleteAccount } from '@/components/hosted/DeleteAccount'
+import { InvitationSettings } from '@/components/hosted/InvitationSettings'
 import { StepUpSheet } from '@/components/hosted/StepUpSheet'
 import { MailboxSettings } from '@/components/mailbox/MailboxSettings'
 import { NotificationSettings } from '@/components/notifications/NotificationSettings'
@@ -36,7 +37,7 @@ function signedOut() {
   window.dispatchEvent(new Event(SIGNED_OUT_EVENT))
 }
 
-/** Hosted mode only: the account, notifications, email forwarding, the connected Gmail, the Amazon extension, the
+/** Hosted mode only: the account, the invitations (only the owner sees them), notifications, email forwarding, the connected Gmail, the Amazon extension, the
  * connected AIs and its devices (sign out this one, or everywhere after a fresh verification), and deleting the
  * account. */
 export function SettingsPage() {
@@ -80,6 +81,7 @@ export function SettingsPage() {
           </p>
         )}
       </section>
+      {me.data?.owner && <InvitationSettings />}
       <NotificationSettings />
       {me.data && <ForwardingSettings email={me.data.email} />}
       <MailboxSettings />

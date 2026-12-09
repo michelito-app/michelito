@@ -1198,7 +1198,7 @@ _ROOT_DIV = '<div id="root"></div>'
 # every load (the hashed files are not).
 _REVALIDATE = {"Cache-Control": "no-cache"}
 _HASHED_DIR = "assets"
-_UNHASHED = frozenset({"index.html", "sw.js", "manifest.webmanifest"})
+_UNHASHED = frozenset({"index.html", "sw.js", "manifest.webmanifest", "theme.js"})
 
 
 def _mount_spa(app: FastAPI, static_dir: Path, landing: str | None) -> None:

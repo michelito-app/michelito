@@ -340,6 +340,7 @@ GATE_OPEN_PREFIXES = (
     "/api/uploads",
     "/api/onboarding",
     "/api/banks/requests",
+    "/api/invitations/",
 )
 # Google's callback too: a top-level navigation, it must always get its redirect back.
 GATE_OPEN_PATHS = frozenset(

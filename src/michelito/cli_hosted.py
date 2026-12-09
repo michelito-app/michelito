@@ -2,12 +2,15 @@
 
     michelito hosted [--port N] [--data DIR] [--mailer resend|outbox] [--insecure-cookie] ...
     michelito invite EMAIL [--data DIR] [--mailer resend|outbox]
+    michelito owner EMAIL [--remove] [--data DIR]
     michelito rotate-master-key --new PATH [--data DIR] [--master-key PATH]
 
 `hosted` serves many people, each with their own encrypted database, signed in by an email code;
 it needs the master key file (`--master-key` or $MICHELITO_MASTER_KEY_FILE, outside the data
-folder). `invite` is the only way in: a single-use invitation for one email, with its code by
-email. `rotate-master-key` re-wraps every data key under a new master key (resumable; the server
+folder). `invite` invites one email: a single-use invitation, with its code by email. `owner`
+marks the email of the owner (before or after the account exists), the only one who invites from
+the app (by email or with single-use invitation links); `invite` stays as the fallback.
+`rotate-master-key` re-wraps every data key under a new master key (resumable; the server
 must be stopped). None of them uses the local data folder, Gmail nor the keyring. The `outbox`
 mailer writes the emails to files in `<data>/outbox/` (development only: refused when listening
 beyond loopback).
@@ -20,6 +23,7 @@ import os
 import sys
 import time
 from contextlib import suppress
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -88,7 +92,7 @@ def _master_option(parser: argparse.ArgumentParser) -> None:
 
 
 def add_commands(commands: Any) -> None:
-    """Add `hosted`, `invite` and `rotate-master-key` to the `michelito` subcommands."""
+    """Add `hosted`, `invite`, `owner` and `rotate-master-key` to the `michelito` subcommands."""
     hosted = commands.add_parser("hosted", help="serve hosted mode (accounts, email sign-in)")
     hosted.add_argument(
         "--port", type=int, default=_env(PORT_ENV, str(DEFAULT_PORT)), help=f"port ({DEFAULT_PORT})"
@@ -136,8 +140,20 @@ def add_commands(commands: Any) -> None:
         action="store_true",
         help="mark it as a test account (seed-test-account may replace its data)",
     )
+    # The e2e server's day sends far more than 100 sign-in codes (as `notify-digest`'s option).
+    invite.add_argument("--daily-mail-limit", type=int, default=None, help=argparse.SUPPRESS)
     _mail_options(invite)
     invite.set_defaults(handler=cmd_invite, server=True)
+
+    owner = commands.add_parser(
+        "owner", help="mark the email of the owner (who invites from the app)"
+    )
+    owner.add_argument("email")
+    owner.add_argument("--remove", action="store_true", help="take the mark away")
+    owner.add_argument(
+        "--data", metavar="DIR", help=f"the hosted folder (${DIR_ENV}; {DEFAULT_DIR})"
+    )
+    owner.set_defaults(handler=cmd_owner, server=True)
 
     rotate = commands.add_parser(
         "rotate-master-key", help="re-wrap every data key under a new master key"
@@ -259,9 +275,10 @@ def cmd_invite(args: argparse.Namespace, paths: config.Paths) -> int:
         return 2
     # An invitation opens no user database: no master key needed.
     try:
-        service = build_service(
-            _settings(args, directory, background_mail=False), mailer, with_master=False
-        )
+        settings = _settings(args, directory, background_mail=False)
+        if args.daily_mail_limit is not None:
+            settings = replace(settings, daily_mail_limit=args.daily_mail_limit)
+        service = build_service(settings, mailer, with_master=False)
     except HostedStateError as error:
         print(f"Error: {error}", file=sys.stderr)
         return 2
@@ -284,6 +301,35 @@ def cmd_invite(args: argparse.Namespace, paths: config.Paths) -> int:
         service.store.mark_test_email(normalize(args.email), int(time.time()))
         print("Marked as a test account.")
     print("Invitation sent (single use, valid for 7 days).")
+    return 0
+
+
+def cmd_owner(args: argparse.Namespace, paths: config.Paths) -> int:
+    """Mark (or with `--remove`, unmark) the owner by email; no mailer, no master key."""
+    from michelito.hosted.app import HostedStateError, check_accounts_database
+    from michelito.hosted.auth import normalize, valid_email
+    from michelito.hosted.store import FILENAME, Store
+
+    directory = _prepare(args, paths)
+    if directory is None:
+        return 2
+    email = normalize(args.email)
+    if not valid_email(email):
+        print("That does not look like an email address.", file=sys.stderr)
+        return 1
+    try:
+        check_accounts_database(directory)
+    except HostedStateError as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 2
+    store = Store(directory / FILENAME)
+    if args.remove:
+        store.unmark_owner(email)
+        print("No longer the owner.")
+        return 0
+    store.mark_owner(email, int(time.time()))
+    exists = store.account_by_email(email) is not None
+    print("Marked as the owner." if exists else "Marked as the owner (no account yet).")
     return 0
 
 

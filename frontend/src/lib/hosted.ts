@@ -1,7 +1,7 @@
 // Hosted mode (src/michelito/hosted/routes.py): sign-in by email code, devices and step-up. The
 // pure logic is kept apart from the calls. The session lives in an HttpOnly cookie: this code
 // never sees its token, and it never stores the code anywhere.
-import { t } from '@/i18n'
+import { LOCALE, t } from '@/i18n'
 import { ApiError, request } from '@/lib/api'
 import { forgetThisDevice } from '@/lib/push'
 
@@ -11,6 +11,9 @@ export const RESEND_COOLDOWN = 60
 const EMAIL = /^[^@\s]{1,64}@[^@\s]+\.[^@\s]+$/
 const CODE = /^\d{6}$/
 const LINK = /^#link=([A-Za-z0-9_-]{20,128})$/
+const INVITE = /^#invite=([A-Za-z0-9_-]{20,128})$/
+const DEAD_LINK = 400
+const EXPIRY_DAY = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'short', year: 'numeric' })
 
 export interface Device {
   id: number
@@ -24,6 +27,23 @@ export interface Device {
 export interface Me {
   email: string
   step_up_fresh: boolean
+  /** The owner: the only one who invites (Settings → Invitations). */
+  owner: boolean
+}
+
+/** A pending invitation: a link (`email` is null until someone opens it and gives one) or one
+ * sent by email. Times are ISO 8601 in UTC. */
+export interface PendingInvitation {
+  kind: 'link' | 'email'
+  id: number
+  email: string | null
+  created_at: string
+  expires_at: string
+}
+
+export interface InviteLink {
+  url: string
+  expires_at: string
 }
 
 export function validEmail(email: string): boolean {
@@ -48,6 +68,17 @@ export function cooldownLeft(sentAt: number, now: number, cooldown = RESEND_COOL
 /** The desktop link's token in the URL fragment (`#link=…`), if it has the right shape. */
 export function linkToken(hash: string): string | null {
   return LINK.exec(hash)?.[1] ?? null
+}
+
+/** An invitation link's token in the URL fragment (`#invite=…`), if it has the right shape. */
+export function inviteToken(hash: string): string | null {
+  return INVITE.exec(hash)?.[1] ?? null
+}
+
+/** Whether an invitation link failed because it no longer works (used, revoked, expired or
+ * mistyped), not because of the network or a limit. */
+export function isDeadLink(error: unknown): boolean {
+  return error instanceof ApiError && error.status === DEAD_LINK
 }
 
 /** "Chrome en Android", naming what is unknown. */
@@ -75,6 +106,15 @@ export function takeLinkToken(): string | null {
   return linkToken(hash)
 }
 
+/** Takes an invitation link out of the address at once (signed in or not, it must not stay in
+ * the history), and returns its token if well formed. */
+export function takeInviteToken(): string | null {
+  const { hash, pathname, search } = window.location
+  if (!hash.startsWith('#invite=')) return null
+  window.history.replaceState(window.history.state, '', pathname + search)
+  return inviteToken(hash)
+}
+
 export async function requestCode(email: string): Promise<void> {
   await request('/api/auth/code', { method: 'POST', body: JSON.stringify({ email: email.trim() }) })
 }
@@ -97,6 +137,70 @@ export async function peekLink(token: string): Promise<string> {
 
 export async function verifyLink(token: string): Promise<void> {
   await request('/api/auth/link', { method: 'POST', body: JSON.stringify({ token }) })
+}
+
+/** Whether an invitation link still works; opening it spends nothing. */
+export async function peekInvite(token: string): Promise<void> {
+  await request('/api/auth/invite/peek', { method: 'POST', body: JSON.stringify({ token }) })
+}
+
+/** Gives the email for an invitation link: its invitation code goes to that inbox. */
+export async function claimInvite(token: string, email: string): Promise<void> {
+  await request('/api/auth/invite', {
+    method: 'POST',
+    body: JSON.stringify({ token, email: email.trim() }),
+  })
+}
+
+export const invitationsKey = ['auth', 'invitations'] as const
+
+export function fetchInvitations(): Promise<PendingInvitation[]> {
+  return request<PendingInvitation[]>('/api/invitations')
+}
+
+/** A new single-use link (the owner only); its address is shown once. */
+export function createInviteLink(): Promise<InviteLink> {
+  return request<InviteLink>('/api/invitations/links', { method: 'POST' })
+}
+
+export async function inviteByEmail(email: string): Promise<void> {
+  await request('/api/invitations', { method: 'POST', body: JSON.stringify({ email: email.trim() }) })
+}
+
+export async function revokeInvitation(item: Pick<PendingInvitation, 'kind' | 'id'>): Promise<void> {
+  await request(`/api/invitations/${item.kind}/${item.id}`, { method: 'DELETE' })
+}
+
+/** "Vence el 15 ene. 2027" for an ISO instant ('' if unreadable). */
+export function expiryLine(expiresAt: string): string {
+  const found = new Date(expiresAt)
+  return Number.isNaN(found.getTime()) ? '' : t('auth.invitations.expires', { date: EXPIRY_DAY.format(found) })
+}
+
+/** Who a pending invitation is for, in words. */
+export function invitationLabel(item: Pick<PendingInvitation, 'kind' | 'email'>): string {
+  if (item.kind === 'email') return t('auth.invitations.emailed', { email: item.email ?? '' })
+  return item.email ? t('auth.invitations.claimed', { email: item.email }) : t('auth.invitations.unclaimed')
+}
+
+export type Sharer = Pick<Navigator, 'share'> & { canShare?: Navigator['canShare'] }
+
+/** Hands the link to the system's share sheet (WhatsApp and the rest on a phone): 'shared', or
+ * 'cancelled' when the person closed it, or 'unavailable' without a share sheet. */
+export async function shareLink(
+  url: string,
+  text: string,
+  sharer: Sharer | undefined = typeof navigator !== 'undefined' && 'share' in navigator ? navigator : undefined,
+): Promise<'shared' | 'cancelled' | 'unavailable'> {
+  const data = { text, url }
+  if (!sharer?.share || (sharer.canShare && !sharer.canShare(data))) return 'unavailable'
+  try {
+    await sharer.share(data)
+    return 'shared'
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') return 'cancelled'
+    return 'unavailable'
+  }
 }
 
 export function fetchMe(): Promise<Me> {

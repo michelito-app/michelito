@@ -1,6 +1,7 @@
 // The installable app: a valid manifest with its icons, and a service worker that keeps the
 // interface but never the data (/api) — neither in Cache Storage nor in IndexedDB.
 import { expect, test } from '@playwright/test'
+import { t } from './text'
 
 test.use({ serviceWorkers: 'allow' })
 
@@ -82,4 +83,23 @@ test('the service worker keeps the interface and never the data', async ({ page 
   const financial = [...kept.fingerprints, ...kept.lines].filter((piece) => piece.length >= 4)
   expect(financial.filter((piece) => kept.text.includes(piece))).toEqual([])
   expect(kept.text).not.toMatch(/RD\$|US\$/)
+})
+
+test.describe('theme on a phone', () => {
+  test.use({ colorScheme: 'dark' })
+
+  test('the «More» sheet switches to light and the status bar follows', async ({ page }) => {
+    await page.goto('/')
+    await page.getByRole('button', { name: t('shell.nav.more'), exact: true }).click()
+    const sheet = page.getByRole('dialog', { name: t('shell.nav.moreTitle') })
+    await sheet.getByText(t('shell.theme.light'), { exact: true }).click()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+    await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute('content', '#f3f5f6')
+    await sheet.getByText(t('shell.theme.dark'), { exact: true }).click()
+    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+    await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute('content', '#0e151c')
+    await expect(sheet.getByRole('radio', { name: t('shell.theme.dark') })).toBeChecked()
+    // The sidebar's switch, hidden on a phone, shows the same choice.
+    await expect(page.locator('nav').first().getByRole('radio', { name: t('shell.theme.dark'), includeHidden: true })).toBeChecked()
+  })
 })

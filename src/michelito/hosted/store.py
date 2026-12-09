@@ -31,6 +31,11 @@ migrations (`MIGRATIONS`, applied in order and recorded in `PRAGMA user_version`
   connections with only the SHA-256 of their tokens (`hosted.connector`).
 - `test_emails`: emails the operator marked as test accounts (`michelito invite --test`); only
   their databases may be replaced with made-up data (`hosted.seeding`).
+- `owners`: emails the operator marked as the owner (`michelito owner`), the only one who invites
+  from the app;
+- `invitation_links`: the owner's invitation links, **only the keyed hash** of their token, with
+  expiry, who made it, when it was used and the invitation its last claim made (a link is not
+  tied to an email: whoever opens it gives one).
 
 `secure_delete` is on: deleted rows (a wrapped key, an email) are overwritten with zeros, and
 after a deletion or a re-wrap the write-ahead log is checkpointed and truncated, so the old
@@ -48,6 +53,8 @@ from collections.abc import Callable, Iterator
 from contextlib import closing, contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from michelito.hosted.invitation_store import InvitationStore
 
 FILENAME = "accounts.db"
 FOLDER = re.compile(r"[0-9a-f]{32}")
@@ -246,12 +253,30 @@ MIGRATIONS: tuple[str, ...] = (
     CREATE INDEX connector_requests_expiry ON connector_requests(expires_at);
     CREATE INDEX connector_codes_expiry ON connector_codes(expires_at);
     """,
-    # 15: test accounts, by email (they may exist before their account does).
+    # 11: test accounts, by email (they may exist before their account does).
     """
     CREATE TABLE test_emails (
         email TEXT PRIMARY KEY,
         marked_at INTEGER NOT NULL
     );
+    """,
+    # 12: the owner, by email (marked before or after the account exists), and invitation links
+    # (one per person, single use, spent only when an account is created through them).
+    """
+    CREATE TABLE owners (
+        email TEXT PRIMARY KEY,
+        marked_at INTEGER NOT NULL
+    );
+    CREATE TABLE invitation_links (
+        id INTEGER PRIMARY KEY,
+        token_hash TEXT NOT NULL UNIQUE,
+        created_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL,
+        used_at INTEGER,
+        created_by INTEGER REFERENCES accounts(id) ON DELETE SET NULL,
+        invitation_id INTEGER REFERENCES invitations(id) ON DELETE SET NULL
+    );
+    CREATE INDEX invitation_links_invitation ON invitation_links(invitation_id);
     """,
 )
 
@@ -323,7 +348,7 @@ _KEY_SELECT = (
 )
 
 
-class Store:
+class Store(InvitationStore):
     """The accounts database at `path` (created and migrated on first use)."""
 
     def __init__(self, path: Path) -> None:
@@ -387,6 +412,14 @@ class Store:
                     )
                     if used.rowcount != 1:
                         raise LookupError("invitation already used")
+                    # A link is spent with the account its claim created, and only then; a link
+                    # claimed for this email is spent too when the account came another way
+                    # (one person, one link: it never makes a second account).
+                    conn.execute(
+                        "UPDATE invitation_links SET used_at = ? WHERE used_at IS NULL AND "
+                        "invitation_id IN (SELECT id FROM invitations WHERE email = ?)",
+                        (now, email),
+                    )
                 cursor = conn.execute(
                     "INSERT INTO accounts (email, created_at, folder) VALUES (?, ?, ?)",
                     (email, now, folder),
@@ -412,8 +445,8 @@ class Store:
 
     def delete_account(self, account_id: int, now: int) -> Account | None:
         """Destroy the account's wrapped data key and, in the same transaction, the account
-        (its sessions, known devices and passkeys go with it) and the codes, invitations and
-        test-account mark of its email (a later account with that email is never a test one),
+        (its sessions, known devices and passkeys go with it) and the codes, invitations,
+        test-account and owner marks of its email (a later account with that email is neither),
         leaving a tombstone for its folder. Once this commits the data is unreadable,
         whatever happens to its files; the zeroed rows are then flushed out of the WAL.
         Returns the deleted account (None if there was none)."""
@@ -426,6 +459,7 @@ class Store:
             conn.execute("DELETE FROM login_codes WHERE email = ?", (row["email"],))
             conn.execute("DELETE FROM invitations WHERE email = ?", (row["email"],))
             conn.execute("DELETE FROM test_emails WHERE email = ?", (row["email"],))
+            conn.execute("DELETE FROM owners WHERE email = ?", (row["email"],))
             conn.execute(
                 "INSERT OR REPLACE INTO deleted_folders (folder, deleted_at) VALUES (?, ?)",
                 (row["folder"], now),
@@ -661,7 +695,8 @@ class Store:
         return cursor.rowcount == 1
 
     def prune_codes(self, now: int) -> None:
-        """Forget codes that can no longer be used (expired or used more than a day ago)."""
+        """Forget codes and invitation links that can no longer be used (expired or used more
+        than a day ago)."""
         day_ago = now - 86400
         with self.connect() as conn, conn:
             conn.execute(
@@ -669,6 +704,10 @@ class Store:
                 (day_ago, day_ago),
             )
             conn.execute("DELETE FROM known_devices WHERE expires_at <= ?", (now,))
+            conn.execute(
+                "DELETE FROM invitation_links WHERE expires_at <= ? OR used_at <= ?",
+                (day_ago, day_ago),
+            )
 
     # Mail.
 

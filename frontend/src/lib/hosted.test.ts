@@ -7,10 +7,15 @@ import {
   confirmsEmail,
   cooldownLeft,
   deviceLabel,
+  expiryLine,
   forgetAccountDeleted,
+  invitationLabel,
+  inviteToken,
+  isDeadLink,
   linkToken,
   needsStepUp,
   rememberAccountDeleted,
+  shareLink,
   validCode,
   validEmail,
 } from '@/lib/hosted'
@@ -101,3 +106,42 @@ function memoryStorage(): NoticeStorage {
     removeItem: (key) => void items.delete(key),
   }
 }
+
+describe('invitation links', () => {
+  it('reads the invitation token only from a well-formed fragment', () => {
+    expect(inviteToken('#invite=abcdefghijklmnopqrstuvwxyz_-0123')).toBe('abcdefghijklmnopqrstuvwxyz_-0123')
+    expect(inviteToken('#invite=short')).toBeNull()
+    expect(inviteToken('#link=abcdefghijklmnopqrstuvwxyz_-0123')).toBeNull()
+  })
+
+  it('calls a link dead only when the server says it no longer works', () => {
+    expect(isDeadLink(new ApiError(400, 'x'))).toBe(true)
+    expect(isDeadLink(new ApiError(429, 'x'))).toBe(false)
+    expect(isDeadLink(new Error('offline'))).toBe(false)
+  })
+
+  it('names who each pending invitation is for', () => {
+    expect(invitationLabel({ kind: 'link', email: null })).toBe('Enlace sin abrir') // spanish-ui
+    const ana = 'ana@example.com'
+    expect(invitationLabel({ kind: 'link', email: ana })).toBe('Enlace abierto por ana@example.com') // spanish-ui
+    expect(invitationLabel({ kind: 'email', email: ana })).toBe('Por correo a ana@example.com') // spanish-ui
+    expect(expiryLine('not a date')).toBe('')
+    expect(expiryLine('2027-01-15T08:00:00Z')).toContain('2027')
+  })
+
+  it('shares through the share sheet, or says it is unavailable', async () => {
+    const shared: ShareData[] = []
+    const sharer = { share: async (data: ShareData) => void shared.push(data) }
+    expect(await shareLink('https://app.example/#invite=x', 'hola', sharer)).toBe('shared') // spanish-ui
+    expect(shared).toEqual([{ text: 'hola', url: 'https://app.example/#invite=x' }]) // spanish-ui
+    expect(await shareLink('u', 't', undefined)).toBe('unavailable')
+    const refusing = { share: async () => {}, canShare: () => false }
+    expect(await shareLink('u', 't', refusing)).toBe('unavailable')
+    const cancelled = {
+      share: async () => {
+        throw new DOMException('closed', 'AbortError')
+      },
+    }
+    expect(await shareLink('u', 't', cancelled)).toBe('cancelled')
+  })
+})

@@ -180,10 +180,23 @@ uv run michelito invite you@example.com --data /tmp/michelito-hosted --mailer ou
 
 ### How signing in works
 
-- **Invitation only**: `michelito invite EMAIL` (on the server) creates a single-use invitation
-  for that email, valid 7 days, and emails its code. Without an invitation no account is ever
-  created; the sign-in screen says plainly that it is invitation-only. People inviting people
-  exists as a switch (`Policy.user_invitations`), off, with no interface.
+- **Invitation only**: without an invitation no account is ever created; the sign-in screen says
+  plainly that it is invitation-only. An invitation is single use and valid 7 days.
+  - **The owner** invites from the app. `michelito owner EMAIL` (on the server, once; `--remove`
+    takes the mark away) marks that email, before or after its account exists. Settings →
+    Invitations, shown only to the owner, creates **invitation links**, invites **by email** and
+    lists the pending invitations (links and emails, unused and unexpired) with "Revoke".
+    `michelito invite EMAIL` stays as the fallback. Nobody else invites (people inviting people
+    is a switch, `Policy.user_invitations`, off).
+  - **A link** is one per person and is not tied to an email: whoever opens it types their email
+    and gets the usual invitation code; the account is created when the code is verified, and
+    only then is the link spent, so a link forwarded to a group makes one account at most.
+    Opening it spends nothing (chat apps fetch links for their previews). Its token goes in the
+    URL fragment (`/#invite=…`), never in the server's logs, and only its keyed hash is stored;
+    the address is shown once, with "Share" and "Copy". Typing another email on the same link
+    replaces the first one (its code stops working), so a typo can be corrected. An email that
+    already has an account gets a sign-in code instead, with the same answer, and the link stays
+    as it was. A dead link (used, revoked or expired) says so and asks for a new one.
 - **Codes**: 6 digits, 10 minutes, single use; only a keyed hash is stored. Only the newest
   sign-in code of an email works (asking again invalidates the older one, never an invitation
   nor a step-up code), and it allows 5 attempts in total, counted before comparing. A step-up

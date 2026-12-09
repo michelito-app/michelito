@@ -16,10 +16,13 @@ MESSAGES: dict[str, str] = {
         "Te invitaron a Michelito.\n\n"
         "Entra en {url}, escribe este correo y luego el código:\n\n"
         "    {code}\n\n"
-        "La invitación vence en {days} días y sirve una sola vez.\n"
+        "{expiry}\n"
         "{link}\n"
         "Si no esperabas esta invitación, ignora este correo.\n"
     ),
+    "hosted.email.invite_days": "La invitación vence en {days} días y sirve una sola vez.",
+    "hosted.email.invite_one_day": "La invitación vence en 1 día y sirve una sola vez.",
+    "hosted.email.invite_today": "La invitación vence hoy y sirve una sola vez.",
     "hosted.signed_out": "no has iniciado sesión",
     "hosted.wrong_code": "el código no es correcto o ya venció",
     "hosted.rate_limited": "pediste demasiados códigos: espera unos minutos",
@@ -30,4 +33,6 @@ MESSAGES: dict[str, str] = {
     "hosted.bad_email": "el correo no parece válido",
     "hosted.invitations_off": "las invitaciones entre personas están desactivadas",
     "hosted.already_member": "ese correo ya tiene cuenta",
+    "hosted.owner_only": "solo quien administra Michelito puede invitar",
+    "hosted.invitation_gone": "esa invitación ya no está pendiente",
 }

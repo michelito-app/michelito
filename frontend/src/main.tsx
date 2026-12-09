@@ -20,6 +20,7 @@ import { requestFonts } from './lib/fonts'
 import { MEMORY_MS, shouldRetry } from './lib/queryPolicy'
 import { refreshOnReturn } from './lib/refreshOnReturn'
 import { registerServiceWorker } from './lib/serviceWorker'
+import { startTheme } from './lib/theme'
 
 // A dropped request is tried again by itself (lib/queryPolicy). Coming back to the app is handled
 // by refreshOnReturn, not by the library's own focus refetch, which would also fire with no network.
@@ -37,6 +38,7 @@ const queryClient = new QueryClient({
     mutations: { networkMode: 'always' },
   },
 })
+startTheme() // theme.js already painted it; this keeps it right from here on
 refreshOnReturn(queryClient)
 captureInstallPrompt() // before the browser's offer, which comes right after start-up
 requestFonts()

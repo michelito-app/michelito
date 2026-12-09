@@ -11,6 +11,10 @@ export const shell = {
   'shell.crash.detail': 'Detalle técnico',
   'shell.publicDemo': 'Demo pública',
   'shell.localOnly': 'Solo en esta máquina',
+  'shell.theme.label': 'Tema',
+  'shell.theme.system': 'Automático',
+  'shell.theme.light': 'Claro',
+  'shell.theme.dark': 'Oscuro',
 
   // Main menu.
   'shell.nav.label': 'Principal',

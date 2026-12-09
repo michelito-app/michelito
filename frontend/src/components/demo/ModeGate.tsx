@@ -9,7 +9,7 @@ import { t } from '@/i18n'
 import { SIGNED_OUT_EVENT } from '@/lib/api'
 import { isNetworkError } from '@/lib/connection'
 import { type ModeInfo, ModeContext, fetchMode, isDemo, isHosted, startSession } from '@/lib/demo'
-import { takeLinkToken } from '@/lib/hosted'
+import { takeInviteToken, takeLinkToken } from '@/lib/hosted'
 import { takeNoticeToken } from '@/lib/notifications'
 
 type Boot =
@@ -31,6 +31,12 @@ function initialLink(): string | null {
   taken ??= { token: takeLinkToken() }
   return taken.token
 }
+// The same for an invitation link (`#invite=…`): signed in, it is simply dropped.
+let takenInvite: { token: string | null } | null = null
+function initialInvite(): string | null {
+  takenInvite ??= { token: takeInviteToken() }
+  return takenInvite.token
+}
 // The same for a notification email's link (`#notice=…`).
 let takenNotice: { token: string | null } | null = null
 function initialNotice(): string | null {
@@ -40,6 +46,7 @@ function initialNotice(): string | null {
 
 export function ModeGate({ children }: { children: ReactNode }) {
   const [link] = useState(initialLink)
+  const [invite] = useState(initialInvite)
   const [notice, setNotice] = useState(initialNotice)
   const [boot, setBoot] = useState<Boot>({ state: 'loading' })
   const [attempt, setAttempt] = useState(0)
@@ -114,7 +121,7 @@ export function ModeGate({ children }: { children: ReactNode }) {
     return <NoticePage token={notice} onClose={() => setNotice(null)} />
   }
   if (isHosted(boot.mode) && !boot.mode.session) {
-    return <SignedOut mode={boot.mode} link={link} onSignedIn={reload} />
+    return <SignedOut mode={boot.mode} link={link} invite={invite} onSignedIn={reload} />
   }
   return <ModeContext.Provider value={boot.mode}>{children}</ModeContext.Provider>
 }

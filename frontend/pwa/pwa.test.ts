@@ -91,6 +91,7 @@ describe('manifest', () => {
 describe('app shell', () => {
   it('keeps the interface files, never the other font alphabets', () => {
     expect(isShell('index.html')).toBe(true)
+    expect(isShell('theme.js')).toBe(true)
     expect(isShell('assets/index-abc.js')).toBe(true)
     expect(isShell('assets/index-abc.css')).toBe(true)
     expect(isShell('icons/icon-192.png')).toBe(true)

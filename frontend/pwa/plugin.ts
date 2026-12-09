@@ -4,11 +4,14 @@
 import { createHash } from 'node:crypto'
 import type { Plugin } from 'vite'
 import { iconPng } from './icon.ts'
+import { themeBootSource } from '../src/lib/themeBoot.ts'
 import { serviceWorkerSource } from './sw.ts'
 
 export const THEME_COLOR = '#14202b'
 export const SHARE_TARGET = '/share-target'
 export const BACKGROUND_COLOR = '#f3f5f6'
+/** Paints the chosen theme before the page does (see src/lib/theme.ts); index.html loads it. */
+export const THEME_SCRIPT = 'theme.js'
 
 const ICONS = [
   { file: 'icons/icon-192.png', size: 192, maskable: false },
@@ -67,6 +70,7 @@ export function pwa(): Plugin {
       for (const icon of ICONS) {
         this.emitFile({ type: 'asset', fileName: icon.file, source: iconPng(icon.size, icon.maskable) })
       }
+      this.emitFile({ type: 'asset', fileName: THEME_SCRIPT, source: themeBootSource() })
       this.emitFile({
         type: 'asset',
         fileName: 'manifest.webmanifest',
@@ -75,14 +79,15 @@ export function pwa(): Plugin {
       // The shell: index.html (as "/"), JS, CSS, the icons, the manifest and the Latin fonts
       // (the other alphabets and the old .woff copies load from the network if ever needed).
       // (What this plugin emits is not in `bundle` yet: it is added by name.)
-      const emitted = [...ICONS.map((icon) => icon.file), 'manifest.webmanifest']
+      const emitted = [...ICONS.map((icon) => icon.file), 'manifest.webmanifest', THEME_SCRIPT]
       const files = [...new Set([...Object.keys(bundle), ...emitted])].filter(isShell).sort()
       const hash = createHash('sha256')
       for (const name of files) {
         const item = bundle[name] as (typeof bundle)[string] | undefined
         hash.update(name)
-        // index.html is not hashed by name: its content decides.
+        // index.html and theme.js are not hashed by name: their content decides.
         if (item?.type === 'asset' && name === 'index.html') hash.update(item.source)
+        if (name === THEME_SCRIPT) hash.update(themeBootSource())
       }
       const precache = [
         '/',
@@ -92,6 +97,21 @@ export function pwa(): Plugin {
         type: 'asset',
         fileName: 'sw.js',
         source: serviceWorkerSource(hash.digest('hex').slice(0, 16), precache),
+      })
+    },
+  }
+}
+
+/** In development the build's files do not exist: /theme.js is served from memory instead, so the
+ * dev page paints the chosen theme the same way. */
+export function themeDev(): Plugin {
+  return {
+    name: 'michelito-theme-dev',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use(`/${THEME_SCRIPT}`, (_request, response) => {
+        response.setHeader('Content-Type', 'text/javascript; charset=utf-8')
+        response.end(themeBootSource())
       })
     },
   }

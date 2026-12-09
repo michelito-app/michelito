@@ -23,6 +23,7 @@ import { DemoBanner } from '@/components/demo/DemoBanner'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { OfflineBanner } from '@/components/OfflineBanner'
 import { SaveFailedToast } from '@/components/SaveFailedToast'
+import { ThemeSwitch } from '@/components/ThemeSwitch'
 import { SampleBand } from '@/components/onboarding/SampleBand'
 import { FOCUS } from '@/components/summary/styles'
 import { BottomSheet } from '@/components/ui/bottom-sheet'
@@ -317,7 +318,8 @@ export function AppShell() {
               ))}
           </div>
         ))}
-        <div className="mt-auto flex items-center gap-2 px-3 pt-4 text-xs text-muted-foreground">
+        <ThemeSwitch className="mt-auto px-3 pt-6" />
+        <div className="flex items-center gap-2 px-3 pt-4 text-xs text-muted-foreground">
           <ModeNote demo={demo} hosted={hosted} />
         </div>
       </nav>
@@ -452,6 +454,7 @@ function BottomBar({ nav, navMonth, demo, hosted }: BottomBarProps) {
               </ul>
             </section>
           ))}
+          <ThemeSwitch />
           <p className="flex items-center gap-2 text-xs text-muted-foreground">
             <ModeNote demo={demo} hosted={hosted} />
           </p>

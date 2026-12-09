@@ -103,6 +103,8 @@ OPEN = frozenset(
         "/api/auth/verify",
         "/api/auth/link",
         "/api/auth/link/peek",
+        "/api/auth/invite",
+        "/api/auth/invite/peek",
         forwarding_routes.INBOUND_PATH,  # signed by the Email Worker instead
         mailbox.CALLBACK_PATH,  # Google's redirect: without a session it only redirects back
         *extension_routes.OPEN_PATHS,  # the browser extension: a code or its own token instead

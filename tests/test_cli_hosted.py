@@ -64,3 +64,21 @@ def test_demo_servers_cannot_run_hosted_commands(
     for argv in (["hosted"], ["invite", "a@example.com"]):
         assert cli.main(argv) == 2
         assert "only 'demo' and 'feedback' work" in capsys.readouterr().err
+
+
+def test_owner_marks_and_unmarks_an_email(tmp_path: Path, capsys) -> None:
+    from michelito.hosted.store import Store
+
+    data = tmp_path / "hosted"
+    assert cli.main(["owner", "Owner@Example.com", "--data", str(data)]) == 0
+    assert "owner" in capsys.readouterr().out
+    assert Store(data / "accounts.db").is_owner("owner@example.com")
+    assert cli.main(["owner", "owner@example.com", "--remove", "--data", str(data)]) == 0
+    assert not Store(data / "accounts.db").is_owner("owner@example.com")
+    assert cli.main(["owner", "not an email", "--data", str(data)]) == 1
+    assert "email" in capsys.readouterr().err
+
+
+def test_owner_refuses_the_real_data_folder(_data_dir: Path, capsys) -> None:
+    assert cli.main(["owner", "a@example.com", "--data", str(_data_dir)]) == 2
+    assert "real data folder" in capsys.readouterr().err

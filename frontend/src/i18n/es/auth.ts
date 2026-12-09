@@ -35,6 +35,15 @@ export const auth = {
   'auth.link.enter': 'Sí, entrar',
   'auth.link.cancel': 'No, volver',
 
+  'auth.invite.title': 'Te invitaron a Michelito',
+  'auth.invite.lead':
+    'Escribe tu correo y te enviamos un código de 6 cifras para crear tu cuenta. La invitación sirve para una sola cuenta.',
+  'auth.invite.send': 'Enviarme el código',
+  'auth.invite.dead':
+    'Esta invitación ya no sirve: se usó, se revocó o venció. Pídele un enlace nuevo a quien te la envió.',
+  'auth.invite.retry': 'Volver a intentar',
+  'auth.invite.sent': 'Te enviamos un código de 6 cifras a {email}. Escríbelo para entrar.',
+
   'auth.settings.title': 'Ajustes',
   'auth.settings.account': 'Cuenta',
   'auth.settings.signedInAs': 'Entraste como {email}',
@@ -50,6 +59,35 @@ export const auth = {
   'auth.devices.signOutEverywhere': 'Cerrar sesión en todos',
   'auth.devices.everywhereHint':
     'Cierra la sesión en todos tus dispositivos, este incluido. Te pedimos un código nuevo primero.',
+
+  'auth.invitations.title': 'Invitaciones',
+  'auth.invitations.what': 'las invitaciones',
+  'auth.invitations.lead':
+    'Cada enlace sirve para una persona: quien lo abra escribe su correo y crea su cuenta. Vence en 7 días.',
+  'auth.invitations.create': 'Crear enlace',
+  'auth.invitations.creating': 'Creando…',
+  'auth.invitations.linkLabel': 'Enlace de invitación',
+  'auth.invitations.once': 'Cópialo o compártelo ahora: no se vuelve a mostrar.',
+  'auth.invitations.share': 'Compartir',
+  'auth.invitations.copy': 'Copiar',
+  'auth.invitations.copied': 'Copiado',
+  'auth.invitations.shareText': 'Te invito a Michelito. El enlace sirve para una sola cuenta:',
+  'auth.invitations.byEmail': 'Invitar por correo',
+  'auth.invitations.email': 'Correo de la persona',
+  'auth.invitations.sendEmail': 'Enviar invitación',
+  'auth.invitations.sending': 'Enviando…',
+  'auth.invitations.emailSent': 'Invitación enviada a {email}.',
+  'auth.invitations.pending': 'Pendientes',
+  'auth.invitations.none': 'No hay invitaciones pendientes.',
+  'auth.invitations.unclaimed': 'Enlace sin abrir',
+  'auth.invitations.claimed': 'Enlace abierto por {email}',
+  'auth.invitations.emailed': 'Por correo a {email}',
+  'auth.invitations.expires': 'Vence el {date}',
+  'auth.invitations.revoke': 'Revocar',
+  'auth.invitations.revokeLead': 'La invitación deja de servir al instante, y también su código.',
+  'auth.invitations.revokeYes': 'Sí, revocar',
+  'auth.invitations.cancel': 'Cancelar',
+  'auth.invitations.revoked': 'Invitación revocada.',
 
   'auth.delete.title': 'Borrar cuenta',
   'auth.delete.lead': 'Borra tu cuenta y todos tus datos de Michelito. No se puede deshacer.',

@@ -68,6 +68,8 @@ def test_the_accounts_schema_has_no_financial_fields(tmp_path: Path) -> None:
         "connector_codes",
         "connector_grants",
         "test_emails",
+        "owners",
+        "invitation_links",
     }
     # "Notify me when it is supported": demand per bank name, tied to no account, email or date.
     assert columns.pop("bank_requests") == {"bank", "requests"}
@@ -79,6 +81,18 @@ def test_the_accounts_schema_has_no_financial_fields(tmp_path: Path) -> None:
     assert columns["deleted_folders"] == {"folder", "deleted_at"}
     # Test accounts (`michelito invite --test`): only the email and when.
     assert columns["test_emails"] == {"email", "marked_at"}
+    # The owner (`michelito owner`): only the email and when; invitation links: only the keyed
+    # hash of their token.
+    assert columns["owners"] == {"email", "marked_at"}
+    assert columns["invitation_links"] == {
+        "id",
+        "token_hash",
+        "created_at",
+        "expires_at",
+        "used_at",
+        "created_by",
+        "invitation_id",
+    }
     # Email forwarding: only the token's hash (the address lives in the encrypted database).
     assert columns["forwarding_addresses"] == {"account_id", "token_hash", "created_at"}
     assert columns["inbound_nonces"] == {"nonce", "expires_at"}

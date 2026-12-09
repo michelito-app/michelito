@@ -14,9 +14,9 @@ const DEMO_SPECS = /demo\.spec\.ts$/
 // Hosted mode (tests/e2e_hosted_server.py, accounts and email sign-in with an outbox folder): its
 // own server outside the e2e range of the others (E2E_HOSTED_PORT, 8636 by default).
 // The gate's demo exit: a demo of its own on E2E_HOSTED_PORT + 1 that links back to it.
-const HOSTED_SPECS = /hosted(-gate|-forwarding|-delete|-connector|-notifications|-push)?\.spec\.ts$/
-// Deleting the account: on WebKit at an iPhone's size too.
-const HOSTED_IPHONE_SPECS = /hosted-(delete|push)\.spec\.ts$/
+const HOSTED_SPECS = /hosted(-gate|-forwarding|-delete|-connector|-notifications|-push|-invite)?\.spec\.ts$/
+// Deleting the account, push and invitation links: on WebKit at an iPhone's size too.
+const HOSTED_IPHONE_SPECS = /hosted-(delete|push|invite)\.spec\.ts$/
 // The phone layout and the installable app: the main server, with a phone viewport and touch.
 const MOBILE_SPECS = /(mobile|pwa)\.spec\.ts$/
 // The Summary's cards: on the desktop project and on the phone one too.

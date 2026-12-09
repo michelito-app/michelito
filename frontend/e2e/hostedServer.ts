@@ -68,9 +68,22 @@ export function invite(email: string): void {
       'outbox',
       '--public-url',
       `http://127.0.0.1:${HOSTED_PORT}`,
+      // As tests/e2e_hosted_server.py: a full run sends more than the real 100 emails a day.
+      '--daily-mail-limit',
+      '10000',
     ],
     { cwd: REPO, env: ENV, stdio: 'pipe' },
   )
+}
+
+/** `michelito owner EMAIL` against the e2e server's folder: that (made-up) email invites from the
+ * app, as on a server. */
+export function markOwner(email: string): void {
+  execFileSync('uv', ['run', 'michelito', 'owner', email, '--data', HOSTED_DIR], {
+    cwd: REPO,
+    env: ENV,
+    stdio: 'pipe',
+  })
 }
 
 /** Make the last verification of `email`'s sessions older than the step-up window. */

@@ -1,7 +1,9 @@
 """Hosted mode's own routes: sign-in, sessions and devices, step-up and account deletion.
 
-All of them are under `/api/auth/` (plus `/api/account` and `/api/invitations`); every write
-still needs `X-Michelito: 1` (the board's middleware). Asking for a code and checking one take at
+All of them are under `/api/auth/` (plus `/api/account` and `/api/invitations`, the owner's
+invitations: links, by email, the pending ones and revoking them); every write still needs
+`X-Michelito: 1` (the board's middleware). Opening an invitation link (`/api/auth/invite/peek`)
+never spends it; only creating the account does. Asking for a code and checking one take at
 least `floor` seconds whatever happens, so their timing says nothing about the email. No
 response, log line or error message carries a code, a link token or a session token; the session
 token only goes into the `Set-Cookie` header.
@@ -13,7 +15,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Any, TypeVar
+from typing import Any, Literal, TypeVar
 
 import anyio
 from fastapi import FastAPI, HTTPException, Request
@@ -34,6 +36,7 @@ _STATUS = {
     "email": (422, "hosted.bad_email"),
     "member": (409, "hosted.already_member"),
     "send": (503, "hosted.mail_unavailable"),
+    "owner": (403, "hosted.owner_only"),
 }
 
 
@@ -48,6 +51,11 @@ class VerifyBody(BaseModel):
 
 class LinkBody(BaseModel):
     token: str = Field(max_length=128)
+
+
+class ClaimBody(BaseModel):
+    token: str = Field(max_length=128)
+    email: str = Field(max_length=320)
 
 
 class CodeBody(BaseModel):
@@ -66,6 +74,20 @@ class DeviceOut(BaseModel):
 class MeOut(BaseModel):
     email: str
     step_up_fresh: bool
+    owner: bool  # the only one who invites from the app
+
+
+class LinkOut(BaseModel):
+    url: str  # shown once: only the token's keyed hash is stored
+    expires_at: str
+
+
+class PendingOut(BaseModel):
+    kind: Literal["link", "email"]
+    id: int
+    email: str | None  # None: a link nobody has claimed yet
+    created_at: str
+    expires_at: str
 
 
 @dataclass(frozen=True)
@@ -107,6 +129,11 @@ def current(request: Request) -> Session:
 
 def _day(seconds: int) -> str:
     return datetime.fromtimestamp(seconds, UTC).date().isoformat()
+
+
+def _moment(seconds: int) -> str:
+    """An instant in UTC, ISO 8601 with a `Z`."""
+    return datetime.fromtimestamp(seconds, UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def register(app: FastAPI, hooks: Hooks) -> None:
@@ -222,10 +249,36 @@ def register(app: FastAPI, hooks: Hooks) -> None:
 
         return cookies(await padded(work))
 
+    @app.post("/api/auth/invite/peek", status_code=204)
+    async def post_invite_peek(body: LinkBody, request: Request) -> Response:
+        """Whether an invitation link still works, without spending it (opening a link, or a
+        chat's preview of it, changes nothing)."""
+        await padded(service.peek_invitation, body.token, source(request))
+        return Response(status_code=204)
+
+    @app.post("/api/auth/invite", status_code=202)
+    async def post_invite_claim(body: ClaimBody, request: Request) -> dict[str, str]:
+        """Whoever opened the link gives their email and gets the invitation code (or, with an
+        account already, a sign-in code: the answer is the same)."""
+        email = normalize(body.email)
+        if not valid_email(email):
+            raise HTTPException(422, t("hosted.bad_email"))
+        where = source(request)
+
+        def work() -> None:
+            service.claim_invitation(body.token, email, where, trusted(request, email))
+
+        await padded(work)
+        return {"status": "sent"}
+
     @app.get("/api/auth/me")
     def get_me(request: Request) -> MeOut:
         session = current(request)
-        return MeOut(email=session.account.email, step_up_fresh=service.fresh(session))
+        return MeOut(
+            email=session.account.email,
+            step_up_fresh=service.fresh(session),
+            owner=service.is_owner(session.account),
+        )
 
     @app.get("/api/auth/devices")
     def get_devices(request: Request) -> list[DeviceOut]:
@@ -294,15 +347,51 @@ def register(app: FastAPI, hooks: Hooks) -> None:
         clear_session(response)
         return response
 
+    def owner_only(work: Callable[[], T]) -> T:
+        try:
+            return work()
+        except AuthError as error:
+            raise failure(error) from None
+
     @app.post("/api/invitations", status_code=202)
     def post_invitation(body: EmailBody, request: Request) -> dict[str, str]:
-        """People inviting people: off by default (`Policy.user_invitations`), with no UI."""
+        """An invitation by email: the owner's (who is told about an existing member), or
+        anyone's when people may invite people (`Policy.user_invitations`, off)."""
         session = current(request)
-        if not service.policy.user_invitations:
-            raise HTTPException(403, t("hosted.invitations_off"))
+        if not service.may_invite(session.account):
+            raise HTTPException(403, t("hosted.owner_only"))
+        owner = service.is_owner(session.account)
         try:
             service.invite(body.email, invited_by=session.account.id)
         except AuthError as error:
-            if error.kind != "member":  # an existing member is not revealed to other people
+            if owner or error.kind != "member":  # a member is not revealed to other people
                 raise failure(error) from None
         return {"status": "sent"}
+
+    @app.post("/api/invitations/links", status_code=201)
+    def post_invitation_link(request: Request) -> LinkOut:
+        session = current(request)
+        url, expires = owner_only(lambda: service.create_link(session.account))
+        return LinkOut(url=url, expires_at=_moment(expires))
+
+    @app.get("/api/invitations")
+    def get_invitations(request: Request) -> list[PendingOut]:
+        session = current(request)
+        found = owner_only(lambda: service.pending_invitations(session.account))
+        return [
+            PendingOut(
+                kind="link" if item.kind == "link" else "email",
+                id=item.id,
+                email=item.email,
+                created_at=_moment(item.created_at),
+                expires_at=_moment(item.expires_at),
+            )
+            for item in found
+        ]
+
+    @app.delete("/api/invitations/{kind}/{item}", status_code=204)
+    def delete_invitation(kind: str, item: int, request: Request) -> Response:
+        session = current(request)
+        if not owner_only(lambda: service.revoke_invitation(session.account, kind, item)):
+            raise HTTPException(404, t("hosted.invitation_gone"))
+        return Response(status_code=204)

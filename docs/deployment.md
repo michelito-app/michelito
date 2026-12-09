@@ -519,6 +519,8 @@ served by a forked process that exits after its reply. Memory limits: demo 384 M
    set the repository variable `MICHELITO_APP_HOST=michelito.app` so the workflow also checks it
    from outside.
 5. Invite yourself: `sudo -u deploy docker compose --project-directory /opt/michelito exec hosted michelito invite you@example.com`.
+   Then mark yourself as the owner, the only one who invites from the app (Settings →
+   Invitations: links and emails): `sudo -u deploy docker compose --project-directory /opt/michelito exec hosted michelito owner you@example.com`.
 
 ### Email forwarding (Email Routing and the Worker)
 

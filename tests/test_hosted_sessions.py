@@ -123,7 +123,11 @@ def test_sign_out_everywhere_needs_a_fresh_verification(tmp_path: Path) -> None:
     phone = h.sign_in(ALICE)
     desktop = h.sign_in(ALICE, h.client(DESKTOP))
     h.clock.advance(11 * 60)
-    assert phone.get("/api/auth/me").json() == {"email": ALICE, "step_up_fresh": False}
+    assert phone.get("/api/auth/me").json() == {
+        "email": ALICE,
+        "step_up_fresh": False,
+        "owner": False,
+    }
     refused = phone.post("/api/auth/sign-out-everywhere", headers=WRITE)
     assert refused.status_code == 403
     assert desktop.get("/api/accounts").status_code == 200

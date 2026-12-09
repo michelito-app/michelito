@@ -2,9 +2,13 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
+/* dark: follows the theme on <html> (src/lib/theme.ts), not the system directly. */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
 /* Design world: a Dominican route bus. Enamelled body ground, deep ink lettering and four route
    colours used as real route bands (one per bottom-bar tab, one per category), never as page
-   tints. Day theme below; the night theme follows the system (prefers-color-scheme). The flow and
+   tints. Day theme below; the night theme applies with data-theme="dark" on <html>, set from the
+   person's choice or the system (src/lib/theme.ts). The flow and
    tone hex values are repeated in src/lib/colors.ts (light) and checked by its tests. */
 :root {
   --background: #f3f5f6;
@@ -67,59 +71,57 @@
   --info-ink: #173a9e;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0e151c;
-    --foreground: #eef2f5;
-    --card: #17212b;
-    --card-foreground: #eef2f5;
-    --popover: #17212b;
-    --popover-foreground: #eef2f5;
-    --primary: #ffc23d;
-    --primary-foreground: #14202b;
-    --secondary: #1f2a35;
-    --secondary-foreground: #eef2f5;
-    --muted: #1f2a35;
-    --muted-foreground: #a7b3be;
-    --accent: #3a2c08;
-    --accent-foreground: #ffd77a;
-    --destructive: #ff6066;
-    --border: #2a3642;
-    --input: #2a3642;
-    --ring: #7c9cff;
+:root[data-theme='dark'] {
+  --background: #0e151c;
+  --foreground: #eef2f5;
+  --card: #17212b;
+  --card-foreground: #eef2f5;
+  --popover: #17212b;
+  --popover-foreground: #eef2f5;
+  --primary: #ffc23d;
+  --primary-foreground: #14202b;
+  --secondary: #1f2a35;
+  --secondary-foreground: #eef2f5;
+  --muted: #1f2a35;
+  --muted-foreground: #a7b3be;
+  --accent: #3a2c08;
+  --accent-foreground: #ffd77a;
+  --destructive: #ff6066;
+  --border: #2a3642;
+  --input: #2a3642;
+  --ring: #7c9cff;
 
-    --route-red: #ff5a60;
-    --route-mango: #ffc23d;
-    --route-green: #34c28e;
-    --route-blue: #7c9cff;
-    --route-mango-ink: #ffc23d;
-    --band: #050a0f;
-    --band-foreground: #ffffff;
-    --band-muted: #a7b3be;
+  --route-red: #ff5a60;
+  --route-mango: #ffc23d;
+  --route-green: #34c28e;
+  --route-blue: #7c9cff;
+  --route-mango-ink: #ffc23d;
+  --band: #050a0f;
+  --band-foreground: #ffffff;
+  --band-muted: #a7b3be;
 
-    --up: #ff6066;
-    --up-soft: #3b1518;
-    --up-ink: #ffb3b6;
-    --down: #34c28e;
-    --down-soft: #0f2e23;
-    --income: #34c28e;
-    --income-light: #1e4a3b;
-    --expense: #dde4ea;
-    --expense-light: #3a4756;
-    --transfer: #8e99a6;
-    --transfer-light: #2b3540;
-    --ink-2: #c3ccd4;
-    --divider: #222d38;
-    --surface-sunken: #131c25;
-    --track: #2a3642;
-    --placeholder: #5d6a77;
-    --warning-soft: #3a2c08;
-    --warning-ink: #ffd77a;
-    --danger-soft: #3b1518;
-    --danger-ink: #ffb3b6;
-    --info-soft: #18244a;
-    --info-ink: #b9c9ff;
-  }
+  --up: #ff6066;
+  --up-soft: #3b1518;
+  --up-ink: #ffb3b6;
+  --down: #34c28e;
+  --down-soft: #0f2e23;
+  --income: #34c28e;
+  --income-light: #1e4a3b;
+  --expense: #dde4ea;
+  --expense-light: #3a4756;
+  --transfer: #8e99a6;
+  --transfer-light: #2b3540;
+  --ink-2: #c3ccd4;
+  --divider: #222d38;
+  --surface-sunken: #131c25;
+  --track: #2a3642;
+  --placeholder: #5d6a77;
+  --warning-soft: #3a2c08;
+  --warning-ink: #ffd77a;
+  --danger-soft: #3b1518;
+  --danger-ink: #ffb3b6;
+  --info-soft: #18244a;
+  --info-ink: #b9c9ff;
 }
 
 @theme inline {
@@ -195,9 +197,12 @@
   body {
     @apply bg-background text-foreground;
   }
+  html[data-theme='dark'] {
+    color-scheme: dark;
+  }
   html {
     @apply font-sans;
-    color-scheme: light dark;
+    color-scheme: light;
     font-variant-numeric: tabular-nums;
   }
   h1,
