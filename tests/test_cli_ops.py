@@ -314,7 +314,8 @@ def test_notify_digest_emails_a_card_reminder_once(env, capsys) -> None:  # noqa
     email = json.loads(written.read_text())
     assert email["to"] == "owner@example.com" and email["html"]
     assert dict(email["headers"])["List-Unsubscribe-Post"] == "List-Unsubscribe=One-Click"
-    assert "RD$" not in email["text"] and not re.search(r"\d[\d,]*\.\d{2}", email["text"])
+    words = re.sub(r"https?://\S+", "", email["text"])  # signed links may hold "0.37"
+    assert "RD$" not in words and not re.search(r"\d[\d,]*\.\d{2}", words)
     assert cli.main(["notify-digest", *data, "--today", sent_on]) == 0
     assert "sent: 0 of 1" in capsys.readouterr().out  # already told
     assert cli.main(["notify-digest", *data, "--max-emails", "-1"]) == 2
