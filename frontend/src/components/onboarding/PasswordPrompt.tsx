@@ -95,6 +95,7 @@ export function PasswordPrompt({ job, onTried }: PasswordPromptProps) {
             autoComplete="off"
             value={password}
             onChange={(event) => setPassword(event.target.value)}
+            aria-describedby={`${id}-hint`}
             className="h-11"
           />
         </label>
@@ -102,6 +103,9 @@ export function PasswordPrompt({ job, onTried }: PasswordPromptProps) {
           {busy ? t('onboarding.password.trying') : t('onboarding.password.submit')}
         </Button>
       </form>
+      <p id={`${id}-hint`} className="-mt-1 text-xs text-muted-foreground">
+        {t('onboarding.password.hint')}
+      </p>
       {error && (
         <p role="alert" className="text-sm text-destructive">
           {error}

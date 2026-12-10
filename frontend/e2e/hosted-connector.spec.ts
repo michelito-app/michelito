@@ -133,6 +133,7 @@ test('connect Claude, read, propose and approve the change in Review', async ({ 
 
   // Settings lists the connection and disconnects it.
   await page.goto('/settings')
+  await page.getByText(t('auth.settings.advanced')).click()
   const section = page.locator('#connector')
   await expect(section.getByTestId('connector-url')).toContainText('/api/mcp')
   await expect(section.getByTestId('connector-connections')).toContainText('Claude')

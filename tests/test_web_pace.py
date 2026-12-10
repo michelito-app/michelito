@@ -333,12 +333,12 @@ def test_route_matches_the_summary_total(client: TestClient) -> None:
         sum(line["previous_same_day_cents"] for line in body["categories"])
         == (body["previous_same_day_cents"])
     )
-    # The oldest month has nothing before it to average; the newest does.
+    # The oldest month has nothing before it to average. Neither has the newest: the seed has
+    # one statement per card (cut on January 13 and 26), so December is only partly there.
     assert (body["average_months"], body["average_same_day_cents"]) == (0, None)
     newest = client.get("/api/months").json()[0]["month"]
     latest = client.get("/api/summary/pace", params={"month": newest}).json()
-    assert latest["average_months"] >= 1
-    assert isinstance(latest["average_same_day_cents"], int)
+    assert (latest["average_months"], latest["average_same_day_cents"]) == (0, None)
 
 
 def test_route_validates_month_and_accounts(client: TestClient) -> None:
@@ -385,3 +385,35 @@ def test_demo_charges_the_pace_like_the_summary() -> None:
     from michelito.demo.app import cost_of
 
     assert cost_of("/api/summary/pace") == cost_of("/api/summary") == 3
+
+
+def test_a_month_the_statements_only_partly_cover_is_not_on_record():
+    # One card statement from September 15 to October 14: September is only half there, so
+    # October is the first month (nothing to compare with), not «below all of September».
+    card = [replace(CARDS[0], since=date(2026, 9, 15))]
+    moves = [movement("2026-09-20", "100"), movement("2026-10-05", "300")]
+    found = pace.build_pace(moves, card, {}, "2026-10", date(2026, 11, 2))
+    assert found.average_months == 0
+    # Covered from the first days of September: it counts.
+    early = [replace(CARDS[0], since=date(2026, 9, 2))]
+    assert pace.build_pace(moves, early, {}, "2026-10", date(2026, 11, 2)).average_months == 1
+
+
+def test_coverage_follows_the_selection_and_ignores_accounts_without_statements():
+    accounts = [
+        replace(CARDS[0], since=date(2026, 9, 15)),
+        replace(CARDS[1], since=date(2026, 8, 1)),
+        AccountInfo("cash", "cash", "Cash", None),
+    ]
+    moves = [movement("2026-09-20", "100"), movement("2026-10-05", "300")]
+    assert pace.build_pace(moves, accounts, {}, "2026-10", date(2026, 11, 2)).average_months == 1
+    only_a = pace.build_pace(moves, accounts, {}, "2026-10", date(2026, 11, 2), {"A", "cash"})
+    assert only_a.average_months == 0
+
+
+def test_expenses_from_before_the_estimated_start_count_as_covered():
+    # A card statement's start is estimated a month before its cutoff (the 15th); expenses from
+    # the 2nd show the account was already on record, so September is whole.
+    card = [replace(CARDS[0], since=date(2026, 9, 15))]
+    moves = [movement("2026-09-02", "100"), movement("2026-10-05", "300")]
+    assert pace.build_pace(moves, card, {}, "2026-10", date(2026, 11, 2)).average_months == 1

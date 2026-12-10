@@ -174,7 +174,28 @@ def client(tmp_path: Path) -> TestClient:
     return TestClient(create_app(path, today=lambda: date(2026, 10, 20)), "http://127.0.0.1")
 
 
-def test_route_agrees_with_the_pace(client: TestClient) -> None:
+@pytest.fixture
+def covered(tmp_path: Path) -> TestClient:
+    """The seed with statements that say they start on November 1st: December is whole."""
+    path = tmp_path / "michelito.db"
+    with closing(db.connect(path)) as conn:
+        seed(conn)
+        conn.execute("UPDATE statements SET period_start = '2025-11-01'")
+        conn.commit()
+    return TestClient(create_app(path, today=lambda: date(2026, 10, 20)), "http://127.0.0.1")
+
+
+def test_a_partly_covered_month_is_no_reference_here_or_on_the_summary(client: TestClient) -> None:
+    # One statement per card (cut on January 13 and 26): December is only partly there.
+    newest = client.get("/api/months").json()[0]["month"]
+    body = client.get("/api/reports/changes", params={"month": newest}).json()
+    home = client.get("/api/summary/pace", params={"month": newest}).json()
+    assert body["reference_months"] == []
+    assert home["average_months"] == 0
+
+
+def test_route_agrees_with_the_pace(covered: TestClient) -> None:
+    client = covered
     newest = client.get("/api/months").json()[0]["month"]
     body = client.get("/api/reports/changes", params={"month": newest}).json()
     home = client.get("/api/summary/pace", params={"month": newest}).json()

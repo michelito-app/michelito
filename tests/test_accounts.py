@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 
@@ -43,3 +43,22 @@ def _last4(conn, info: accounts.AccountInfo) -> str:
         (info.key,),
     ).fetchone()
     return row[0]
+
+
+def test_since_is_the_oldest_start_or_a_month_before_a_cutoff_without_one(conn) -> None:
+    rows = conn.execute(
+        "SELECT a.key, s.period_start, s.period_end FROM statements s "
+        "JOIN accounts a ON a.id = s.account_id"
+    ).fetchall()
+    infos = {i.key: i for i in accounts.account_infos(conn)}
+    for key in {row[0] for row in rows}:
+        starts = []
+        for _, start, end in (row for row in rows if row[0] == key):
+            if start:
+                starts.append(date.fromisoformat(start))
+            else:  # card statements: the month up to the cutoff
+                cutoff = date.fromisoformat(end)
+                year, month = divmod(cutoff.year * 12 + cutoff.month - 2, 12)
+                month += 1
+                starts.append(date(year, month, cutoff.day) + timedelta(days=1))
+        assert infos[key].since == min(starts)

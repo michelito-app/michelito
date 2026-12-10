@@ -10,6 +10,7 @@ export const onboarding = {
     'Sube los PDFs que te manda tu banco: varios a la vez, de distintos bancos y meses. Con uno que cuadre ya ves tu resumen.',
   'onboarding.gate.trust':
     'Tus estados se leen y se descartan; solo guardamos las transacciones que cuadran, cifradas a tu nombre.',
+  'onboarding.gate.banks': 'Por ahora leemos estados de {banks}.',
   'onboarding.gate.demo': 'Ver datos de ejemplo',
   'onboarding.gate.signOut': 'Cerrar sesión',
 
@@ -59,6 +60,7 @@ export const onboarding = {
     'Elige el banco y escribe la contraseña de sus PDFs: la probamos en todos los archivos que faltan. Solo la usamos para abrirlos ahora; no la guardamos.',
   'onboarding.password.bank': 'Banco',
   'onboarding.password.field': 'Contraseña de los PDFs',
+  'onboarding.password.hint': 'Suele ser tu número de cédula.',
   'onboarding.password.submit': 'Abrir',
   'onboarding.password.trying': 'Probando…',
   'onboarding.password.wrong':

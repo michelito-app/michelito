@@ -5,6 +5,8 @@ import { UploadFlow } from '@/components/onboarding/UploadFlow'
 import { FOCUS } from '@/components/summary/styles'
 import { t } from '@/i18n'
 import { useMode } from '@/lib/demo'
+import { SUPPORTED_BANKS, bankName } from '@/lib/onboarding'
+import { joinPhrases } from '@/lib/summary'
 import { signOut } from '@/lib/hosted'
 import { cn } from '@/lib/utils'
 
@@ -46,6 +48,9 @@ export function Gate() {
           {t('onboarding.gate.title')}
         </h1>
         <p className="text-base text-ink-2">{t('onboarding.gate.lead')}</p>
+        <p className="text-sm text-ink-2">
+          {t('onboarding.gate.banks', { banks: joinPhrases(SUPPORTED_BANKS.map(bankName)) })}
+        </p>
         <p className="flex items-start gap-2 text-sm text-muted-foreground">
           <ShieldCheck size={18} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
           {t('onboarding.gate.trust')}

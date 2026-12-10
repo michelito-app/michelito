@@ -352,3 +352,17 @@ def test_a_link_claimed_for_someone_who_joins_another_way_is_spent(tmp_path: Pat
     assert _peek(h.client(), token) == 400
     assert _claim(h.client(), token, BOB) == 400
     assert _pending(owner) == []
+
+
+def test_the_invitation_email_rounds_the_days_left_up(tmp_path: Path) -> None:
+    h = hosted(tmp_path)
+    owner = _owner(h)
+    fresh, late = _new_link(owner), _new_link(owner)
+    h.clock.advance(60)  # opened a minute later: still seven days, not six
+    assert _claim(h.client(), fresh, ALICE) == 202
+    (email,) = [m for m in h.mailer.sent if m.to == ALICE]
+    assert "vence en 7 días" in email.text  # spanish-ui
+    h.clock.advance(6 * DAY + 3600)  # under a day left
+    assert _claim(h.client(), late, BOB) == 202
+    (email,) = [m for m in h.mailer.sent if m.to == BOB]
+    assert "vence en 1 día" in email.text  # spanish-ui

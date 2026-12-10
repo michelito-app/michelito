@@ -46,6 +46,7 @@ export const auth = {
 
   'auth.settings.title': 'Ajustes',
   'auth.settings.account': 'Cuenta',
+  'auth.settings.advanced': 'Avanzado: extensión de Amazon y conexión con Claude',
   'auth.settings.signedInAs': 'Entraste como {email}',
   'auth.devices.title': 'Dispositivos',
   'auth.devices.what': 'tus dispositivos',

@@ -36,9 +36,13 @@ SELECT a.key, a.kind, a.name,
         ORDER BY c.last_seen DESC, c.id DESC LIMIT 1) AS product,
        (SELECT c.last4 FROM cards c WHERE c.account_id = a.id
         ORDER BY c.last_seen DESC, c.id DESC LIMIT 1) AS last4,
-       (SELECT MAX(s.period_end) FROM statements s WHERE s.account_id = a.id) AS through
+       (SELECT MAX(s.period_end) FROM statements s WHERE s.account_id = a.id) AS through,
+       (SELECT MIN(COALESCE(s.period_start, date(s.period_end, '-1 month', '+1 day')))
+        FROM statements s WHERE s.account_id = a.id) AS since
 FROM accounts a
 """
+# `since`: a statement that doesn't print its start (card statements) is taken to cover the
+# month up to its cutoff, as monthly statements do.
 
 
 @dataclass(frozen=True)
@@ -47,6 +51,9 @@ class AccountInfo:
     kind: str
     label: str
     through: date | None  # most recent stored statement cutoff of the account
+    # Start of the oldest stored statement (estimated a month before the cutoff when it doesn't
+    # print it): the account's records begin here. None: no statement.
+    since: date | None = None
 
 
 def account_infos(conn: sqlite3.Connection) -> list[AccountInfo]:
@@ -61,4 +68,5 @@ def _info(row: sqlite3.Row) -> AccountInfo:
     else:
         label = row["name"]
     through = date.fromisoformat(row["through"]) if row["through"] else None
-    return AccountInfo(key=row["key"], kind=row["kind"], label=label, through=through)
+    since = date.fromisoformat(row["since"]) if row["since"] else None
+    return AccountInfo(key=row["key"], kind=row["kind"], label=label, through=through, since=since)

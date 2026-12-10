@@ -13,6 +13,7 @@ import { LoadError } from '@/components/LoadError'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { Disclosure } from '@/components/ui/disclosure'
 import { LOCALE, t } from '@/i18n'
 import { SIGNED_OUT_EVENT } from '@/lib/api'
 import {
@@ -37,8 +38,8 @@ function signedOut() {
   window.dispatchEvent(new Event(SIGNED_OUT_EVENT))
 }
 
-/** Hosted mode only: the account, the invitations (only the owner sees them), notifications, email forwarding, the connected Gmail, the Amazon extension, the
- * connected AIs and its devices (sign out this one, or everywhere after a fresh verification), and deleting the
+/** Hosted mode only: the account, the invitations (only the owner sees them), notifications, email forwarding, the connected Gmail, the Amazon extension and the
+ * connected AIs (folded under «Advanced»), its devices (sign out this one, or everywhere after a fresh verification), and deleting the
  * account. */
 export function SettingsPage() {
   const me = useQuery({ queryKey: ['auth', 'me'], queryFn: fetchMe })
@@ -85,8 +86,14 @@ export function SettingsPage() {
       <NotificationSettings />
       {me.data && <ForwardingSettings email={me.data.email} />}
       <MailboxSettings />
-      <ExtensionSettings />
-      <ConnectorSettings />
+      {/* Folded: installing an extension by hand and connecting an AI are for the few who
+          look for them; a newcomer's Settings starts with notifications and forwarding. */}
+      <Disclosure summary={t('auth.settings.advanced')} className="-mx-2">
+        <div className="flex flex-col gap-6 px-2">
+          <ExtensionSettings />
+          <ConnectorSettings />
+        </div>
+      </Disclosure>
       <section aria-labelledby="settings-devices" className="flex flex-col gap-3">
         <h2 id="settings-devices" className="text-lg font-semibold">
           {t('auth.devices.title')}

@@ -14,7 +14,7 @@ import calendar
 import re
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 from michelito.analysis.accounts import AccountInfo
@@ -26,6 +26,8 @@ from michelito.web.summary import selection
 _ZERO = Decimal(0)
 # How many months before `month` the secondary comparison averages.
 AVERAGE_MONTHS = 3
+# A month whose statements start within this many days of its 1st still counts as whole.
+COVERAGE_SLACK_DAYS = 3
 # What a month can be compared with besides another month (`YYYY-MM`): the month before, the
 # average of the `AVERAGE_MONTHS` before and the same month a year earlier.
 PREVIOUS, AVERAGE, LAST_YEAR = "previous", "average", "last_year"
@@ -119,6 +121,7 @@ def build_pace(
     # a month whose only expenses have no rate is not a month on record.
     kept = _convert(expenses, rates)
     first = min((m.month for m, _ in kept), default=month)
+    covered = _covered_from(accounts, chosen, [m for m, _ in kept])
     converted = [item for item in kept if item[0].month in (month, *earlier)]
     now = [(m, dop) for m, dop in converted if m.month == month]
     then = [(m, dop) for m, dop in converted if m.month == before]
@@ -132,7 +135,7 @@ def build_pace(
     averaged = [
         _up_to([item for item in converted if item[0].month == other], same_day_of(other), True)
         for other in earlier
-        if other >= first
+        if other >= first and _whole(other, covered)
     ]
     previous = _cumulative(then, days_in(before), regular=True)
     one_offs = [
@@ -156,6 +159,27 @@ def build_pace(
         average_months=len(averaged),
         categories=_categories(now, counted, then, same_day),
     )
+
+
+def _covered_from(
+    accounts: Sequence[AccountInfo], chosen: Collection[str] | None, expenses: Sequence[Movement]
+) -> date | None:
+    """Where the chosen accounts' records begin: the earliest statement start among them, or
+    the first expense when that is earlier (a card statement's start is only estimated). None
+    when no statement says (accounts without statements, such as the cash box, don't count)."""
+    starts = [a.since for a in accounts if a.since and (chosen is None or a.key in chosen)]
+    if not starts:
+        return None
+    return min([*starts, *(m.day for m in expenses)])
+
+
+def _whole(month: str, covered: date | None) -> bool:
+    """Whether the statements cover `month` from its first days: a month they start in the
+    middle of (a card cut on the 15th) is not on record, so it is no reference."""
+    if covered is None:
+        return True
+    year, number = (int(part) for part in month.split("-"))
+    return covered <= date(year, number, 1) + timedelta(days=COVERAGE_SLACK_DAYS)
 
 
 def _months_before(month: str, count: int) -> list[str]:
@@ -261,8 +285,10 @@ def month_changes(
         rates,
     )
     first = min((m.month for m, _ in kept), default=month)
-    # A month before the first expense on record, or one yet to start, is nothing to compare with.
-    others = [m for m in wanted if m >= first and through_day(m, today) > 0]
+    covered = _covered_from(accounts, chosen, [m for m, _ in kept])
+    # A month before the first expense on record, one the statements only partly cover, or one
+    # yet to start, is nothing to compare with.
+    others = [m for m in wanted if m >= first and _whole(m, covered) and through_day(m, today) > 0]
     started = [through_day(m, today) for m in (month, *others)]
     in_progress = [
         days for m, days in zip((month, *others), started, strict=True) if days < days_in(m)

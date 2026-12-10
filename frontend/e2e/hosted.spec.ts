@@ -189,6 +189,7 @@ test('Settings links the Amazon extension with a one-time code and revokes it', 
 }, info) => {
   await signIn(page, info, 'extension')
   await openSettings(page, info)
+  await page.getByText(t('auth.settings.advanced')).click()
   const section = page.getByRole('region', { name: t('extension.title') })
   await expect(section.getByText(t('extension.notLinked'))).toBeVisible()
   await expect(section.getByRole('link', { name: t('extension.download') })).toHaveAttribute('href', '/api/extension/download')
@@ -214,6 +215,7 @@ test('Settings links the Amazon extension with a one-time code and revokes it', 
   expect((await outside.request.put('/api/extension/orders', { data: order, headers: bearer })).status()).toBe(200)
 
   await page.reload()
+  await page.getByText(t('auth.settings.advanced')).click()
   await expect(section.getByTestId('extension-linked')).toContainText(t('extension.orders', { count: 1 }))
 
   await section.getByRole('button', { name: t('extension.revoke'), exact: true }).click()

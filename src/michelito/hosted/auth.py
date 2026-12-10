@@ -572,7 +572,9 @@ class SignIn:
         it."""
         code, link = self._new_code(email, "invitation", now, expires, invitation)
         extra = t("hosted.email.link", url=f"{self.public_url}/#link={link}") if link else ""
-        days = (expires - now) // DAY  # a link claimed late has less left than a new one
+        # Whole days left, rounded up: a link opened a minute after it was made still has 7
+        # (rounding down said 6); one claimed late has less left, and under a day is «1 day».
+        days = -(-(expires - now) // DAY)
         if days > 1:
             expiry = t("hosted.email.invite_days", days=days)
         else:
