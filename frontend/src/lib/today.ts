@@ -40,12 +40,25 @@ export interface Since {
   fingerprints: string[] // the newest day first, at most MAX_SEEN_FINGERPRINTS
 }
 
+/** The next pay, detected from the deposits in «Salario» (every account, whatever the filter). */
+export interface Payday {
+  next_day: string // ISO
+  days_until: number // 0: today is the day; negative: the pay is late (a few days at most)
+  last_day: string | null // ISO: the latest pay received, where the current stretch starts
+  days: number[] // the usual day(s) of the month
+  amount_cents: number // the usual pay, RD$
+  in_month: boolean // it falls in the month in progress, which is the one on screen
+  per_day_cents: number | null // room left over the days until the pay; null: not in_month,
+  // nothing left, or the pay is today
+}
+
 export interface Today {
   month: string
   today: string // ISO, the server's today
   room: Room | null // null: not the month in progress, or nothing to measure against
   cards_due: CardDue[]
   since: Since
+  payday: Payday | null // null: no salary series detected
 }
 
 /** The server takes at most this many fingerprints per `POST /api/today/seen`. */

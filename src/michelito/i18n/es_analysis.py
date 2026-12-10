@@ -161,6 +161,8 @@ MESSAGES: dict[str, str] = {
     "analysis.changelog_rules.union_with": "con {name}",
     "analysis.changelog_rules.reviewed": "revisado",
     "analysis.changelog_rules.suggestion_dismissed": "sugerencia descartada",
+    "analysis.changelog_rules.salary_yes": "es mi salario",
+    "analysis.changelog_rules.salary_no": "no es mi salario",
     "analysis.changelog_rules.no_budget": "sin presupuesto",
     "analysis.changelog_rules.cap": "tope RD$ {amount}",
     "analysis.changelog_rules.no_note": "sin nota",

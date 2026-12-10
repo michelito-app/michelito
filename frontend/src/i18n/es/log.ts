@@ -42,6 +42,7 @@ export const log = {
   'log.kind.reserve_expense': 'Gasto de una reserva',
   'log.kind.reserve_dismissal': 'Sugerencia de reserva',
   'log.kind.onboarding': 'Primeros pasos',
+  'log.kind.salary': 'Salario',
 
   'log.undone': 'Deshecho: {line}',
   'log.affected': {

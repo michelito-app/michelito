@@ -232,7 +232,13 @@ def delete_entry(conn: sqlite3.Connection, entry_id: int, *, remember: bool = Tr
         (fingerprint,),
     )
     conn.execute("DELETE FROM ledger_links WHERE fingerprint = ?", (fingerprint,))
-    for table in ("link_members", "transaction_notes", "one_off_dismissals", "review_marks"):
+    for table in (
+        "link_members",
+        "transaction_notes",
+        "one_off_dismissals",
+        "review_marks",
+        "salary_marks",
+    ):
         conn.execute(f"DELETE FROM {table} WHERE fingerprint = ?", (fingerprint,))
     conn.execute("DELETE FROM cash_entries WHERE id = ?", (entry_id,))
 

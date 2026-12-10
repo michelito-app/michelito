@@ -34,12 +34,14 @@ from michelito import (
     migrations_v36,
     migrations_v37,
     migrations_v38,
+    migrations_v39,
 )
 from michelito.analysis import catalog
 from michelito.i18n import t
 from michelito.parsers import banreservas_account, bhd_savings, popular_web
 from michelito.parsers.common import Section, Statement, Transaction
 
+# 39: what the person said of a salary deposit (`migrations_v39`);
 # 38: what the Summary already showed, for "since your last visit" (`migrations_v38`);
 # 37: a category's automatic colour, handed out on its first use (`migrations_v37`);
 # 36: an AI proposal's category item can cover a whole brand (`migrations_v36`);
@@ -60,7 +62,7 @@ from michelito.parsers.common import Section, Statement, Transaction
 # parts and payments on behalf of others (`migrations_v21`); 20: live sync
 # (`migrations_live`); 19: the shared ledger (`migrations_v19`); 18: stored values in English
 # (`migrations_v18`).
-SCHEMA_VERSION = migrations_v38.VERSION
+SCHEMA_VERSION = migrations_v39.VERSION
 DUPLICATE_PERIOD_INDEX = "statements_unique_period"
 DUPLICATE_PRINTOUT_INDEX = "statements_unique_printout"
 # Parser of Popular's printouts: the account's currency is given by hand (ingest).
@@ -783,6 +785,7 @@ def _migrate_in_transaction(conn: sqlite3.Connection, rebuild: bool) -> None:
     # Schema 37 this early: `catalog.load` reads the column, and the steps below load the flow.
     migrations_v37.apply(conn)
     migrations_v38.apply(conn)
+    migrations_v39.apply(conn)
     # Before everything that reads movements (`_fill_manual_currency` loads the flow, which
     # includes the cash box ones).
     for statement in CASH_SCHEMA:

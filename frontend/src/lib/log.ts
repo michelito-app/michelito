@@ -115,6 +115,7 @@ const KINDS = [
   'reserve_expense',
   'reserve_dismissal',
   'onboarding',
+  'salary',
 ] as const
 
 /** Name of each kind (in the filter's order). */

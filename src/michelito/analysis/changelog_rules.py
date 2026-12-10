@@ -364,6 +364,9 @@ def _row_text(table: str, row: Row, columns: Sequence[str], whole: bool) -> str:
         return t("analysis.changelog_rules.union_with", name=display_name(str(row.get("target"))))
     if table in ("review_marks", "one_off_dismissals", "rule_dismissals"):
         return t("analysis.changelog_rules.reviewed")
+    if table == "salary_marks":
+        key = "salary_yes" if row.get("is_salary") else "salary_no"
+        return t(f"analysis.changelog_rules.{key}")
     if table == "reserve_dismissals":
         return t("analysis.changelog_rules.suggestion_dismissed")
     if table == "budget_caps":

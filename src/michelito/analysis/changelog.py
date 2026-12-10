@@ -112,6 +112,8 @@ TRACKED = (
     "tag_targets",
     # Month readings (schema 35): one an AI replaced comes back with "undo".
     "insights",
+    # What the person said of a salary deposit (schema 39).
+    "salary_marks",
 )
 _CAPTURE = "changelog_capture"
 

@@ -39,6 +39,10 @@ MESSAGES: dict[str, str] = {
     "web.review.installment_refund": "{name}: el comercio devolvió dinero en esta tarjeta",
     # Shared by several routes.
     "web.unknown_transaction": "transacción desconocida",
+    "web.salary.yes": "es mi salario",
+    "web.salary.no": "no es mi salario",
+    "web.salary.auto": "lo decide Michelito",
+    "web.salary.not_eligible": "solo un ingreso en «Salario» puede ser tu salario",
     "web.proposals.unknown": "esa propuesta no existe",
     "web.proposals.answered": "esa propuesta ya se respondió",
     "web.proposals.unknown_item": "un cambio no es de esta propuesta",

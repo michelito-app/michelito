@@ -13,13 +13,14 @@ from fastapi import FastAPI, HTTPException, Path, Query
 from pydantic import BaseModel, Field, StrictBool
 
 from michelito.analysis import accounts as account_data
-from michelito.analysis import home_store, rates
+from michelito.analysis import home_store, rates, salary_marks
 from michelito.hosted import notify_load, notify_store
 from michelito.i18n import t
 from michelito.web import accounts as accounts_view
 from michelito.web import budget as budget_view
 from michelito.web import budget_routes, home
 from michelito.web import pace as pace_view
+from michelito.web import payday as payday_view
 from michelito.web.review_routes import Connection, LoadFlow, ParseAccounts
 from michelito.web.schemas import CurrencyCentsOut, to_cents
 
@@ -66,12 +67,26 @@ class SinceOut(BaseModel):
     fingerprints: list[str]
 
 
+class PaydayOut(BaseModel):
+    """The next pay (`analysis.payday`): from every account, whatever the filter."""
+
+    next_day: str  # ISO
+    days_until: int  # 0: today is the day; negative: the pay is late (a few days at most)
+    last_day: str | None  # ISO: the latest pay received, where the current stretch starts
+    days: list[int]  # the usual day(s) of the month
+    amount_cents: int  # the usual pay, in RD$
+    in_month: bool  # it falls in the month in progress, which is the one on screen
+    per_day_cents: int | None  # the room left over the days until the pay; null: not in_month,
+    # no room left, or the pay is today
+
+
 class HomeOut(BaseModel):
     month: str
     today: str  # ISO: the server's today
     room: RoomOut | None  # null: not the month in progress, or nothing to measure against
     cards_due: list[CardDueOut]
     since: SinceOut
+    payday: PaydayOut | None = None  # null: no salary series detected
 
 
 class SeenBody(BaseModel):
@@ -109,6 +124,21 @@ def _room_out(found: home.Room | None) -> RoomOut | None:
         days_left=found.days_left,
         per_day_cents=None if found.per_day is None else to_cents(found.per_day),
         set_aside_cents=to_cents(found.set_aside),
+    )
+
+
+def _payday_out(found: payday_view.NextPay | None) -> PaydayOut | None:
+    if found is None:
+        return None
+    pay = found.found
+    return PaydayOut(
+        next_day=pay.next_day.isoformat(),
+        days_until=found.days_until,
+        last_day=None if pay.last_day is None else pay.last_day.isoformat(),
+        days=list(pay.days),
+        amount_cents=to_cents(pay.amount),
+        in_month=found.in_month,
+        per_day_cents=None if found.per_day is None else to_cents(found.per_day),
     )
 
 
@@ -185,10 +215,13 @@ def register(
                 # With an account filter the caps are everyone's and the spending only the chosen
                 # accounts': not a pair to subtract, so the month is measured against last month.
                 budget = found.totals if found.active and not found.filtered else None
+            room = home.room(built, budget)
+            pay = payday_view.detect(flow, by_month, salary_marks.load(conn), now)
             return HomeOut(
                 month=wanted,
                 today=now.isoformat(),
-                room=_room_out(home.room(built, budget)),
+                room=_room_out(room),
+                payday=_payday_out(payday_view.next_pay(pay, room, wanted, now)),
                 cards_due=[
                     CardDueOut(
                         key=card.key,
