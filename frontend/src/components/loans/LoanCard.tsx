@@ -41,7 +41,7 @@ export function LoanCard({ loan, today }: { loan: Loan; today: string }) {
       <section className={cn(PANEL, 'flex flex-col gap-4 px-5 py-5 sm:px-6')}>
         <header className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex min-w-0 flex-col gap-0.5">
-            <h1 id={titleId} className="text-[22px] font-bold tracking-tight break-words sm:text-[26px]">
+            <h1 id={titleId} className="text-[26px] font-black leading-[1.1] tracking-[-0.02em] break-words text-ink sm:text-[30px]">
               {loan.name}
             </h1>
             <span className="text-[13px] text-muted-foreground tabular-nums">
@@ -156,7 +156,7 @@ function Differences({ loan }: { loan: Loan }) {
     <section
       data-testid="loan-differences"
       aria-label={t('loans.difference.title')}
-      className="flex flex-col gap-1.5 rounded-xl bg-up-soft px-4 py-3 text-[13px] text-up-ink"
+      className="flex flex-col gap-1.5 rounded-tile bg-over-soft px-4 py-3 text-[13px] text-over-ink"
     >
       <h3 className="flex items-center gap-1.5 font-semibold">
         <TriangleAlert size={14} aria-hidden="true" />

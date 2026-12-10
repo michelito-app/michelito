@@ -14,34 +14,33 @@ Audience and job: see PRODUCT.md. On this surface: know within seconds whether t
 better or worse than last month at the same day, by how much and why; then reach Transactions,
 Budget and Reports in one tap.
 
-Constraints: the verdict logic lives on `feat/summary-verdict` (pace averages, movers); the Summary
-build waits for that merge. Tokens and shell ship first from `main`.
+Constraints: the logo stays exactly as it is. The Summary and the shell move to the new system
+first; other screens follow one by one. The data for "left to spend", "what is coming" and "since
+your last visit" comes from the backend (see `.superpowers/sdd/calm-redesign.md`).
 
 ## Direction contract
 
-THESIS: The month is a bus route. The screen says whether you run ahead of or behind last month's
-schedule, in route-sign lettering, instead of the category's stat-card grid with a big number and a
-donut.
+THESIS: Michelito opens with a sentence, not a dashboard. One calm line says how the month is going
+against the reference and what was left out of the comparison; under it, the few things that need
+the person today.
 
-OWN-WORLD: Enamelled bus-body ground (cool white by day, night-street navy in dark), deep ink
-lettering, and four route colours (route red, mango, route green, ultramarine) used as real route
-bands: one per bottom-bar tab, one per category, never as page tints. Condensed sign-painter caps
-(Barlow Condensed) for figures and headings, Barlow for reading. Hairline-bordered panels, no
-shadows, 6-8px radii like painted signboards.
+OWN-WORLD: Soft green-grey ground, white cards with 16px corners and a soft shadow, deep green-black
+ink, one teal accent, Lato in sentence case with a 900 headline, soft status pills that always carry
+words. Calm, mainstream finance references (Monarch Money first; YNAB's status pills; Quicken
+Simplifi's "left" and "coming"). No transport metaphor, no saturated fills, no condensed capitals.
 
-STORY: The visitor reads the verdict band, sees today's stop on the month's route against last
-month's dashed route, checks the three categories that moved most with their difference against
-usual, and taps into Budget or Reports from the bar.
+STORY: The visitor reads the sentence, sees this month against the reference as two bars and what is
+left per day, checks what is coming this week, sees what arrived since the last visit, and clears
+"your turn" with one tap per item.
 
-FIRST VIEWPORT: Phone 390x844: month and coverage line; full-width ink destination band with the
-verdict in large condensed caps and one plain-language line under it; the month route (cumulative
-spending, last month dashed, stops at card cut-off and payday, a HOY marker); the three movers as
-rows each led by its category route chip and ending in a signed difference. Bottom bar: Summary,
-Transactions, Budget, Reports, More, each tab owning its route colour as a top band when active.
+FIRST VIEWPORT: Phone 390x844: logo, month control and add button; the headline sentence with its
+explanation; the two-bar comparison; the "left to spend" line; the "What is coming" card with three
+date tiles; the "Since yesterday" card; the top of "Your turn". Bottom bar: Summary, Transactions,
+Budget, Reports, More, the active one in teal.
 
-FORM: Ruta de guagua (Dominican hand-lettered public buses and route cars), position 6 of the
-ordered grounded list; seed:bbfa84624b148b3a. Raises: fixed category identity on every screen;
-the month route owns the first viewport; first-class night theme; a route colour per tab; every
-row carries its difference against usual.
+FORM: Pinned by the owner from references and three rounds of comps (`.impeccable/mocks/summary-calma`);
+seed: none (pinned). Raises: a sentence headline on every main screen; one accent; status in pills
+with words; one "your turn" queue instead of scattered panels.
 
-FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
+FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the
+verdict, and DESIGN.md matching what shipped.

@@ -85,6 +85,11 @@ class PersonOut(BaseModel):
     group_count: int
     groups: list[PersonGroupOut]
     total: ApproxOut | None = None  # with a balance in two currencies
+    # How old the balance is: the day the oldest unsettled part of it started (payments settle
+    # the oldest claims first) and the group it comes from; None when settled.
+    debt_since: str | None = None
+    debt_group_id: int | None = None
+    debt_group: str | None = None
 
 
 class GroupRowOut(BaseModel):
@@ -110,12 +115,27 @@ class SuggestionOut(LinkedTxOut):
     """ "these dinners look shared": a transaction to split."""
 
 
+class PaymentSuggestionOut(LinkedTxOut):
+    """ "Is this deposit a payment from Luis?": a credit that looks like a payment from someone
+    who owes the user (`ledger_suggest.reverse_suggestions`, the same as To review's
+    "possible_payment"). `payment_id`: an unlinked payment it would reconcile instead."""
+
+    contact_id: int
+    contact_name: str
+    group_id: int
+    group_name: str
+    payment_id: int | None = None
+
+
 class SharedHomeOut(BaseModel):
     totals: list[TotalOut]
     people: list[PersonOut]
     groups: list[GroupRowOut]
     review_people: bool  # "Review your people" (once, after the migration)
     suggestions: list[SuggestionOut]  # when there are no groups
+    # Recent deposits that look like a payment from someone who owes (not answered "No" in To
+    # review), the most recent first.
+    payments: list[PaymentSuggestionOut] = Field(default_factory=list)
 
 
 class MemberOut(BaseModel):

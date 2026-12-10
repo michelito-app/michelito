@@ -1,24 +1,24 @@
 import { useLocation, useSearchParams } from 'react-router'
 import { AccountDetail } from '@/components/accounts/AccountDetail'
-import { AccountGroups } from '@/components/accounts/AccountGroups'
+import { AccountsOverview } from '@/components/accounts/AccountsOverview'
 import { DetailPage } from '@/components/accounts/DetailPage'
-import { NetWorthHeader } from '@/components/accounts/NetWorthHeader'
-import { NetWorthSummary } from '@/components/accounts/NetWorthSummary'
 import { CashBoxCard } from '@/components/cashBox/CashBoxCard'
 import { LoanCard } from '@/components/loans/LoanCard'
 import { LoadError } from '@/components/LoadError'
 import { PANEL } from '@/components/summary/styles'
 import { t } from '@/i18n'
 import { Skeleton } from '@/components/ui/skeleton'
-import type { Loan } from '@/lib/api'
+import type { Account, Loan } from '@/lib/api'
 import { CASH_BOX_ID, CASH_BOX_KEY, CASH_KIND, localToday } from '@/lib/cashBox'
 import { useLoans } from '@/lib/loanQueries'
 import { loanIdOf } from '@/lib/loans'
 import { useAccounts, useCashBox, useNetWorth } from '@/lib/queries'
+import { useToday } from '@/lib/todayQueries'
 import { cn } from '@/lib/utils'
 
-/** Accounts screen. Without `?account=` it is the overview: net worth with its chart, every
- * account in grouped rows and, on a wide screen, the summary on the right. With
+/** Accounts screen. Without `?account=` it is the overview: a sentence with what the user has and
+ * owes, net worth in one card and every account in grouped cards (the chart and the breakdown
+ * live in Reports → Net worth). With
  * `?account=<key>` (a statement account, `loan-<id>` or the cash box) it is that account's page. */
 export function AccountsPage() {
   const [params] = useSearchParams()
@@ -27,6 +27,14 @@ export function AccountsPage() {
   const loans = useLoans()
   const worth = useNetWorth()
   const location = useLocation()
+  const month = localToday().slice(0, 7)
+  const requested = params.get('account')
+  const cashChosen =
+    requested === CASH_BOX_KEY || (requested === null && location.hash === `#${CASH_BOX_ID}`)
+  const loanId = loanIdOf(requested)
+  // Which cards are due (and the server's today); the month does not change them. Only the
+  // overview uses them, so an account's own page does not ask.
+  const due = useToday(month, null, showsOverview(requested, cashChosen, loanId, accounts.data))
 
   if (accounts.isError) {
     return (
@@ -36,11 +44,7 @@ export function AccountsPage() {
   if (accounts.isPending) return <PageSkeleton />
 
   const today = localToday()
-  const requested = params.get('account')
   const withStatements = accounts.data.filter((a) => a.kind !== CASH_KIND)
-  const cashChosen =
-    requested === CASH_BOX_KEY || (requested === null && location.hash === `#${CASH_BOX_ID}`)
-  const loanId = loanIdOf(requested)
   const chosen = withStatements.find((a) => a.key === requested)
 
   if (loanId !== null) {
@@ -72,35 +76,34 @@ export function AccountsPage() {
   // behind one placeholder, instead of growing (and pushing what is being read) as each arrives.
   if (worth.isPending || loans.isPending || cash.isPending) return <PageSkeleton />
 
+  if (worth.isError) {
+    return <LoadError what={t('accounts.netWorth.loadWhat')} error={worth.error} onRetry={() => worth.refetch()} />
+  }
+
   return (
-    <>
-      <Header />
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <div className="flex min-w-0 flex-col gap-5">
-          {worth.isError ? (
-            <LoadError what={t('accounts.netWorth.loadWhat')} error={worth.error} onRetry={() => worth.refetch()} />
-          ) : worth.data === undefined ? (
-            <Skeleton className="h-64 rounded-2xl" />
-          ) : (
-            <>
-              <NetWorthHeader worth={worth.data} />
-              <NetWorthSummary worth={worth.data} className="lg:hidden" />
-            </>
-          )}
-          <AccountGroups
-            accounts={withStatements}
-            loans={loans.data ?? []}
-            cash={cash.data ?? null}
-            worth={worth.data}
-            today={today}
-          />
-        </div>
-        {worth.data !== undefined && (
-          <NetWorthSummary worth={worth.data} className="sticky top-6 hidden lg:flex" />
-        )}
-      </div>
-    </>
+    <AccountsOverview
+      accounts={withStatements}
+      loans={loans.data ?? []}
+      cash={cash.data ?? null}
+      worth={worth.data}
+      cardsDue={due.data?.cards_due ?? []}
+      today={due.data?.today ?? today}
+      month={month}
+    />
   )
+}
+
+/** Whether the page will be the overview: no loan, no cash box and no known account was asked for
+ * (an unknown key falls back to the overview). False while the accounts are still on their way. */
+function showsOverview(
+  requested: string | null,
+  cashChosen: boolean,
+  loanId: number | null,
+  accounts: readonly Account[] | undefined,
+): boolean {
+  if (cashChosen || loanId !== null) return false
+  if (requested === null) return true
+  return accounts !== undefined && !accounts.some((a) => a.key === requested && a.kind !== CASH_KIND)
 }
 
 function LoanPanel({ loan, pending, today }: { loan: Loan | undefined; pending: boolean; today: string }) {
@@ -110,15 +113,6 @@ function LoanPanel({ loan, pending, today }: { loan: Loan | undefined; pending: 
     <div className={cn(PANEL, 'px-6 py-10 text-center')}>
       <h1 className="text-base font-semibold">{t('loans.card.unknown')}</h1>
     </div>
-  )
-}
-
-function Header() {
-  return (
-    <header className="flex flex-col gap-1.5">
-      <h1 className="text-[26px] font-bold tracking-[-0.02em] sm:text-[30px]">{t('accounts.title')}</h1>
-      <p className="text-sm text-muted-foreground">{t('accounts.subtitle')}</p>
-    </header>
   )
 }
 

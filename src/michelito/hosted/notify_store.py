@@ -1,7 +1,8 @@
 """Notification state inside each account's **encrypted** database (hosted mode only).
 
 The tables are created on first use (`ensure`), like the forwarding inbox's (`inbox_store`), so
-local and demo databases never get them and the schema version does not change:
+a database gets them only once something is written and the schema version does not change
+(a local one too, when a card is marked as paid on the Summary: `web.home_routes`):
 
 - `notification_prefs`: one row per kind the person changed (absent: the default,
   `notify_collect.DEFAULT_ON`), with when, so a kind turned on today does not announce old news;
@@ -222,6 +223,14 @@ def mark_paid(conn: sqlite3.Connection, account_id: int, due: date) -> None:
         "VALUES (?, ?, ?)",
         (account_id, due.isoformat(), _now()),
     )
+
+
+def unmark_paid(conn: sqlite3.Connection, account_id: int, due: date) -> None:
+    if _has(conn, "notification_paid"):
+        conn.execute(
+            "DELETE FROM notification_paid WHERE account_id = ? AND due_date = ?",
+            (account_id, due.isoformat()),
+        )
 
 
 # The sent log.

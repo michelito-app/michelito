@@ -8,6 +8,7 @@ import { LoadError } from '@/components/LoadError'
 import { PANEL } from '@/components/summary/styles'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { PAGE_SUB, PAGE_TITLE, SECTION_TITLE } from '@/components/ui/surfaces'
 import { t } from '@/i18n'
 import { useInstallments } from '@/lib/installmentQueries'
 import { useLoans } from '@/lib/loanQueries'
@@ -19,10 +20,10 @@ export function InstallmentsPage() {
   return (
     <div className="flex max-w-[960px] flex-col gap-8">
       <header className="flex min-w-0 flex-col gap-1">
-        <h1 className="text-[26px] font-bold tracking-[-0.02em] sm:text-[30px]">
+        <h1 className={PAGE_TITLE}>
           {t('loans.page.title')}
         </h1>
-        <p className="text-[13px] text-muted-foreground">{t('loans.page.subtitle')}</p>
+        <p className={PAGE_SUB}>{t('loans.page.subtitle')}</p>
       </header>
       <Section
         title={t('loans.section.loans')}
@@ -57,11 +58,11 @@ function Section({ title, action, onNew, children }: SectionProps) {
   return (
     <section className="flex flex-col gap-3" aria-label={title}>
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <h2 className="text-lg font-bold tracking-tight">{title}</h2>
+        <h2 className={SECTION_TITLE}>{title}</h2>
         <Button
           type="button"
           onClick={onNew}
-          className="h-11 gap-1.5 rounded-xl px-4 text-sm font-semibold"
+          className="h-11 gap-1.5 rounded-full px-4 text-sm font-bold"
         >
           <Plus size={16} aria-hidden="true" />
           {action}
@@ -78,7 +79,7 @@ function Busy() {
   return (
     <div aria-busy="true" aria-label={t('loans.page.loading')} className="grid gap-3 md:grid-cols-2">
       {[0, 1].map((i) => (
-        <Skeleton key={i} className={cn('h-40 rounded-xl', i > 0 && 'max-md:hidden')} />
+        <Skeleton key={i} className={cn('h-40 rounded-card', i > 0 && 'max-md:hidden')} />
       ))}
     </div>
   )
@@ -87,8 +88,8 @@ function Busy() {
 function Empty({ title, hint }: { title: string; hint: string }) {
   return (
     <div className={cn(PANEL, 'flex flex-col gap-1.5 px-6 py-8 text-center')}>
-      <p className="text-[15px] font-semibold">{title}</p>
-      <p className="text-[13px] text-muted-foreground">{hint}</p>
+      <p className="text-[15px] font-bold text-ink">{title}</p>
+      <p className="text-[13px] text-ink-soft">{hint}</p>
     </div>
   )
 }

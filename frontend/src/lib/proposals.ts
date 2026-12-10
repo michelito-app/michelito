@@ -1,6 +1,7 @@
 // AI proposals in Review (src/michelito/web/proposal_routes.py): batches of category changes an
 // AI connector sent, which the person applies (all or some) or dismisses. Their texts come from
 // the AI: shown as plain text, never as markup. Pure helpers apart from the calls.
+import { type Dispatch, type SetStateAction, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { t } from '@/i18n'
 import { type ReviewKind, request } from '@/lib/api'
@@ -288,4 +289,12 @@ export function afterLine(member: Member): string {
         : t('connector.proposals.shared.youOwe', { name: member.name, amount: formatMoney(-b.cents, b.currency) }),
     )
     .join(' · ')
+}
+
+/** What was answered in this visit, with its setter. A screen that remounts the panel (Review
+ * changes month when an import adds one) keeps it a level up, so the outcome line survives. */
+export type AnsweredProposals = [Proposal[], Dispatch<SetStateAction<Proposal[]>>]
+
+export function useAnsweredProposals(): AnsweredProposals {
+  return useState<Proposal[]>([])
 }

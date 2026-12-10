@@ -126,6 +126,7 @@ MESSAGES: dict[str, str] = {
     ),
     "web.review.reserve_reason": "¿Es de la reserva «{name}»? Vence en {month} {year}",
     "web.review.no_rule": "no hay una regla propuesta para ese comercio",
+    "web.review.not_income": "ese movimiento ya no cuenta como ingreso",
     "web.review.reviewed": "revisado",
     "web.review.rule_proposed": "regla propuesta",
     "web.review.rule_discarded": "descartada",
@@ -247,6 +248,9 @@ MESSAGES: dict[str, str] = {
     # Accounts: the payment warning (`web.accounts.due_text`).
     "web.account.due": "{label}: paga {amounts} antes del {day} {month} para no pagar intereses",
     "web.account.and": " y ",
+    # Summary (`web.home_routes`): "I already paid this card".
+    "web.home.unknown_card": "tarjeta desconocida",
+    "web.home.not_due": "esa tarjeta no tiene un pago con esa fecha límite",
     "web.account.month_01": "ene",
     "web.account.month_02": "feb",
     "web.account.month_03": "mar",

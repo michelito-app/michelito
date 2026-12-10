@@ -6,7 +6,7 @@ from pydantic import BaseModel, Field, StrictBool
 
 from michelito.analysis.review import Kind
 from michelito.web.review import ReviewView
-from michelito.web.schemas import _cents, to_cents
+from michelito.web.schemas import LinkedTxOut, _cents, to_cents
 
 
 class ReviewItemOut(BaseModel):
@@ -36,10 +36,14 @@ class ReviewItemOut(BaseModel):
     plan_id: int | None = None  # installment off script: the plan it looks like
     installment_number: int | None = None  # ... and the installment it would be (if any)
     loan_id: int | None = None  # loan difference: the loan whose statement disagrees
+    # Unusual income: the outgoing transaction in the other currency that makes it look like a
+    # currency exchange, and the RD$ per US$ the two imply (4 decimals).
+    exchange_with: LinkedTxOut | None = None
+    exchange_rate: str | None = None
 
     @classmethod
     def of(cls, view: ReviewView) -> ReviewItemOut:
-        item = view.item
+        item, pair = view.item, view.exchange_pair
         return cls(
             kind=item.kind,
             fingerprint=item.fingerprint,
@@ -66,6 +70,8 @@ class ReviewItemOut(BaseModel):
             plan_id=item.plan_id,
             installment_number=item.installment_number,
             loan_id=item.loan_id,
+            exchange_with=None if pair is None else LinkedTxOut.of(pair.leg),
+            exchange_rate=None if pair is None else str(pair.rate),
         )
 
 
@@ -77,3 +83,17 @@ class ReviewMarkOut(BaseModel):
     kind: Kind
     fingerprint: str
     reviewed: bool
+
+
+class ExchangeAnswerBody(BaseModel):
+    """ "It is a currency exchange": the other leg to pair it with (usually the item's
+    `exchange_with`); null when there is none (the transaction alone becomes a currency
+    exchange)."""
+
+    with_fingerprint: str | None = Field(default=None, max_length=200)
+
+
+class ExchangeAnswerOut(BaseModel):
+    fingerprint: str
+    exchange_id: int | None  # the exchange made with the other leg (null: no pair)
+    log_id: int | None  # the change-log entry: `POST /api/log/{id}/undo` undoes it

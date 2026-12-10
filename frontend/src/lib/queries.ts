@@ -26,6 +26,7 @@ import {
   type DepositBody,
   type DismissResult,
   type EditBody,
+  type ExchangeAnswer,
   type ExchangeInfo,
   type Insight,
   type Interest,
@@ -387,12 +388,14 @@ export function useDismissOneOff() {
   })
 }
 
-/** The month's items to review (pending) in the selected accounts. */
-export function useReview(month: string, selection: Selection = null) {
+/** The month's items to review (pending) in the selected accounts; `enabled` false keeps it
+ * from asking. */
+export function useReview(month: string, selection: Selection = null, enabled = true) {
   return useQuery({
     queryKey: queryKeys.review(month, selection),
     queryFn: () =>
       request<ReviewItem[]>(withAccounts(`/api/review?month=${encodeURIComponent(month)}`, selection)),
+    enabled,
   })
 }
 
@@ -424,6 +427,20 @@ export function useMarkReviewed() {
         client.invalidateQueries({ queryKey: queryKeys.oneOffsAll }),
         client.invalidateQueries({ queryKey: queryKeys.transactions }),
       ]),
+  })
+}
+
+/** "It is a currency exchange" on an unusual income: paired with `withFingerprint` (its
+ * `exchange_with`) or alone. Income, totals and links change: everything is refetched. */
+export function useMarkExchange() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: ({ fingerprint, withFingerprint }: { fingerprint: string; withFingerprint: string | null }) =>
+      request<ExchangeAnswer>(`/api/review/unusual_income/${encodeURIComponent(fingerprint)}/exchange`, {
+        method: 'POST',
+        body: JSON.stringify({ with_fingerprint: withFingerprint }),
+      }),
+    onSuccess: () => client.invalidateQueries(),
   })
 }
 

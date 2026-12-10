@@ -1,13 +1,13 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from './fixtures'
 import { escapeRegExp, t } from './text'
 
 // Live sync on its own server (tests/e2e_server.py --live, see tests/e2e_live.py): the base data
 // plus three made-up provisional purchases on the synthetic Popular card in February. Runs on a
 // desktop and on a phone; each test starts from the same database (reset route).
 const MONTH = '2026-02'
-const COLMADO = /COLMADO FICTICIO/
-const BOOKSTORE = /LIBRERIA FICTICIA/
-const SHOES = /ZAPATERIA FICTICIA/
+const COLMADO = /COLMADO FICTICIO/i
+const BOOKSTORE = /LIBRERIA FICTICIA/i
+const SHOES = /ZAPATERIA FICTICIA/i
 const HEALTH = 'Salud' // spanish-data
 const WRITE = { 'X-Michelito': '1' }
 const PENDING = t('transactions.badge.provisional')
@@ -15,7 +15,7 @@ const PENDING = t('transactions.badge.provisional')
 test.describe.configure({ mode: 'serial' })
 
 test.beforeEach(async ({ request }) => {
-  expect((await request.post('/e2e/live/reset', { headers: WRITE })).ok()).toBe(true)
+  expect((await request.post('/e2e/reset', { headers: WRITE })).ok()).toBe(true)
 })
 
 function isPhone(page: Page): boolean {
@@ -57,7 +57,7 @@ test('provisional rows carry the badge and the filter leaves only them', async (
   for (const name of [COLMADO, BOOKSTORE, SHOES]) {
     await expect(row(page, name)).toContainText(PENDING)
   }
-  const statementRow = row(page, /SUPERMERCADO FICTICIO/)
+  const statementRow = row(page, /SUPERMERCADO FICTICIO/i)
   await expect(statementRow).toHaveCount(1)
   await expect(statementRow).not.toContainText(PENDING)
 
@@ -124,8 +124,8 @@ test('a statement confirms one; the one it lacks is to review and can be discard
 
 test('the Summary says how much of the month is still without a statement', async ({ page }) => {
   await page.goto(`/?month=${MONTH}`)
-  // RD$ 845 + RD$ 1,230 + RD$ 990
-  await expect(page.getByTestId('provisional-total').first()).toHaveText(
-    t('summary.provisional', { amount: 'RD$ 3,065' }),
+  // RD$ 845 + RD$ 1,230 + RD$ 990, on the freshness line at the end.
+  await expect(page.getByTestId('coverage-pill')).toContainText(
+    t('home.calm.fresh.provisional', { amount: 'RD$ 3,065' }),
   )
 })

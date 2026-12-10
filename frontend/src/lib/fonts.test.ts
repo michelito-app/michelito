@@ -6,9 +6,10 @@ describe('requestFonts', () => {
     const load = vi.fn((_face: string) => Promise.resolve([]))
     requestFonts({ load })
     const asked = load.mock.calls.map(([face]) => face)
-    expect(asked).toContain('400 1em Barlow')
+    expect(asked).toContain('400 1em Lato')
+    expect(asked).toContain('900 1em Lato')
     expect(asked).toContain('800 1em "Barlow Condensed"')
-    expect(asked).toHaveLength(7)
+    expect(asked).toHaveLength(4)
   })
 
   it('a face that fails to load leaves no rejection behind', async () => {

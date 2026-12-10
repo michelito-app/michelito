@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 import { literal, t } from './text'
 
 // The `--household` server of tests/e2e_server.py (made-up data and providers): a made-up
@@ -51,10 +51,12 @@ async function undoInLog(page: Page, search: string, subject: string, after: str
 
 test('groups go housing, loans, utilities; the provider joins its names', async ({ page }) => {
   await page.goto('/recurring')
+  // "Coming up" leads; the group cards follow in API order.
   const titles = page.getByRole('main').getByRole('heading', { level: 2 })
-  await expect(titles.nth(0)).toHaveText(literal(HOUSING, { start: true }))
-  await expect(titles.nth(1)).toHaveText(literal(t('recurring.group.loans'), { start: true }))
-  await expect(titles.nth(2)).toHaveText(literal(t('recurring.group.utilities'), { start: true }))
+  await expect(titles.nth(0)).toHaveText(t('recurring.comingUp'))
+  await expect(titles.nth(1)).toHaveText(literal(HOUSING, { start: true }))
+  await expect(titles.nth(2)).toHaveText(literal(t('recurring.group.loans'), { start: true }))
+  await expect(titles.nth(3)).toHaveText(literal(t('recurring.group.utilities'), { start: true }))
   const phone = row(page, PHONE)
   await expect(phone).toContainText(includes('TELFIC IBANKING, TELFIC P, TELFIC PAGO, TELFIC WB'))
   await expect(phone).toContainText(t('recurring.badge.variable'))
@@ -124,7 +126,7 @@ test('"It is recurring…" from the detail marks a loose charge and takes it to 
 }) => {
   await page.goto('/transactions?month=2026-01')
   const list = page.getByRole('region', { name: TRANSACTION_LIST })
-  await list.getByRole('button', { name: new RegExp(INSURANCE) }).click()
+  await list.getByRole('button', { name: new RegExp(INSURANCE, 'i') }).click()
   const section = page
     .getByRole('complementary')
     .getByRole('region', { name: t('transactions.recurring.title') })
@@ -153,7 +155,7 @@ test('"It is recurring…" from the detail marks a loose charge and takes it to 
 test("the detail of a provider's payment says it is already recurring", async ({ page }) => {
   await page.goto('/transactions?month=2026-01')
   const list = page.getByRole('region', { name: TRANSACTION_LIST })
-  await list.getByRole('button', { name: /TELFIC IBANKING/ }).click()
+  await list.getByRole('button', { name: /TELFIC IBANKING/i }).click()
   const section = page
     .getByRole('complementary')
     .getByRole('region', { name: t('transactions.recurring.title') })
@@ -168,7 +170,9 @@ test('at 390 px Recurring does not scroll sideways and touch targets are 44 px',
 }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/recurring')
-  await expect(page.getByRole('heading', { level: 1, name: t('recurring.title') })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(
+    t('recurring.headline', { amount: '' }).split(' ')[0],
+  )
   const actions = await openActions(page, PHONE)
   await actions.getByRole('button', { name: t('recurring.actions.join') }).click()
   const overflow = await page.evaluate(

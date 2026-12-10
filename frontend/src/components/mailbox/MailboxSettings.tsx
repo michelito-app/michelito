@@ -21,6 +21,7 @@ import {
   withoutOutcome,
 } from '@/lib/mailbox'
 import { cn } from '@/lib/utils'
+import { SECTION_TITLE } from '@/components/ui/surfaces'
 
 const SECTION_ID = 'mailbox'
 const LINK = cn('inline-flex min-h-11 items-center text-sm font-semibold text-primary underline-offset-4 hover:underline', FOCUS)
@@ -85,7 +86,7 @@ function Section({ children }: { children: ReactNode }) {
   return (
     <section id={SECTION_ID} aria-labelledby="settings-mailbox" className="flex scroll-mt-20 flex-col gap-4">
       <div className="flex flex-col gap-1">
-        <h2 id="settings-mailbox" className="text-lg font-semibold">
+        <h2 id="settings-mailbox" className={SECTION_TITLE}>
           {t('mailbox.title')}
         </h2>
         <p className="text-sm text-muted-foreground">{t('mailbox.lead')}</p>
@@ -102,7 +103,7 @@ function NoticeLine({ notice }: { notice: Notice }) {
   return (
     <p
       role={notice.good ? 'status' : 'alert'}
-      className={cn('rounded-xl px-4 py-3 text-sm', notice.good ? 'bg-muted text-ink-2' : 'bg-destructive/10 text-destructive')}
+      className={cn('rounded-tile px-4 py-3 text-sm', notice.good ? 'bg-good-soft text-good-ink' : 'bg-over-soft text-over-ink')}
     >
       {notice.text}
     </p>
@@ -190,7 +191,7 @@ function Connected({ status, reconnect, failed, onNotice }: ConnectedProps) {
         )}
       </div>
       {reconnect && (
-        <div role="alert" className="flex flex-col gap-2 rounded-xl bg-destructive/10 px-4 py-3">
+        <div role="alert" className="flex flex-col gap-2 rounded-tile bg-over-soft px-4 py-3">
           <p className="flex items-start gap-1.5 text-sm font-semibold text-destructive">
             <AlertTriangle size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
             {t('mailbox.reconnect.title')}
@@ -210,7 +211,7 @@ function Connected({ status, reconnect, failed, onNotice }: ConnectedProps) {
         <p className="text-xs text-muted-foreground">{t('mailbox.hourly')}</p>
       </div>
       {asking ? (
-        <div role="alertdialog" aria-label={t('mailbox.disconnect')} className="flex flex-col gap-2 rounded-xl bg-muted px-3 py-3">
+        <div role="alertdialog" aria-label={t('mailbox.disconnect')} className="flex flex-col gap-2 rounded-tile bg-ground px-3 py-3">
           <p className="text-sm text-ink-2">{t('mailbox.disconnectLead')}</p>
           <div className="flex flex-col gap-2 sm:flex-row">
             <Button variant="destructive" className="h-11 px-4" disabled={busy} onClick={() => void leave()}>
@@ -224,7 +225,7 @@ function Connected({ status, reconnect, failed, onNotice }: ConnectedProps) {
       ) : (
         <div className="flex flex-col gap-2 sm:flex-row">
           {!reconnect && (
-            <Button variant="outline" className="h-11 px-4" disabled={busy || status.syncing} onClick={() => void readNow()}>
+            <Button variant="secondary" className="h-11 px-4" disabled={busy || status.syncing} onClick={() => void readNow()}>
               <RefreshCw size={16} aria-hidden="true" />
               {t('mailbox.syncNow')}
             </Button>

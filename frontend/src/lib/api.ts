@@ -851,6 +851,19 @@ export interface ReviewItem {
   plan_id?: number | null // installment off script: the plan the charge looks like
   loan_id?: number | null // loan difference: the loan whose statement disagrees
   installment_number?: number | null // ... and the installment it would be (null: none)
+  // Unusual income: the outgoing transaction in the other currency that makes it look like a
+  // currency exchange, and the RD$ per US$ the two imply ("63.7000"); null when there is none.
+  exchange_with?: LinkedTx | null
+  exchange_rate?: string | null
+}
+
+/** "It is a currency exchange" (POST /api/review/unusual_income/{fp}/exchange): the exchange
+ * made with the other leg (null when it was marked alone) and the change-log entry that undoes
+ * it (POST /api/log/{id}/undo). */
+export interface ExchangeAnswer {
+  fingerprint: string
+  exchange_id: number | null
+  log_id: number | null
 }
 
 export interface ReviewMark {
@@ -1037,6 +1050,9 @@ export interface RecurringItem {
   provider: boolean // a provider from the list
   extras_year_cents: number // loans: extra payments of the year, in the charge's currency
   group_key: string // stable key of the group ('' for installments)
+  // The next charge (ISO), an estimate: the last one plus its period on its usual day, never
+  // before today; null unless the series is active.
+  next_day: string | null
 }
 
 export interface GroupTotal {

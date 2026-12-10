@@ -6,6 +6,9 @@ export const common = {
   'common.save': 'Guardar',
   'common.close': 'Cerrar',
   'common.retry': 'Reintentar',
+  // The note after a one-tap action («Already paid»).
+  'common.toast.undo': 'Deshacer',
+  'common.toast.dismiss': 'Cerrar el aviso',
   'common.loadError': 'No se pudo cargar {what}.',
   // No connection: a request that got no answer, the banner while the app is open, the screen
   // when it opens without signal, and a change that could not be saved.

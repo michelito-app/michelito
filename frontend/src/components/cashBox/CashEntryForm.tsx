@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { Action, FIELD, Failure } from '@/components/transactions/linkParts'
+import { Action, Failure } from '@/components/transactions/linkParts'
 import { t } from '@/i18n'
 import type {
   CashBox,
@@ -40,6 +40,7 @@ import {
   useChangeCashBox,
 } from '@/lib/queries'
 import { cn } from '@/lib/utils'
+import { INPUT } from '@/components/ui/surfaces'
 
 /** The category proposed unless another is chosen (the same the server sets). */
 const DEFAULT_KEY: Record<CashEntryKind, string | null> = {
@@ -153,7 +154,7 @@ export function CashEntryForm({
   return (
     <section
       aria-label={title}
-      className="flex flex-col gap-3 rounded-xl border border-border px-3.5 py-3"
+      className="flex flex-col gap-3 rounded-tile bg-ground px-3.5 py-3"
     >
       {!untitled && <h3 className="text-sm font-semibold">{title}</h3>}
       {(switchable || schedule === 'new') && (
@@ -167,7 +168,7 @@ export function CashEntryForm({
         <label className={LABEL}>
           {t('cashBox.form.amount')}
           <input
-            className={FIELD}
+            className={INPUT}
             inputMode="decimal"
             autoComplete="off"
             value={draft.amount}
@@ -178,7 +179,7 @@ export function CashEntryForm({
         <label className={LABEL}>
           {t('cashBox.form.currency')}
           <select
-            className={FIELD}
+            className={INPUT}
             aria-label={t('cashBox.form.currency')}
             value={draft.currency}
             onChange={(event) => patch({ currency: event.target.value as CashCurrency })}
@@ -191,7 +192,7 @@ export function CashEntryForm({
           <label className={cn(LABEL, 'min-[420px]:col-span-2')}>
             {t('cashBox.form.concept')}
             <input
-              className={FIELD}
+              className={INPUT}
               list={listId}
               autoComplete="off"
               maxLength={CONCEPT_MAX * 2}
@@ -212,7 +213,7 @@ export function CashEntryForm({
             type="date"
             min={FIRST_DAY}
             max={scheduling ? undefined : lastDay(today)}
-            className={FIELD}
+            className={INPUT}
             value={draft.day}
             onChange={(event) => patch({ day: event.target.value })}
           />
@@ -221,7 +222,7 @@ export function CashEntryForm({
           <label className={LABEL}>
             {t('cashBox.form.category')}
             <select
-              className={FIELD}
+              className={INPUT}
               aria-label={t('cashBox.form.category')}
               value={draft.categoryId ?? fallback?.id ?? ''}
               onChange={(event) => patch({ categoryId: Number(event.target.value) })}
@@ -239,7 +240,7 @@ export function CashEntryForm({
         <label className={LABEL}>
           {current === 'income' ? t('cashBox.form.noteIncome') : t('cashBox.form.note')}
           <input
-            className={FIELD}
+            className={INPUT}
             maxLength={500}
             value={draft.note}
             onChange={(event) => patch({ note: event.target.value })}
@@ -266,13 +267,13 @@ export function CashEntryForm({
       {after !== null && (
         <p
           data-testid="cash-box-would-be-negative"
-          className="rounded-lg bg-up-soft px-3 py-2 text-[13px] text-up-ink"
+          className="rounded-tile bg-over-soft px-3 py-2 text-[13px] text-over-ink"
         >
           {wouldBeNegative(draft.currency, after)}
         </p>
       )}
       {error && (
-        <p role="alert" className="text-[13px] text-up-ink">
+        <p role="alert" className="text-[13px] text-over-ink">
           {error}
         </p>
       )}
@@ -313,7 +314,7 @@ function KindSwitch({ scheduling, value, onChange }: KindSwitchProps) {
     <div
       role="radiogroup"
       aria-label={scheduling ? t('cashBox.schedule.kindLabel') : t('cashBox.kind.label')}
-      className="grid grid-cols-2 gap-1 rounded-xl bg-muted p-1"
+      className="grid grid-cols-2 gap-1 rounded-tile bg-ground p-1"
     >
       {(['expense', 'income'] as const).map((kind) => (
         <button
@@ -323,8 +324,8 @@ function KindSwitch({ scheduling, value, onChange }: KindSwitchProps) {
           aria-checked={value === kind}
           onClick={() => onChange(kind)}
           className={cn(
-            'min-h-11 rounded-lg px-3 text-sm font-semibold',
-            value === kind ? 'bg-card text-foreground shadow-sm' : 'text-ink-2',
+            'min-h-11 rounded-full px-3 text-sm font-semibold',
+            value === kind ? 'bg-card text-ink shadow-control' : 'text-ink-2',
           )}
         >
           {labels[kind]}
@@ -345,7 +346,7 @@ function RepeatFields({ draft, patch }: RepeatFieldsProps) {
       <label className={LABEL}>
         {t('cashBox.form.frequency')}
         <select
-          className={FIELD}
+          className={INPUT}
           aria-label={t('cashBox.form.frequency')}
           value={draft.frequency}
           onChange={(event) => patch({ frequency: event.target.value as Frequency })}
@@ -360,7 +361,7 @@ function RepeatFields({ draft, patch }: RepeatFieldsProps) {
       <label className={LABEL}>
         {t('cashBox.form.ends')}
         <select
-          className={FIELD}
+          className={INPUT}
           aria-label={t('cashBox.form.ends')}
           value={draft.endMode}
           onChange={(event) => patch({ endMode: event.target.value as EndMode })}
@@ -376,7 +377,7 @@ function RepeatFields({ draft, patch }: RepeatFieldsProps) {
           <input
             type="date"
             min={draft.day}
-            className={FIELD}
+            className={INPUT}
             value={draft.endDay}
             onChange={(event) => patch({ endDay: event.target.value })}
           />
@@ -386,7 +387,7 @@ function RepeatFields({ draft, patch }: RepeatFieldsProps) {
         <label className={LABEL}>
           {t('cashBox.form.times')}
           <input
-            className={FIELD}
+            className={INPUT}
             inputMode="numeric"
             max={MAX_TIMES}
             value={draft.times}

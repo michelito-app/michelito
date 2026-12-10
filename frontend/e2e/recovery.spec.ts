@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 import { t } from './text'
 
 // The phone loses the network for a moment and comes back from the background with old figures:

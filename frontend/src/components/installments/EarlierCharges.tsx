@@ -27,7 +27,7 @@ export function EarlierCharges({ draft, checked, numbers, onChange }: EarlierCha
         {t('installments.form.found', { count: draft.earlier.length })}
       </legend>
       <p className="-mt-1 text-xs text-muted-foreground">{t('installments.form.foundHint')}</p>
-      <ul className="flex flex-col divide-y divide-border rounded-xl border border-border">
+      <ul className="flex flex-col divide-y divide-line rounded-tile bg-ground">
         {draft.earlier.map((charge) => {
           const number = numbers.earlier.get(charge.fingerprint)
           const on = number !== undefined

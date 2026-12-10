@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
-import { FIELD } from '@/components/transactions/linkParts'
 import { COUNT_MAX, COUNT_MIN, NAME_MAX } from '@/lib/installments'
 import { cn } from '@/lib/utils'
+import { INPUT } from '@/components/ui/surfaces'
 
 /** A labelled field of the installment forms. */
 export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
@@ -31,7 +31,7 @@ export function NumberInput({ value, onChange, min = COUNT_MIN, max = COUNT_MAX 
       step={1}
       value={value}
       onChange={(event) => onChange(event.target.value)}
-      className={cn(FIELD, 'tabular-nums')}
+      className={cn(INPUT, 'tabular-nums')}
     />
   )
 }
@@ -43,7 +43,7 @@ export function NameInput({ value, onChange }: { value: string; onChange: (value
       value={value}
       maxLength={NAME_MAX}
       onChange={(event) => onChange(event.target.value)}
-      className={cn(FIELD, 'h-10 border-dashed text-base md:text-[13px] text-ink-2')}
+      className={cn(INPUT, 'h-10 border-dashed text-base md:text-[13px] text-ink-2')}
     />
   )
 }
@@ -51,7 +51,7 @@ export function NameInput({ value, onChange }: { value: string; onChange: (value
 /** A message of the form: what to fix, or why saving failed. */
 export function FormAlert({ children }: { children: ReactNode }) {
   return (
-    <p role="alert" className="text-[13px] text-up-ink">
+    <p role="alert" className="text-[13px] text-over-ink">
       {children}
     </p>
   )

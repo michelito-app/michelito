@@ -24,7 +24,6 @@ import type {
   ShareBody,
   SplitLine,
   SplitMode,
-  Total,
 } from './sharedApi'
 
 /** The user is "You"; anyone else, by name. */
@@ -78,21 +77,6 @@ export function groupBalanceText(balance: readonly CurrencyCents[]): string {
         : t('shared.balance.youOweGroup', { amount })
     })
     .join(' · ')
-}
-
-/** The home's net lines: "Owed to you RD$ X · You owe RD$ Y", RD$ first and one line per extra
- * currency; none when everything is settled. */
-export function totalsLines(totals: readonly Total[]): string[] {
-  const order = (currency: string) => (currency === 'DOP' ? 0 : 1)
-  return [...totals]
-    .filter((total) => total.owed_to_me_cents !== 0 || total.i_owe_cents !== 0)
-    .sort((a, b) => order(a.currency) - order(b.currency) || a.currency.localeCompare(b.currency))
-    .map((total) =>
-      t('shared.totals.line', {
-        owed: formatMoney(total.owed_to_me_cents, total.currency),
-        owe: formatMoney(total.i_owe_cents, total.currency),
-      }),
-    )
 }
 
 /** A group's two sides as signed parts: what people owe the user (positive) and what the user

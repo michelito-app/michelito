@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 import { escapeRegExp, literal, t } from './text'
 
 // Made-up data from tests/e2e_server.py (`_link_pending`): a gift "I paid for someone else"

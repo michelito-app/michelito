@@ -1,4 +1,4 @@
-import { expect, test, type Browser, type Page, type TestInfo } from '@playwright/test'
+import { expect, test, type Browser, type Page, type TestInfo } from './fixtures'
 import { readFileSync } from 'node:fs'
 import { codeIn, emailsTo, invite, markOwner, syntheticPdfs } from './hostedServer'
 import { literal, t } from './text'

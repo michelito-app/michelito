@@ -3,6 +3,8 @@ import { useEffect, useId, useRef } from 'react'
 import { Link } from 'react-router'
 import { FOCUS, ROW_DIVIDER } from '@/components/summary/styles'
 import { BottomSheet } from '@/components/ui/bottom-sheet'
+import { BUTTON_QUIET } from '@/components/calm/styles'
+import { LIST_TITLE, WATCH_PANEL } from '@/components/ui/surfaces'
 import { t } from '@/i18n'
 import type { Investment, InvestmentStatus } from '@/lib/api'
 import {
@@ -19,14 +21,11 @@ import { useIsMobile } from '@/lib/useMobile'
 import { cn } from '@/lib/utils'
 
 const STATUS_CLASS: Record<InvestmentStatus, string> = {
-  active: 'text-foreground',
-  closed: 'text-down',
-  written_off: 'text-muted-foreground',
+  active: 'bg-chip text-chip-ink',
+  closed: 'bg-good-soft text-good-ink',
+  written_off: 'bg-watch-soft text-watch-ink',
 }
 
-const MANAGE =
-  'inline-flex min-h-11 items-center rounded-xl border border-input bg-card px-4 text-sm font-semibold text-ink-2 no-underline hover:bg-muted'
-const LIST_TITLE = 'text-xs font-semibold tracking-[0.04em] text-muted-foreground uppercase'
 
 interface InvestmentRowProps {
   investment: Investment
@@ -74,24 +73,24 @@ export function InvestmentRow({
         aria-controls={expanded ? `${ids}-detail` : undefined}
         onClick={onToggle}
         className={cn(
-          '-mx-2 flex w-[calc(100%+1rem)] min-w-0 items-center gap-3 rounded-md px-2 py-3 text-left transition-colors hover:bg-muted/60',
+          '-mx-2 flex w-[calc(100%+1rem)] min-w-0 items-center gap-3 rounded-tile px-2 py-3 text-left transition-colors hover:bg-ground',
           FOCUS,
         )}
       >
         <span className="flex min-w-0 flex-1 flex-col gap-1">
           <span className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3">
-            <span className="min-w-0 truncate text-sm font-semibold">{investment.title}</span>
+            <span className="min-w-0 truncate text-[15px] font-bold text-ink">{investment.title}</span>
             <span
               data-testid="investment-status"
               className={cn(
-                'ml-auto text-sm font-semibold whitespace-nowrap',
+                'ml-auto rounded-full px-[9px] py-0.5 text-[12.5px] font-bold whitespace-nowrap',
                 STATUS_CLASS[investment.status],
               )}
             >
               {STATUS_LABELS[investment.status]}
             </span>
           </span>
-          <span className="text-[13px] break-words text-muted-foreground">
+          <span className="text-[13px] break-words text-ink-soft">
             {investmentMeta(investment)}
           </span>
           <dl
@@ -100,8 +99,8 @@ export function InvestmentRow({
           >
             {stats.map((stat) => (
               <div key={stat.key} className="flex min-w-0 flex-col">
-                <dt className="text-[11.5px] text-muted-foreground">{stat.label}</dt>
-                <dd className="text-[13px] font-semibold break-words tabular-nums">
+                <dt className="text-[12px] text-ink-soft">{stat.label}</dt>
+                <dd className="text-[13px] font-bold break-words text-ink tabular-nums">
                   {stat.value}
                 </dd>
               </div>
@@ -112,7 +111,7 @@ export function InvestmentRow({
           size={16}
           aria-hidden="true"
           className={cn(
-            'shrink-0 text-muted-foreground transition-transform',
+            'shrink-0 text-ink-soft transition-transform',
             expanded && 'rotate-180',
           )}
         />
@@ -129,15 +128,15 @@ export function InvestmentRow({
             <dl className="grid grid-cols-2 gap-x-3 gap-y-2">
               {stats.map((stat) => (
                 <div key={stat.key} className="flex min-w-0 flex-col">
-                  <dt className="text-[11.5px] text-muted-foreground">{stat.label}</dt>
-                  <dd className="text-[15px] font-semibold break-words tabular-nums">
+                  <dt className="text-[12px] text-ink-soft">{stat.label}</dt>
+                  <dd className="text-[15px] font-bold break-words text-ink tabular-nums">
                     {stat.value}
                   </dd>
                 </div>
               ))}
             </dl>
             <Details investment={investment} />
-            <Manage investment={investment} from={from} />
+            <Manage investment={investment} from={from} inSheet />
           </div>
         </BottomSheet>
       )}
@@ -145,14 +144,16 @@ export function InvestmentRow({
   )
 }
 
-function Manage({ investment, from }: { investment: Investment; from: string }) {
+/** `inSheet`: the link takes the sheet's history entry instead of leaving it behind. */
+function Manage({ investment, from, inSheet = false }: { investment: Investment; from: string; inSheet?: boolean }) {
   return (
     <div>
       <Link
         to={linkPagePath(investment.first_fingerprint)}
         state={{ from }}
+        replace={inSheet}
         aria-label={t('investments.row.manageLabel', { title: investment.title })}
-        className={cn(MANAGE, FOCUS)}
+        className={BUTTON_QUIET}
       >
         {t('investments.row.manage')}
       </Link>
@@ -170,7 +171,7 @@ function Details({ investment }: { investment: Investment }) {
       {[excess, warning].map(
         (text) =>
           text && (
-            <p key={text} className="rounded-lg bg-up-soft px-3 py-2 text-[13px] text-up-ink">
+            <p key={text} className={WATCH_PANEL}>
               {text}
             </p>
           ),
@@ -188,7 +189,7 @@ function Details({ investment }: { investment: Investment }) {
       >
         <h3 className={LIST_TITLE}>{t('investments.row.credits')}</h3>
         {credits.length === 0 ? (
-          <p className="text-[13px] text-muted-foreground">{t('investments.row.noCredits')}</p>
+          <p className="text-[13px] text-ink-soft">{t('investments.row.noCredits')}</p>
         ) : (
           <EntryList entries={credits} />
         )}
@@ -203,15 +204,15 @@ function EntryList({ entries }: { entries: Investment['entries'] }) {
       {entries.map((e) => (
         <li key={e.fingerprint} className="flex flex-col text-[13px]">
           <span className="flex flex-wrap items-baseline justify-between gap-x-3">
-            <span className="min-w-0 font-semibold break-words">
+            <span className="min-w-0 font-bold break-words text-ink">
               {e.merchant}{' '}
-              <span className="font-normal text-muted-foreground">({shortDay(e.day)})</span>
+              <span className="font-normal text-ink-soft">({shortDay(e.day)})</span>
             </span>
-            <span className="ml-auto font-semibold whitespace-nowrap tabular-nums">
+            <span className="ml-auto font-extrabold whitespace-nowrap text-ink tabular-nums">
               {formatMoney(e.amount_cents, e.currency)}
             </span>
           </span>
-          <span className="break-words text-muted-foreground">
+          <span className="break-words text-ink-soft">
             {entryRole(e)} · {e.account_label}
             {!e.counted && t('investments.row.notCounted')}
           </span>

@@ -51,7 +51,7 @@ export function PasswordPrompt({ job, onTried }: PasswordPromptProps) {
       aria-labelledby={`${id}-title`}
       className={cn(PANEL, 'flex flex-col gap-3 px-5 py-4')}
     >
-      <h2 id={`${id}-title`} className="text-[17px] font-[650] tracking-tight">
+      <h2 id={`${id}-title`} className="text-[16px] font-extrabold text-ink">
         {t('onboarding.password.title')}
       </h2>
       <p className="text-sm text-ink-2">{t('onboarding.password.lead')}</p>
@@ -78,7 +78,7 @@ export function PasswordPrompt({ job, onTried }: PasswordPromptProps) {
             id={`${id}-bank`}
             value={bank}
             onChange={(event) => setBank(event.target.value as SupportedBank)}
-            className={cn('h-11 rounded-lg border border-input bg-card px-2 text-base md:text-sm', FOCUS)}
+            className={cn('h-11 rounded-tile border border-border bg-card px-2 text-base md:text-sm', FOCUS)}
           >
             {SUPPORTED_BANKS.map((key) => (
               <option key={key} value={key}>

@@ -14,11 +14,32 @@ export const transactions = {
   'transactions.kind.thirdParty': 'A terceros',
   'transactions.dayLabel': '{weekday} {day} de {month}',
   'transactions.dayLabelYear': '{weekday} {day} de {month} de {year}',
-  // Phone list day headers.
+  // The label over each day's card (shown in capitals): "Ayer · jue 19", "sáb 14".
   'transactions.day.today': 'Hoy',
   'transactions.day.yesterday': 'Ayer',
-  'transactions.day.short': '{weekday} {day} {month}',
-  'transactions.day.shortYear': '{weekday} {day} {month} {year}',
+  'transactions.day.weekday': '{weekday} {day}',
+  'transactions.day.relative': '{when} · {day}',
+  'transactions.day.withYear': '{day} {month} {year}',
+  // The calm headline and the sentence under it.
+  'transactions.headline.inProgress': '{month}, hasta hoy',
+  'transactions.sentence.count': {
+    one: '{count} movimiento.',
+    other: '{count} movimientos.',
+  },
+  'transactions.sentence.both': 'Gastaste {spent} y entraron {income}.',
+  'transactions.sentence.spent': 'Gastaste {spent}.',
+  'transactions.sentence.income': 'Entraron {income}.',
+  'transactions.sentence.unconverted': 'Además, {amount} sin tasa.',
+  // A row's pending question, on its own line under it.
+  'transactions.question.oneOff': '¿Gasto único?',
+  'transactions.question.exchange': '¿Cambio de moneda?',
+  'transactions.question.investment': '¿Inversión?',
+  'transactions.badge.new': 'nuevo',
+  // The quick chips over the list.
+  'transactions.quick.review': 'Por revisar · {count}',
+  'transactions.quick.new': 'Nuevos · {count}',
+  'transactions.quick.emptyNew': 'Ya viste todo lo nuevo.',
+  'transactions.quick.emptyReview': 'Nada por revisar en este mes.',
   'transactions.history': {
     one: '{count} compra en {year}',
     other: '{count} compras en {year}',
@@ -62,7 +83,7 @@ export const transactions = {
   'transactions.filters.searchPlaceholder': 'Buscar comercio o descripción',
   'transactions.filters.clearSearch': 'Borrar búsqueda',
   // The search scope switch: the open month or the whole history.
-  'transactions.filters.scope': 'Buscar en',
+  'transactions.filters.scope': 'Mostrar',
   'transactions.filters.scopeMonth': 'Este mes',
   'transactions.filters.scopeAll': 'Todo',
   // Forms
@@ -179,7 +200,6 @@ export const transactions = {
   'transactions.all.more': 'Ver más',
   'transactions.all.loadingMore': 'Cargando…',
   'transactions.all.capped': 'Se muestran los {shown} más recientes: precisa la búsqueda para ver los demás.',
-  'transactions.all.scope': 'En {scope}',
   'transactions.detail.showMonth': 'Ver en su mes',
   'transactions.noStatements': 'Todavía no hay estados. Corre {command}.',
   'transactions.loading': 'Cargando las transacciones',

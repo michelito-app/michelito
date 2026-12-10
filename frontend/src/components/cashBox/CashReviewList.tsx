@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { ROW_DIVIDER } from '@/components/summary/styles'
-import { Action, FIELD, Failure } from '@/components/transactions/linkParts'
+import { Action, Failure } from '@/components/transactions/linkParts'
 import { t } from '@/i18n'
 import type { CashBox, CashOccurrence } from '@/lib/api'
 import { cashReviewCount, occurrenceMeta, occurrenceQuestion } from '@/lib/cashBox'
@@ -9,6 +9,7 @@ import { parseCents } from '@/lib/links'
 import { useChangeCashBox } from '@/lib/queries'
 import { cn } from '@/lib/utils'
 import { ReconcileForm } from './ReconcileForm'
+import { INPUT } from '@/components/ui/surfaces'
 
 /** The cash part of "To review": each scheduled occurrence with its answers, and the monthly
  * "how much cash do you have?". */
@@ -23,7 +24,7 @@ export function CashReviewList({ box }: { box: CashBox }) {
       {box.reconcile_due && (
         <li className={cn(ROW_DIVIDER, 'flex flex-col gap-2 py-2')}>
           <div className="flex items-center gap-2">
-            <Badge className="border border-up/30 bg-up-soft text-up-ink">
+            <Badge className="bg-over-soft text-over-ink">
               {t('cashBox.title')}
             </Badge>
             <span className="min-w-0 flex-1 text-sm font-semibold">
@@ -67,7 +68,7 @@ function OccurrenceRow({ item }: { item: CashOccurrence }) {
   return (
     <li data-testid="cash-occurrence" className={cn(ROW_DIVIDER, 'flex flex-col gap-1.5 py-2')}>
       <div className="flex items-center gap-2">
-        <Badge className="border border-up/30 bg-up-soft text-up-ink">{t('cashBox.title')}</Badge>
+        <Badge className="bg-over-soft text-over-ink">{t('cashBox.title')}</Badge>
         <span className="min-w-0 flex-1 text-sm font-semibold break-words">
           {occurrenceQuestion(item)}
         </span>
@@ -96,7 +97,7 @@ function OccurrenceRow({ item }: { item: CashOccurrence }) {
           <label className="flex min-w-0 flex-col gap-1.5 text-[13px] font-semibold text-ink-2">
             {t('cashBox.review.amountLabel', { concept: item.concept })}
             <input
-              className={FIELD}
+              className={INPUT}
               inputMode="decimal"
               autoComplete="off"
               value={other}
@@ -113,7 +114,7 @@ function OccurrenceRow({ item }: { item: CashOccurrence }) {
         </div>
       )}
       {error && (
-        <p role="alert" className="text-[13px] text-up-ink">
+        <p role="alert" className="text-[13px] text-over-ink">
           {error}
         </p>
       )}

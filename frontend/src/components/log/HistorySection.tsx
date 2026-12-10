@@ -19,13 +19,13 @@ export function HistorySection({ fingerprint }: HistorySectionProps) {
   return (
     <section aria-labelledby={`${fingerprint}-history`} className="flex min-w-0 flex-col gap-1">
       {hint && (
-        <p className="mb-2 rounded-[10px] border border-dashed border-primary/40 px-3 py-2.5 text-[13px] text-ink-2">
+        <p className="mb-2 rounded-tile bg-chip px-3 py-2.5 text-[13px] text-chip-ink">
           {hintText(hint)}
         </p>
       )}
       <h3
         id={`${fingerprint}-history`}
-        className="text-xs font-semibold tracking-[0.04em] text-muted-foreground uppercase"
+        className="text-[13px] font-bold text-ink-soft"
       >
         {t('log.history.title')}
       </h3>
@@ -41,7 +41,7 @@ export function HistorySection({ fingerprint }: HistorySectionProps) {
       <Link
         to="/log"
         className={cn(
-          '-mx-2 flex min-h-11 items-center self-start rounded-md px-2 text-[13px] font-semibold text-primary no-underline hover:bg-muted/60',
+          '-mx-2 flex min-h-11 items-center self-start rounded-full px-2 text-[13px] font-semibold text-primary no-underline hover:bg-chip',
           FOCUS,
         )}
       >

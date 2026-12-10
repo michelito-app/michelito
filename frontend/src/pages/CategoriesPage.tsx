@@ -14,13 +14,14 @@ import type { Category } from '@/lib/api'
 import { countText, GROUPS, isLinkOnly } from '@/lib/categories'
 import { useCategories, useUpdateCategory } from '@/lib/queries'
 import { cn } from '@/lib/utils'
+import { PAGE_SUB, PAGE_TITLE } from '@/components/ui/surfaces'
 
 type Open =
   | { dialog: 'new' }
   | { dialog: 'edit' | 'keywords' | 'delete'; category: Category }
   | null
 
-const ACTION = 'h-11 rounded-xl px-3 text-[13px] font-semibold'
+const ACTION = 'h-11 rounded-full px-3 text-[13px] font-bold'
 
 /** Categories screen: by kind, with each one's colour, how many transactions it has this year
  * and its keywords. Create, rename, recolour, hide and delete (the user's own). */
@@ -45,8 +46,8 @@ export function CategoriesPage() {
     <>
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-col gap-1">
-          <h1 className="text-[26px] font-bold tracking-[-0.02em] sm:text-[30px]">{t('categories.title')}</h1>
-          <p className="text-[13px] text-muted-foreground">
+          <h1 className={PAGE_TITLE}>{t('categories.title')}</h1>
+          <p className={PAGE_SUB}>
             {t('categories.subtitle')}
           </p>
         </div>
@@ -136,7 +137,7 @@ function CategoryRow({ category, onOpen }: CategoryRowProps) {
       </div>
       <div className="flex flex-wrap gap-1.5">
         <Button
-          variant="outline"
+          variant="secondary"
           className={ACTION}
           aria-label={t('categories.editNamed', { name: category.name })}
           onClick={() => onOpen('edit')}
@@ -145,7 +146,7 @@ function CategoryRow({ category, onOpen }: CategoryRowProps) {
         </Button>
         {!isLinkOnly(category) && (
           <Button
-            variant="outline"
+            variant="secondary"
             className={ACTION}
             aria-label={t('categories.keywordsOf', { name: category.name })}
             onClick={() => onOpen('keywords')}
@@ -154,7 +155,7 @@ function CategoryRow({ category, onOpen }: CategoryRowProps) {
           </Button>
         )}
         <Button
-          variant="outline"
+          variant="secondary"
           className={ACTION}
           aria-label={t(category.hidden ? 'categories.showNamed' : 'categories.hideNamed', {
             name: category.name,
@@ -166,7 +167,7 @@ function CategoryRow({ category, onOpen }: CategoryRowProps) {
         </Button>
         {!category.builtin && (
           <Button
-            variant="outline"
+            variant="secondary"
             className={ACTION}
             aria-label={t('categories.deleteNamed', { name: category.name })}
             onClick={() => onOpen('delete')}
@@ -176,7 +177,7 @@ function CategoryRow({ category, onOpen }: CategoryRowProps) {
         )}
       </div>
       {update.isError && (
-        <p role="alert" className="w-full text-[13px] text-up-ink">
+        <p role="alert" className="w-full text-[13px] text-over-ink">
           {t('categories.saveFailed', { message: update.error.message })}
         </p>
       )}
@@ -187,10 +188,10 @@ function CategoryRow({ category, onOpen }: CategoryRowProps) {
 function PageSkeleton() {
   return (
     <div aria-busy="true" aria-label={t('categories.loading')} className="flex flex-col gap-6">
-      <Skeleton className="h-9 w-56 rounded-[10px]" />
+      <Skeleton className="h-9 w-56 rounded-tile" />
       <div className="flex max-w-[960px] flex-col gap-6">
         {[0, 1].map((i) => (
-          <Skeleton key={i} className="h-48 rounded-2xl" />
+          <Skeleton key={i} className="h-48 rounded-card" />
         ))}
       </div>
     </div>

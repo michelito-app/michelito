@@ -20,6 +20,7 @@ import {
   validEmail,
 } from '@/lib/hosted'
 import { cn } from '@/lib/utils'
+import { SECTION_TITLE, TITLE } from '@/components/ui/surfaces'
 
 type Notice = { text: string; good: boolean } | null
 
@@ -37,7 +38,7 @@ export function InvitationSettings() {
   return (
     <section id="invitations" aria-labelledby="settings-invitations" className="flex scroll-mt-20 flex-col gap-4">
       <div className="flex flex-col gap-1">
-        <h2 id="settings-invitations" className="text-lg font-semibold">
+        <h2 id="settings-invitations" className={SECTION_TITLE}>
           {t('auth.invitations.title')}
         </h2>
         <p className="text-sm text-muted-foreground">{t('auth.invitations.lead')}</p>
@@ -48,14 +49,14 @@ export function InvitationSettings() {
         <p
           role={notice.good ? 'status' : 'alert'}
           className={cn(
-            'rounded-xl px-4 py-3 text-sm',
-            notice.good ? 'bg-muted text-ink-2' : 'bg-destructive/10 text-destructive',
+            'rounded-tile px-4 py-3 text-sm',
+            notice.good ? 'bg-good-soft text-good-ink' : 'bg-over-soft text-over-ink',
           )}
         >
           {notice.text}
         </p>
       )}
-      <h3 className="text-base font-semibold">{t('auth.invitations.pending')}</h3>
+      <h3 className={TITLE}>{t('auth.invitations.pending')}</h3>
       {pending.error ? (
         <LoadError what={t('auth.invitations.what')} error={pending.error} onRetry={() => void pending.refetch()} />
       ) : (
@@ -102,7 +103,7 @@ function NewLink({ onCreated }: { onCreated: () => void }) {
         </p>
       )}
       {link && (
-        <div className="flex flex-col gap-2 rounded-xl bg-secondary px-4 py-3">
+        <div className="flex flex-col gap-2 rounded-tile bg-chip px-4 py-3">
           <span id="invite-link-label" className="text-xs font-semibold text-secondary-foreground">
             {t('auth.invitations.linkLabel')}
           </span>
@@ -121,7 +122,7 @@ function NewLink({ onCreated }: { onCreated: () => void }) {
               <Share2 size={16} aria-hidden="true" />
               {t('auth.invitations.share')}
             </Button>
-            <Button variant="outline" className="h-11 px-4" onClick={() => void copy(link.url)}>
+            <Button variant="secondary" className="h-11 px-4" onClick={() => void copy(link.url)}>
               <Copy size={16} aria-hidden="true" />
               {copied ? t('auth.invitations.copied') : t('auth.invitations.copy')}
             </Button>
@@ -178,7 +179,7 @@ function ByEmail({ onSent }: { onSent: () => void }) {
           aria-invalid={error ? true : undefined}
           className="h-11 text-base md:text-sm"
         />
-        <Button type="submit" variant="outline" className="h-11 shrink-0 px-4" disabled={busy}>
+        <Button type="submit" variant="secondary" className="h-11 shrink-0 px-4" disabled={busy}>
           {busy ? t('auth.invitations.sending') : t('auth.invitations.sendEmail')}
         </Button>
       </div>
@@ -244,7 +245,7 @@ function PendingRow({ item, onNotice, onChanged }: { item: PendingInvitation } &
         <div
           role="alertdialog"
           aria-label={t('auth.invitations.revoke')}
-          className="flex flex-col gap-2 rounded-xl bg-muted px-3 py-3"
+          className="flex flex-col gap-2 rounded-tile bg-ground px-3 py-3"
         >
           <p className="text-sm text-ink-2">{t('auth.invitations.revokeLead')}</p>
           <div className="flex flex-col gap-2 sm:flex-row">

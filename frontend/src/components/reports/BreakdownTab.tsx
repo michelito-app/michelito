@@ -1,18 +1,21 @@
+import { CoveragePill } from '@/components/cards/CoveragePill'
+import { Headline } from '@/components/calm/Headline'
 import { LoadError } from '@/components/LoadError'
-import { ByAccount } from '@/components/summary/ByAccount'
-import { CategoryTable } from '@/components/summary/CategoryTable'
-import { InterestCard } from '@/components/summary/InterestCard'
-import { Kpis } from '@/components/summary/Kpis'
 import { MonthReading } from '@/components/summary/MonthReading'
 import { Disclosure } from '@/components/ui/disclosure'
 import { Skeleton } from '@/components/ui/skeleton'
 import { t } from '@/i18n'
-import { type AccountRef, includesCard, type Selection } from '@/lib/accountFilter'
-import type { Coverage, MonthOption } from '@/lib/api'
+import { type AccountRef, includesCard, scopeText, type Selection } from '@/lib/accountFilter'
+import type { MonthOption } from '@/lib/api'
+import { lastDay, monthName } from '@/lib/months'
 import { useSummary } from '@/lib/queries'
-import { partialNote } from '@/lib/summary'
+import { breakdownHeadline } from '@/lib/reportBreakdown'
 import { cn } from '@/lib/utils'
+import { CardsCard } from './CardsCard'
+import { CategoriesCard } from './CategoriesCard'
+import { FlowCard } from './FlowCard'
 import { InsightsSection } from './InsightsSection'
+import { SpendSources } from './SpendSources'
 
 interface BreakdownTabProps {
   month: string
@@ -21,74 +24,66 @@ interface BreakdownTabProps {
   accounts: readonly AccountRef[]
 }
 
-/** «Breakdown»: where the month's money went (where the Summary's «Flow» card leads). The
- * figures, the month's reading, the categories table, the spending by account and, folded, the
- * month's saved analysis. */
+/** «Breakdown»: the month's result in a sentence, what came in and what went out (shown even when
+ * statements are still missing, with a line that says so), where the spending comes from, the
+ * categories, the cards and accounts, the month's reading and, folded, the saved analysis. */
 export function BreakdownTab({ month, months, selection, accounts }: BreakdownTabProps) {
   const summary = useSummary(month, selection)
   const option = months.find((o) => o.month === month) ?? months[0]
+  if (summary.isError) {
+    return <LoadError what={t('summary.page.summary')} error={summary.error} onRetry={() => summary.refetch()} />
+  }
+  if (!summary.data) {
+    return (
+      <div aria-busy="true" className="flex flex-col gap-4">
+        <Skeleton className="h-28 rounded-card" />
+        <Skeleton className="h-[420px] rounded-card" />
+      </div>
+    )
+  }
+  const data = summary.data
+  const headline = breakdownHeadline(data)
+  const scope = t('months.headerScope', { last: lastDay(month), month: monthName(month), scope: scopeText(selection, accounts) })
   return (
-    <section aria-labelledby="month-detail" className="flex min-w-0 flex-col gap-6">
-      <h2 id="month-detail" className="sr-only">
-        {t('reports.month.title')}
-      </h2>
-      {summary.isError ? (
-        <LoadError what={t('summary.page.summary')} error={summary.error} onRetry={() => summary.refetch()} />
-      ) : summary.data ? (
-        <div
-          aria-busy={summary.isPlaceholderData}
-          className={cn(
-            'flex min-w-0 flex-col gap-6 transition-opacity',
-            summary.isPlaceholderData && 'opacity-60',
-          )}
-        >
-          <Kpis key={month} summary={summary.data} selection={selection} />
-          <MonthReading
-            key={`reading-${month}`}
-            month={month}
-            point={summary.data.trend.find((point) => point.month === month)}
-            whatHappened={summary.data.what_happened}
-            changes={summary.data.changes}
-            partial={summary.data.option.partial}
-            comparable={summary.data.habitual_cents !== null}
-            selection={selection}
-          />
-          <CategoryTable
-            key={`cat-${month}`}
-            month={month}
-            categories={summary.data.categories}
-            selection={selection}
-          />
-          <div className="grid items-stretch gap-6 md:grid-cols-2">
-            <ByAccount key={`acc-${month}`} accounts={summary.data.by_account} rate={summary.data.rate} />
-            {(selection === null || includesCard(selection, accounts)) && (
-              <InterestCard month={month} selection={selection} />
-            )}
-          </div>
-          <MonthNote option={summary.data.option} newest={months[0]} coverage={summary.data.coverage} />
+    <div
+      aria-busy={summary.isPlaceholderData}
+      className={cn('flex min-w-0 flex-col gap-4 transition-opacity', summary.isPlaceholderData && 'opacity-60')}
+    >
+      <Headline title={headline.title} sub={headline.sub}>
+        <div className="mt-3 flex">
+          <CoveragePill coverage={data.coverage} scope={scope} />
         </div>
-      ) : (
-        <Skeleton className="h-[420px] rounded-2xl" />
-      )}
+      </Headline>
+      <div className="grid min-w-0 items-start gap-4 lg:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-4">
+          <FlowCard key={`flow-${month}`} summary={data} selection={selection} />
+          <SpendSources key={`sources-${month}`} summary={data} selection={selection} />
+        </div>
+        <div className="flex min-w-0 flex-col gap-4">
+          <CategoriesCard key={`cat-${month}`} month={month} categories={data.categories} selection={selection} />
+          <CardsCard
+            key={`cards-${month}`}
+            month={month}
+            accounts={data.by_account}
+            rate={data.rate}
+            selection={selection}
+            withCards={selection === null || includesCard(selection, accounts)}
+          />
+        </div>
+      </div>
+      <MonthReading
+        key={`reading-${month}`}
+        month={month}
+        point={data.trend.find((point) => point.month === month)}
+        whatHappened={data.what_happened}
+        changes={data.changes}
+        partial={data.option.partial}
+        comparable={data.habitual_cents !== null}
+        selection={selection}
+      />
       <Disclosure key={`analysis-${month}`} summary={t('reports.breakdown.analysis', { label: option.label })}>
         <InsightsSection months={[option]} selection={selection} />
       </Disclosure>
-    </section>
+    </div>
   )
-}
-
-interface MonthNoteProps {
-  option: MonthOption
-  newest: MonthOption
-  coverage: Coverage[]
-}
-
-/** The month's note: incomplete (with how far each account reaches) or another in progress. */
-function MonthNote({ option, newest, coverage }: MonthNoteProps) {
-  const note = option.partial
-    ? partialNote(option.label, coverage)
-    : newest.partial && newest.month > option.month
-      ? t('summary.page.inProgress', { label: newest.label })
-      : null
-  return note ? <p className="text-[13px] text-muted-foreground">{note}</p> : null
 }

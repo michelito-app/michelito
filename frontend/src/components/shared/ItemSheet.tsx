@@ -363,6 +363,7 @@ function BankLine({ tx }: { tx: LinkedTx }) {
         </span>
         <Link
           to={`/transactions?${params.toString()}`}
+          replace
           aria-label={t('shared.detail.openLabel', { merchant: tx.merchant })}
           className={cn(
             'inline-flex min-h-11 shrink-0 items-center rounded-xl border border-border px-3.5 text-sm font-semibold text-ink-2 no-underline hover:bg-muted',

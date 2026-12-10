@@ -41,7 +41,7 @@ export function DemoBanner() {
         title={restart}
         onClick={() => setOpen('restart')}
         className={cn(
-          'inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-[10px] text-sm font-semibold hover:bg-muted/70 sm:px-3',
+          'inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-full text-sm font-semibold hover:bg-chip sm:px-3',
           FOCUS,
         )}
       >
@@ -54,7 +54,7 @@ export function DemoBanner() {
         title={feedback}
         onClick={() => setOpen('feedback')}
         className={cn(
-          'inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-[10px] border border-border bg-card/60 text-sm font-semibold text-foreground hover:bg-muted sm:px-3',
+          'inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-full border border-border bg-card/60 text-sm font-semibold text-foreground hover:bg-chip sm:px-3',
           FOCUS,
         )}
       >

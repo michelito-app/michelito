@@ -17,6 +17,8 @@ export const shell = {
   'shell.theme.dark': 'Oscuro',
 
   // Main menu.
+  // The calm header's round add button (each screen says what it adds).
+  'shell.add': 'Agregar',
   'shell.nav.label': 'Principal',
   'shell.nav.summary': 'Resumen',
   'shell.nav.budget': 'Presupuesto',

@@ -31,7 +31,7 @@ export function StatementsCard({ data }: { data: Forwarding }) {
         </h2>
         <Link
           to="/settings#automate"
-          className={cn('inline-flex min-h-11 items-center rounded-lg px-3 text-[13px] font-semibold text-primary hover:bg-muted', FOCUS)}
+          className={cn('inline-flex min-h-11 items-center rounded-full px-3 text-[13px] font-semibold text-primary hover:bg-chip', FOCUS)}
         >
           {t('forwarding.card.manage')}
         </Link>

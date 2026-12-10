@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { t } from '@/i18n'
 import { type SampleResult, importSample, isDemo, isHosted, useMode } from '@/lib/demo'
 import { cn } from '@/lib/utils'
+import { PAGE_SUB, PAGE_TITLE } from '@/components/ui/surfaces'
 
 /** Import statements. In the demo the file input is disabled (real statements are never
  * uploaded) and a sample statement is tried instead; locally statements are imported with
@@ -22,10 +23,10 @@ export function ImportPage() {
 function HostedImport({ demoUrl }: { demoUrl?: string }) {
   return (
     <div className="flex max-w-[720px] flex-col gap-4">
-      <h1 className="text-[26px] font-bold tracking-[-0.02em] sm:text-[30px]">
+      <h1 className={PAGE_TITLE}>
         {t('onboarding.upload.title')}
       </h1>
-      <p className="text-sm text-ink-2">{t('onboarding.upload.lead')}</p>
+      <p className={PAGE_SUB}>{t('onboarding.upload.lead')}</p>
       <UploadFlow demoUrl={demoUrl} />
     </div>
   )
@@ -37,8 +38,8 @@ function LocalImport() {
   const hint = useId()
   return (
     <div className="flex max-w-[720px] flex-col gap-6">
-      <h1 className="text-[26px] font-bold tracking-[-0.02em] sm:text-[30px]">{t('import.title')}</h1>
-      <section aria-label={t('import.upload.label')} className={cn(PANEL, 'flex flex-col gap-3 px-6 py-5')}>
+      <h1 className={PAGE_TITLE}>{t('import.title')}</h1>
+      <section aria-label={t('import.upload.label')} className={cn(PANEL, 'flex flex-col gap-3 p-4 sm:px-5')}>
         <label className="flex flex-col gap-2 text-sm font-semibold">
           {t('import.upload.file')}
           <input
@@ -83,9 +84,9 @@ function SampleSection() {
   return (
     <section
       aria-labelledby="sample-title"
-      className={cn(PANEL, 'flex flex-col gap-3 px-6 py-5')}
+      className={cn(PANEL, 'flex flex-col gap-3 p-4 sm:px-5')}
     >
-      <h2 id="sample-title" className="text-[17px] font-[650] tracking-tight">
+      <h2 id="sample-title" className="text-[16px] font-extrabold text-ink">
         {t('import.sample.title')}
       </h2>
       <p className="text-sm text-ink-2">
@@ -109,7 +110,7 @@ function SampleOutcome({ result }: { result: SampleResult }) {
   const first = result.months[0]
   const last = result.months[result.months.length - 1]
   return (
-    <div role="status" className="flex flex-col gap-1 rounded-xl bg-muted/60 px-4 py-3 text-sm">
+    <div role="status" className="flex flex-col gap-1 rounded-tile bg-ground px-4 py-3 text-sm">
       <p className="font-semibold">
         {result.balanced
           ? t('import.outcome.balanced', { count: result.transactions })

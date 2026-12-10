@@ -1028,10 +1028,12 @@ class RecurringItemOut(BaseModel):
     provider: bool  # a provider from the list
     extras_year_cents: int  # loans: the year's extra payments, in the charge's currency
     group_key: str  # stable group key (empty in Installments)
+    next_day: str | None  # estimated next charge, never before today; null unless active
 
     @classmethod
     def of(cls, v: recurring_view.RecurringView) -> RecurringItemOut:
         return cls(
+            next_day=_iso(v.next_day),
             name=v.name or v.merchant,
             members=list(v.members or (v.merchant,)),
             provider=v.provider,

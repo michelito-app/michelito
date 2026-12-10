@@ -18,6 +18,7 @@ import {
   verifyCode,
   verifyLink,
 } from '@/lib/hosted'
+import { PAGE_TITLE } from '@/components/ui/surfaces'
 
 type Step = 'landing' | 'email' | 'code' | 'link' | 'invite'
 
@@ -192,7 +193,7 @@ function InviteStep({ token, initial, onDead, onBack, onSent }: InviteStepProps)
   }
   return (
     <main className={PAGE}>
-      <h1 className="text-2xl font-bold tracking-tight">{t('auth.invite.title')}</h1>
+      <h1 className={PAGE_TITLE}>{t('auth.invite.title')}</h1>
       <p className="text-base text-ink-2">{t('auth.invite.lead')}</p>
       <form className="flex flex-col gap-4" onSubmit={submit} noValidate>
         <div className="flex flex-col gap-1.5">
@@ -271,7 +272,7 @@ function LinkStep({ token, onSignedIn, onFailed, onCancel }: LinkStepProps) {
   }
   return (
     <main className={PAGE}>
-      <h1 className="text-2xl font-bold tracking-tight">
+      <h1 className={`${PAGE_TITLE} break-words`}>
         {t('auth.link.confirm', { email: masked })}
       </h1>
       <p className="text-sm text-ink-2">{t('auth.link.lead')}</p>
@@ -301,16 +302,16 @@ function Landing({ mode, notice = null, onEnter }: LandingProps) {
   return (
     <main className={PAGE}>
       {deleted && (
-        <p role="status" className="rounded-lg border border-border bg-muted px-4 py-3 text-sm">
+        <p role="status" className="rounded-tile bg-ground px-4 py-3 text-sm">
           {t('auth.delete.done')}
         </p>
       )}
       {notice && (
-        <p role="alert" className="rounded-lg border border-border bg-muted px-4 py-3 text-sm">
+        <p role="alert" className="rounded-tile bg-ground px-4 py-3 text-sm">
           {notice}
         </p>
       )}
-      <h1 className="text-3xl font-bold tracking-tight">{t('auth.landing.title')}</h1>
+      <h1 className={PAGE_TITLE}>{t('auth.landing.title')}</h1>
       <p className="text-base text-ink-2">{t('auth.landing.lead')}</p>
       <div className="flex flex-col gap-3">
         <Button className={BIG} onClick={onEnter}>
@@ -319,7 +320,7 @@ function Landing({ mode, notice = null, onEnter }: LandingProps) {
         {mode.demo_url && (
           <a
             href={mode.demo_url}
-            className="flex h-12 items-center justify-center rounded-lg border border-border text-base font-medium no-underline"
+            className="flex h-12 items-center justify-center rounded-full bg-chip text-base font-bold text-chip-ink no-underline hover:bg-track"
           >
             {t('auth.landing.demo')}
           </a>
@@ -366,7 +367,7 @@ function EmailStep({ initial, notice, onBack, onSent }: EmailStepProps) {
 
   return (
     <main className={PAGE}>
-      <h1 className="text-2xl font-bold tracking-tight">{t('auth.signIn.title')}</h1>
+      <h1 className={PAGE_TITLE}>{t('auth.signIn.title')}</h1>
       {notice && (
         <p role="alert" className="text-sm text-destructive">
           {notice}
@@ -458,7 +459,7 @@ function CodeStep({ email, invited = false, onOther, onSignedIn }: CodeStepProps
 
   return (
     <main className={PAGE}>
-      <h1 className="text-2xl font-bold tracking-tight">{t('auth.signIn.title')}</h1>
+      <h1 className={PAGE_TITLE}>{t('auth.signIn.title')}</h1>
       <p id={`${id}-sent`} className="text-base text-ink-2">
         {t(invited ? 'auth.invite.sent' : 'auth.signIn.sent', { email })}
       </p>
@@ -480,7 +481,7 @@ function CodeStep({ email, invited = false, onOther, onSignedIn }: CodeStepProps
         </Button>
       </form>
       <div className="flex flex-col gap-2">
-        <Button variant="outline" className="h-11" disabled={left > 0} onClick={resend}>
+        <Button variant="secondary" className="h-11" disabled={left > 0} onClick={resend}>
           {left > 0 ? t('auth.signIn.resendIn', { seconds: left }) : t('auth.signIn.resend')}
         </Button>
         <Button variant="ghost" className="h-11" onClick={onOther}>

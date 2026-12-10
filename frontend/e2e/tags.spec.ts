@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 import { t } from './text'
 
 // Made-up data from tests/e2e_server.py: the closed group "Ropa de Marta" (RD$ 4,350 split in

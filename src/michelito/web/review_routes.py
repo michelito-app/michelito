@@ -35,7 +35,14 @@ from michelito.analysis.review import Kind
 from michelito.analysis.spending import Movement
 from michelito.i18n import t
 from michelito.web import budget as budget_view
-from michelito.web import edit_log, installment_routes, log_routes, receipt_routes, summary
+from michelito.web import (
+    edit_log,
+    installment_routes,
+    log_routes,
+    receipt_routes,
+    review_exchange,
+    summary,
+)
 from michelito.web import review as review_view
 from michelito.web.budget_routes import load_inputs
 from michelito.web.review_schemas import ReviewBody, ReviewItemOut, ReviewMarkOut
@@ -96,6 +103,8 @@ def register(
             flow = load_flow(conn)
             views = review_view.month_items(context(conn, flow, accounts), month)
         return [ReviewItemOut.of(v) for v in views if reviewed or not v.item.reviewed]
+
+    review_exchange.register(app, connection, load_flow)
 
     @app.get("/api/review/history")
     def get_review_history(

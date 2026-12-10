@@ -1,6 +1,6 @@
-// Money-flow colors, the same in charts, legends, KPIs and Reports: income in route green (the
-// same as "+RD$" and a positive "Left over"), expenses in ink slate (not an alarm) and transfers to
-// third parties in gray. Months not selected or in progress use the light version. Components get
+// Money-flow colors, the same in charts, legends, KPIs and Reports: income in the good green (the
+// same as "+RD$" and a positive "Left over"), expenses in ink (not an alarm) and transfers to
+// third parties in soft ink. Months not selected or in progress use the light version. Components get
 // CSS variables, so the night theme swaps them; the *_HEX tables hold the day-theme values that
 // index.css repeats, and the tests check their contrast.
 import type { MonthTotal } from './api'
@@ -14,9 +14,9 @@ export interface SeriesColor {
 
 /** Day-theme values of the flow colors (index.css `:root`). */
 export const FLOW_HEX = {
-  income: { strong: '#0B7A53', light: '#CBE8DB' },
-  expense: { strong: '#2A3A4A', light: '#C9D1D9' },
-  transfer: { strong: '#7D8894', light: '#DDE2E6' },
+  income: { strong: '#0C5A2A', light: '#DCF3E6' },
+  expense: { strong: '#12302D', light: '#DFE7E5' },
+  transfer: { strong: '#5B6F6C', light: '#EDF1F0' },
 } as const satisfies Record<string, SeriesColor>
 
 /** Flow colors as CSS variables (they follow the day or night theme). */
@@ -27,13 +27,13 @@ export const FLOW_COLORS = {
 } as const satisfies Record<keyof typeof FLOW_HEX, SeriesColor>
 
 /** Day-theme text for "more spending" (`text-up`) and for "less spending" or income (`text-down`). */
-export const TONE_HEX = { up: '#B81F27', down: '#0B7A53' } as const
+export const TONE_HEX = { up: '#8F1D0F', down: '#0C5A2A' } as const
 
 /** The same tones as CSS variables. */
 export const TONE_COLORS = { up: 'var(--up)', down: 'var(--down)' } as const
 
 /** Day-theme backgrounds the colors sit on. */
-export const SURFACES = { card: '#FFFFFF', background: '#F3F5F6' } as const
+export const SURFACES = { card: '#FFFFFF', background: '#F4F7F6' } as const
 
 function channel(value: number): number {
   const c = value / 255

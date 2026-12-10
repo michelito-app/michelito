@@ -3,7 +3,7 @@
 // (RD$ 4,000 owed), «Ropa de Marta» settled by a payment by hand, and a written-off group with
 // Rosa. Each test that writes undoes everything at the end through the log (the same spec runs in
 // three projects on one database).
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 import {
   addEntry,
   addPayment,
@@ -64,18 +64,19 @@ test('home: People by default with the settled ones folded; Groups is in the URL
   page,
 }) => {
   await page.goto('/shared')
-  await expect(page.getByRole('heading', { level: 1, name: t('shared.title') })).toBeVisible()
-  await expect(page.getByTestId('shared-totals')).toHaveText(
-    t('shared.totals.line', { owed: 'RD$ 4,000', owe: 'RD$ 0' }),
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    t('shared.headline.owedOnly', { owed: 'RD$ 4,000' }),
   )
   const views = page.getByRole('group', { name: t('shared.view.label') })
   await expect(views.getByRole('button', { name: t('shared.view.people') })).toHaveAttribute(
     'aria-pressed',
     'true',
   )
-  const luis = page.getByRole('list', { name: t('shared.people.label') }).getByRole('link', { name: /Luis/ })
+  const luis = page
+    .getByRole('list', { name: t('shared.people.label') })
+    .getByRole('listitem')
+    .filter({ has: page.getByRole('link', { name: /Luis/ }) })
   await expect(luis).toContainText(t('shared.balance.owesYou', { amount: 'RD$ 4,000' }))
-  await expect(luis).toContainText(t('shared.people.inGroups', { count: 1 }))
   const settled = page.getByRole('button', { name: t('shared.people.settled', { count: 2 }) })
   await expect(settled).toHaveAttribute('aria-expanded', 'false')
   await settled.click()
@@ -114,23 +115,17 @@ test('home: People by default with the settled ones folded; Groups is in the URL
   await expect(page).toHaveURL(/\/shared\?view=groups$/)
 })
 
-test('"Add expense" floats above the bottom bar on a phone and is a header button elsewhere', async ({
-  page,
-}) => {
+test('"Add expense" is the round add button in the header row, above the headline', async ({ page }) => {
   await page.goto('/shared')
-  const add = page.getByRole('button', { name: t('shared.addExpense') })
+  const add = page.locator('[data-header-controls]').getByRole('button', { name: t('shared.addExpense') })
   await expect(add).toBeVisible()
   const box = (await add.boundingBox())!
   expect(box.height).toBeGreaterThanOrEqual(44)
-  const bar = page.locator('nav[data-bottom-bar]')
-  if (await bar.isVisible()) {
-    const barBox = (await bar.boundingBox())!
-    expect(box.y + box.height).toBeLessThanOrEqual(barBox.y)
-    expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width)
-  } else {
-    const title = (await page.getByRole('heading', { level: 1 }).boundingBox())!
-    expect(Math.abs(box.y + box.height / 2 - (title.y + title.height / 2))).toBeLessThan(30)
-  }
+  expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+  const title = (await page.getByRole('heading', { level: 1 }).boundingBox())!
+  expect(box.y + box.height).toBeLessThanOrEqual(title.y)
+  await add.click()
+  await expect(dialog(page, t('shared.add.title'))).toBeVisible()
 })
 
 test('a person: the per-group breakdown and "Record payment" prefilled with the whole balance', async ({
@@ -893,13 +888,14 @@ test('empty: suggestions from the data with «Dividir», otherwise a designed em
   let suggestions = [suggestion]
   await page.route('**/api/shared', (route) =>
     route.fulfill({
-      json: { totals: [], people: [], groups: [], review_people: false, suggestions },
+      json: { totals: [], people: [], groups: [], review_people: false, suggestions, payments: [] },
     }),
   )
   await page.goto('/shared')
-  const block = page.getByRole('region', { name: t('shared.suggestions.title') })
-  await expect(block).toContainText('ASADOR FICTICIO')
-  await block.getByRole('button', { name: t('shared.suggestions.splitLabel', { merchant: 'ASADOR FICTICIO' }) }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(t('shared.headline.none'))
+  const block = page.getByRole('region', { name: t('shared.confirm.title') })
+  await expect(block).toContainText(t('shared.confirm.shared', { merchant: 'Asador Ficticio' })) // spanish-data
+  await block.getByRole('button', { name: t('shared.confirm.splitLabel', { merchant: 'Asador Ficticio' }) }).click() // spanish-data
   const mine = dialog(page, t('shared.add.mine'))
   await expect(mine).toContainText('ASADOR FICTICIO')
   await expect(mine).toContainText(t('shared.add.noGroups'))
@@ -914,7 +910,7 @@ test('empty: suggestions from the data with «Dividir», otherwise a designed em
   await noSidewaysScroll(page, 'empty')
 })
 
-test('«Revisa tus personas» shows once after the migration and «Listo» closes it', async ({ page }) => {
+test('«Revisa tus personas» waits in To confirm after the migration and «Listo» closes it', async ({ page }) => {
   await page.route('**/api/shared', async (route) => {
     const response = await route.fetch()
     const body = await response.json()
@@ -922,11 +918,14 @@ test('«Revisa tus personas» shows once after the migration and «Listo» close
   })
   await page.route('**/api/shared/review-people/done', (route) => route.fulfill({ status: 204 }))
   await page.goto('/shared')
+  const confirm = page.getByRole('region', { name: t('shared.confirm.title') })
+  await confirm.getByRole('button', { name: t('shared.confirm.reviewOpen') }).click()
   const sheet = dialog(page, t('shared.review.title'))
   await expect(sheet.getByRole('textbox', { name: t('shared.person.nameLabel') }).first()).toBeVisible()
   await expect(sheet.getByRole('combobox', { name: t('shared.review.mergeLabel', { name: 'Luis' }) })).toBeVisible()
   await sheet.getByRole('button', { name: t('shared.review.done') }).click()
   await expect(sheet).toHaveCount(0)
+  await expect(confirm).toHaveCount(0)
 })
 
 // The Summary fetches the months around in the background: a request still on its way through a

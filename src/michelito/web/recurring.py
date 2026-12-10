@@ -18,6 +18,7 @@ from michelito.analysis.recurring import PriceChange, Recurring
 from michelito.analysis.recurring_marks import Mark, MarkStatus, for_series
 from michelito.analysis.report import money
 from michelito.analysis.spending import Movement
+from michelito.hosted.notify_collect import next_charge_day
 from michelito.i18n import t
 
 Status = Literal["active", "inactive", "cancelled", "ended"]
@@ -56,6 +57,8 @@ class RecurringView:
     provider: bool = False  # a provider from the list
     extras_year: Decimal = Decimal(0)  # loans: extra payments in the year of `as_of` (own currency)
     group_key: str = ""  # the `recurring.GROUPS` key (empty for Installments)
+    next_day: date | None = None  # estimated next charge (`with_next_days`); active series only
+    category_ref: str = ""  # the category's stable reference (`Recurring.category_ref`)
 
 
 @dataclass(frozen=True)
@@ -249,6 +252,7 @@ def _view(found: Recurring, mark: Mark | None, as_of: date, rate: Rate | None) -
         provider=providers.is_provider_key(found.merchant),
         extras_year=sum((c.amount for c in found.extras if c.day.year == as_of.year), Decimal(0)),
         group_key=group_key,
+        category_ref=found.category_ref,
     )
 
 
@@ -398,3 +402,16 @@ def with_plans(found: Overview, plans: Sequence[tuple[Decimal, int]]) -> Overvie
             old.group, old.monthly_dop + monthly, old.yearly_dop + yearly, old.count + len(active)
         )
     return replace(found, groups=groups, monthly_dop=found.monthly_dop + monthly)
+
+
+def with_next_days(found: Overview, today: date) -> Overview:
+    """The overview with each active series' next charge estimated, never before `today`: the
+    same rule the notifications use (`notify_collect.next_charge_day`), so the screen and the
+    reminder name the same day. Inactive, ended, cancelled and dismissed series get none."""
+    items = [
+        replace(v, next_day=next_charge_day(v.first_day, v.last_day, v.cadence, today))
+        if v.status == "active"
+        else v
+        for v in found.items
+    ]
+    return replace(found, items=items)

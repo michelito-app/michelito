@@ -1,10 +1,11 @@
 import { useState } from 'react'
-import { Action, FIELD, Failure } from '@/components/transactions/linkParts'
+import { Action, Failure } from '@/components/transactions/linkParts'
 import { t } from '@/i18n'
 import type { CashBox, CashCurrency } from '@/lib/api'
 import { countCurrencies, countsBody } from '@/lib/cashBox'
 import { formatMoney } from '@/lib/links'
 import { useChangeCashBox } from '@/lib/queries'
+import { INPUT } from '@/components/ui/surfaces'
 
 const LABEL = 'flex min-w-0 flex-col gap-1.5 text-[13px] font-semibold text-ink-2'
 const SYMBOL: Record<CashCurrency, string> = { DOP: 'RD$', USD: 'US$' }
@@ -33,7 +34,7 @@ export function ReconcileForm({ box, onDone }: ReconcileFormProps) {
   return (
     <section
       aria-label={t('cashBox.reconcile.title')}
-      className="flex flex-col gap-3 rounded-xl border border-border px-3.5 py-3"
+      className="flex flex-col gap-3 rounded-tile bg-ground px-3.5 py-3"
     >
       <h3 className="text-sm font-semibold">{t('cashBox.reconcile.title')}</h3>
       <p className="text-[13px] text-muted-foreground">{t('cashBox.reconcile.intro')}</p>
@@ -45,7 +46,7 @@ export function ReconcileForm({ box, onDone }: ReconcileFormProps) {
             <label key={currency} className={LABEL}>
               {t('cashBox.reconcile.have', { currency: SYMBOL[currency] })}
               <input
-                className={FIELD}
+                className={INPUT}
                 inputMode="decimal"
                 autoComplete="off"
                 placeholder="0.00"
@@ -64,7 +65,7 @@ export function ReconcileForm({ box, onDone }: ReconcileFormProps) {
         })}
       </div>
       {error && (
-        <p role="alert" className="text-[13px] text-up-ink">
+        <p role="alert" className="text-[13px] text-over-ink">
           {error}
         </p>
       )}

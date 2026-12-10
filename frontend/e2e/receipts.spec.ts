@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from './fixtures'
 import { escapeRegExp, t } from './text'
 
 // Merchant receipts on their own server (tests/e2e_server.py --receipts, see
@@ -17,7 +17,7 @@ const TWIN = /AMAZON RETAIL/
 test.describe.configure({ mode: 'serial' })
 
 test.beforeEach(async ({ request }) => {
-  expect((await request.post('/e2e/live/reset', { headers: WRITE })).ok()).toBe(true)
+  expect((await request.post('/e2e/reset', { headers: WRITE })).ok()).toBe(true)
 })
 
 /** The accessible name of an answer button, whatever merchant name the row carries. */
@@ -49,7 +49,7 @@ test('a linked charge is titled by its receipt, with the statement name under it
   await expect(row.getByTestId('bank-name')).toContainText('AMAZON')
   // The two charges still waiting keep the statement's own name.
   await expect(rows(page).filter({ hasText: TWIN })).toHaveCount(0)
-  await expect(rows(page).filter({ hasText: 'AMAZON' })).toHaveCount(3)
+  await expect(rows(page).filter({ hasText: /AMAZON/i })).toHaveCount(3)
 
   await row.click()
   const panel = detail(page)
@@ -97,7 +97,7 @@ test('taking the receipt off gives the charge back its statement name', async ({
 
   await page.goto(`/transactions?month=${MONTH}`)
   await expect(rows(page).filter({ hasText: LINKED_TITLE })).toHaveCount(0)
-  await expect(rows(page).filter({ hasText: 'AMAZON' })).toHaveCount(3)
+  await expect(rows(page).filter({ hasText: /AMAZON/i })).toHaveCount(3)
   // It was refused, not left to be proposed again.
   await page.goto(`/review?month=${MONTH}`)
   const review = page.locator('section[aria-labelledby="review-title"]')

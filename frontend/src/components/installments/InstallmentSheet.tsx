@@ -56,9 +56,9 @@ function SheetBody({
     return (
       <div aria-busy="true" className="flex flex-col gap-3">
         <Skeleton className="h-5 w-48" />
-        <Skeleton className="h-11 w-full rounded-xl" />
-        <Skeleton className="h-11 w-full rounded-xl" />
-        <Skeleton className="h-24 w-full rounded-xl" />
+        <Skeleton className="h-11 w-full rounded-card" />
+        <Skeleton className="h-11 w-full rounded-card" />
+        <Skeleton className="h-24 w-full rounded-card" />
       </div>
     )
   }

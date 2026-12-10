@@ -42,7 +42,7 @@ export function SharedItemRow({ item, on, onChange }: Props) {
                   <span key={`${person.contact_id ?? 'new'}-${person.name}`} className="flex items-center gap-1 text-xs">
                     <span className="font-medium">{person.name}</span>
                     {person.new && <Badge variant="secondary">{t('connector.proposals.shared.newPerson')}</Badge>}
-                    {person.joins && <Badge variant="outline">{t('connector.proposals.shared.joins')}</Badge>}
+                    {person.joins && <Badge variant="secondary">{t('connector.proposals.shared.joins')}</Badge>}
                   </span>
                 ))}
               </div>

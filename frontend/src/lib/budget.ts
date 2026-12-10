@@ -26,6 +26,10 @@ export interface BudgetLine {
   habitual_cents: number | null
   warning: BudgetWarning | null
   active: boolean
+  // What is left of the cap for each day after today; null without a cap, when over, on the last
+  // day or outside the month in progress.
+  per_day_cents: number | null
+  charges_to_go: number // recurring charges of the category still expected this month
 }
 
 export interface Budget {

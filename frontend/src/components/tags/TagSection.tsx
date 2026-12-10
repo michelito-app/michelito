@@ -14,13 +14,13 @@ export function TagSection({ tx }: { tx: Tx }) {
   const remove = useUntagTransactions()
   return (
     <section aria-label={t('tags.page.title')} className="flex flex-col gap-2">
-      <h3 className="text-xs font-semibold tracking-[0.04em] text-muted-foreground uppercase">
+      <h3 className="text-[13px] font-bold text-ink-soft">
         {t('tags.page.title')}
       </h3>
       {chips.length > 0 && (
         <ul className="flex flex-wrap gap-1.5">
           {chips.map((chip) => (
-            <li key={chip.id} className="flex items-center gap-1 rounded-full border border-border bg-card py-1 pr-1 pl-3 text-[13px]">
+            <li key={chip.id} className="flex items-center gap-1 rounded-full bg-chip py-1 pr-1 pl-3 text-[13px] font-bold text-chip-ink">
               <Link to={`/tags/${chip.id}`} className="hover:underline">
                 {chip.name}
               </Link>
@@ -29,7 +29,7 @@ export function TagSection({ tx }: { tx: Tx }) {
                   type="button"
                   aria-label={t('tags.chip.removeLabel', { name: chip.name })}
                   onClick={() => remove.mutate({ id: chip.id, fingerprints: [tx.fingerprint] })}
-                  className="flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-muted"
+                  className="flex size-7 items-center justify-center rounded-full text-muted-foreground hover:bg-chip"
                 >
                   <X size={14} aria-hidden="true" />
                 </button>

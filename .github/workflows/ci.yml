@@ -13,7 +13,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  # The three Playwright servers use E2E_PORT, +1 and +2 (never 8501, the board's port).
+  # The Playwright servers use E2E_PORT, +1, +2 and +100, +200, +300 (one server per project; never
+  # 8501, the board's port, nor 8648-8652; see frontend/playwright.config.ts).
   E2E_PORT: "8610"
 
 jobs:

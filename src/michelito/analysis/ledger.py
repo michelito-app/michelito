@@ -44,6 +44,12 @@ Balances (`group_state`), per group:
    It can be turned off per person in a group (`Member.leftover_settled`). A written-off
    person already owes nothing (rule 4), so for them it only applies to what the user owes
    them.
+6. How old a balance is (`PersonBalance.owes_me_since`, `i_owe_since`): the day the oldest
+   claim still open with that person started, each way, after rules 2 and 5. Because payments
+   settle the oldest claims first, that is when the oldest unsettled part of the debt began:
+   the entry's day, or the payment's day for the rest of an overpayment. Unattributed payments
+   (rule 3) lower the group's total, not a person's balance, so they do not move it; a
+   written-off person owes nothing, so they have no `owes_me_since`.
 
 Allocations proposed for a payment on behalf of several people
 (`ledger_cover.propose_allocations`): first everything the payer owed the receiver as of the
@@ -515,6 +521,9 @@ class PersonBalance:
     written_off: bool = False
     # Exchange leftovers taken as settled, by currency, signed like `net` (rule 5).
     leftover: tuple[tuple[str, Decimal], ...] = ()
+    # The day the oldest claim still open started, each way (rule 6): None when nothing is open.
+    owes_me_since: date | None = None
+    i_owe_since: date | None = None
 
     @property
     def net(self) -> dict[str, Decimal]:
@@ -653,27 +662,48 @@ def _ordered_payments(group: Group) -> list[Payment]:
 class _Claims:
     """Running claims of one direction with one person: one slot per entry, then one per
     payment that turned into a claim this way (`sources`: that payment's id). `touched`: a
-    payment in the other currency settled part of the slot, or the slot is the rest of one."""
+    payment in the other currency settled part of the slot, or the slot is the rest of one.
+    `days`: when each slot started (the entry's day, or the payment's for a turned rest)."""
 
     currencies: list[str]
     remaining: list[Decimal]
     applied: list[Decimal]
     touched: list[bool]
     sources: list[int | None]
+    days: list[date]
 
     @classmethod
-    def empty(cls, currencies: Sequence[str]) -> _Claims:
+    def empty(cls, currencies: Sequence[str], days: Sequence[date]) -> _Claims:
         size = len(currencies)
-        return cls(list(currencies), [_ZERO] * size, [_ZERO] * size, [False] * size, [None] * size)
+        return cls(
+            list(currencies),
+            [_ZERO] * size,
+            [_ZERO] * size,
+            [False] * size,
+            [None] * size,
+            list(days),
+        )
 
     def add(
-        self, currency: str, value: Decimal, touched: bool = False, source: int | None = None
+        self,
+        currency: str,
+        value: Decimal,
+        day: date,
+        touched: bool = False,
+        source: int | None = None,
     ) -> None:
         self.currencies.append(currency)
         self.remaining.append(value)
         self.applied.append(_ZERO)
         self.touched.append(touched)
         self.sources.append(source)
+        self.days.append(day)
+
+    def open_since(self) -> date | None:
+        """The day the oldest slot still open started (rule 6)."""
+        return min(
+            (d for d, r in zip(self.days, self.remaining, strict=True) if r > 0), default=None
+        )
 
     def open_in(self, currency: str) -> list[int]:
         """The slots of `currency` with something still open."""
@@ -703,6 +733,7 @@ class _Book:
 def _open_book(group: Group, me: int) -> _Book:
     entries = _ordered_entries(group)
     currencies = [e.currency for e in entries]
+    days = [e.day for e in entries]
     others = [m.contact_id for m in group.members if m.contact_id != me]
     for entry in entries:
         others.extend(c for c in (entry.paid_by, *entry.people) if c != me and c not in others)
@@ -710,8 +741,8 @@ def _open_book(group: Group, me: int) -> _Book:
         for contact, _ in payment.parts_for(me):
             if contact != me and contact not in others:
                 others.append(contact)
-    to_me = {p: _Claims.empty(currencies) for p in others}
-    from_me = {p: _Claims.empty(currencies) for p in others}
+    to_me = {p: _Claims.empty(currencies, days) for p in others}
+    from_me = {p: _Claims.empty(currencies, days) for p in others}
     for index, entry in enumerate(entries):
         if entry.paid_by == me:
             for split in entry.splits:
@@ -818,7 +849,13 @@ def _apply_attributed(
         counted = counted or done.counted
         converted = converted or done.converted
         if done.left > 0 and not done.blocked:
-            opposite.add(payment.currency, done.left, touched=done.converted, source=payment.id)
+            opposite.add(
+                payment.currency,
+                done.left,
+                payment.day,
+                touched=done.converted,
+                source=payment.id,
+            )
             turned += done.left
         elif done.left > 0:
             unconverted = True
@@ -923,6 +960,8 @@ def _person(
         i_owe=_sum_by(zip(from_me.currencies, from_me.remaining, strict=True)),
         written_off=written_off,
         leftover=leftover,
+        owes_me_since=None if written_off else to_me.open_since(),
+        i_owe_since=from_me.open_since(),
     )
 
 

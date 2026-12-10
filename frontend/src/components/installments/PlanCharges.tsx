@@ -18,7 +18,7 @@ export function PlanCharges({ plan }: { plan: InstallmentPlan }) {
       {linked.length === 0 ? (
         <p className="text-[13px] text-muted-foreground">{t('installments.edit.noCharges')}</p>
       ) : (
-        <ul className="flex flex-col divide-y divide-border rounded-xl border border-border">
+        <ul className="flex flex-col divide-y divide-line rounded-tile bg-ground">
           {linked.map((item) => (
             <li key={item.number} className="flex min-h-12 items-center gap-3 px-3 py-1.5 text-sm">
               <span className="min-w-0 flex-1 font-medium tabular-nums">

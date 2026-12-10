@@ -1,21 +1,26 @@
+import { Headline } from '@/components/calm/Headline'
 import { LoadError } from '@/components/LoadError'
 import { NoReportMonths } from '@/components/reports/NoReportMonths'
-import { FOCUS } from '@/components/summary/styles'
-import { TrendBars } from '@/components/summary/TrendBars'
 import { Skeleton } from '@/components/ui/skeleton'
 import { t } from '@/i18n'
 import type { Selection } from '@/lib/accountFilter'
 import type { MonthOption } from '@/lib/api'
 import { useComparison, useSummary } from '@/lib/queries'
 import type { Range } from '@/lib/reports'
+import { LONG_SPAN, type Span, trendHeadline, trendWindow } from '@/lib/reportTrends'
 import { cn } from '@/lib/utils'
 import { CompareTable } from './CompareTable'
+import { MonthByMonth } from './MonthByMonth'
+import { TrendChart } from './TrendChart'
 
 interface TrendsTabProps {
   month: string
   months: MonthOption[]
   onMonth: (month: string) => void
   selection: Selection
+  /** Months the chart shows (6 by default, 12 with «See 12»). */
+  span: Span
+  onSpan: (span: Span) => void
   range: Range
   onRange: (range: Range) => void
   /** The months × categories grid is open (`view=table`). */
@@ -23,32 +28,35 @@ interface TrendsTabProps {
   onTable: (open: boolean) => void
 }
 
-/** «Trends»: income and spending of the last twelve months up to the month in view (a bar picks
- * its month) and, on request, the months × categories table with its own range. */
-export function TrendsTab({ month, months, onMonth, selection, range, onRange, table, onTable }: TrendsTabProps) {
+/** «Trends»: a sentence from the months on record, the last months as paired bars (a column picks
+ * its month) and «Month by month», whose «See all months» opens the months × categories table. */
+export function TrendsTab(props: TrendsTabProps) {
+  const { month, months, onMonth, selection, span, onSpan, range, onRange, table, onTable } = props
   const summary = useSummary(month, selection)
+  if (summary.isError) {
+    return <LoadError what={t('summary.page.summary')} error={summary.error} onRetry={() => summary.refetch()} />
+  }
+  if (!summary.data) {
+    return (
+      <div aria-busy="true" className="flex flex-col gap-4">
+        <Skeleton className="h-28 rounded-card" />
+        <Skeleton className="h-[280px] rounded-card" />
+      </div>
+    )
+  }
+  const shown = trendWindow(summary.data.trend, month, span)
+  const headline = trendHeadline(shown)
+  const rows = [...trendWindow(summary.data.trend, month, LONG_SPAN)].reverse()
   return (
-    <div className="flex min-w-0 flex-col gap-4">
-      {summary.isError ? (
-        <LoadError what={t('summary.page.summary')} error={summary.error} onRetry={() => summary.refetch()} />
-      ) : summary.data ? (
-        <div aria-busy={summary.isPlaceholderData} className={cn('min-w-0', summary.isPlaceholderData && 'opacity-60')}>
-          <TrendBars trend={summary.data.trend} month={month} onSelect={onMonth} />
-        </div>
-      ) : (
-        <Skeleton className="h-[280px] rounded-2xl" />
-      )}
-      <button
-        type="button"
-        aria-expanded={table}
-        onClick={() => onTable(!table)}
-        className={cn(
-          'flex min-h-11 items-center self-start rounded-[10px] border border-border bg-card px-3 text-sm font-semibold text-primary hover:bg-muted',
-          FOCUS,
-        )}
-      >
-        {table ? t('reports.trends.hideTable') : t('reports.trends.showTable')}
-      </button>
+    <div
+      aria-busy={summary.isPlaceholderData}
+      className={cn('flex min-w-0 flex-col gap-4 transition-opacity', summary.isPlaceholderData && 'opacity-60')}
+    >
+      <Headline title={headline.title} sub={headline.sub} />
+      <div className="grid min-w-0 items-start gap-4 lg:grid-cols-2">
+        <TrendChart points={shown} month={month} span={span} onSpan={onSpan} onSelect={onMonth} />
+        <MonthByMonth rows={rows} month={month} selection={selection} table={table} onTable={onTable} />
+      </div>
       {table && <MonthsTable months={months} selection={selection} range={range} onRange={onRange} />}
     </div>
   )
@@ -61,7 +69,7 @@ function MonthsTable({ months, selection, range, onRange }: MonthsTableProps) {
   if (comparison.isError) {
     return <LoadError what={t('reports.page.comparison')} error={comparison.error} onRetry={() => comparison.refetch()} />
   }
-  if (!comparison.data) return <Skeleton className="h-[320px] rounded-2xl" />
+  if (!comparison.data) return <Skeleton className="h-[320px] rounded-card" />
   return (
     <div aria-busy={comparison.isPlaceholderData} className={cn('min-w-0', comparison.isPlaceholderData && 'opacity-60')}>
       {comparison.data.months.length === 0 ? (

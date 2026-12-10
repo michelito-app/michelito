@@ -33,7 +33,7 @@ export function RestartDialog({ onClose }: { onClose: () => void }) {
         </p>
       )}
       <div className="flex flex-wrap justify-end gap-2">
-        <Button variant="outline" className="h-11 px-4" onClick={onClose}>
+        <Button variant="secondary" className="h-11 px-4" onClick={onClose}>
           {t('demo.restart.cancel')}
         </Button>
         <Button className="h-11 px-4" disabled={busy} onClick={() => void restart()}>

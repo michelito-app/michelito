@@ -8,7 +8,7 @@ import { itemLines, receiptHeading, safeLink } from '@/lib/receipts'
 import { cn } from '@/lib/utils'
 
 const LINK = cn(
-  'inline-flex min-h-11 items-center gap-1.5 rounded-[10px] px-2.5 text-[13px] font-semibold text-primary no-underline hover:bg-muted',
+  'inline-flex min-h-11 items-center gap-1.5 rounded-full px-2.5 text-[13px] font-semibold text-primary no-underline hover:bg-chip',
   FOCUS,
 )
 
@@ -23,12 +23,12 @@ export function ReceiptBox({ tx }: { tx: Tx }) {
     <section
       data-testid="receipt-box"
       aria-label={t('receipts.box.title')}
-      className="flex flex-col gap-2 rounded-xl border border-border bg-surface-sunken px-3.5 py-3"
+      className="flex flex-col gap-2 rounded-tile bg-ground px-3.5 py-3"
     >
-      <h3 className="text-xs font-semibold tracking-[0.04em] text-muted-foreground uppercase">
+      <h3 className="text-[13px] font-bold text-ink-soft">
         {t('receipts.box.title')}
       </h3>
-      <ul className="flex flex-col divide-y divide-border">
+      <ul className="flex flex-col divide-y divide-line">
         {receipts.map((receipt) => (
           <ReceiptLine
             key={receipt.id}
@@ -41,7 +41,7 @@ export function ReceiptBox({ tx }: { tx: Tx }) {
         ))}
       </ul>
       {decide.isError && (
-        <p role="alert" className="text-[13px] text-up-ink">
+        <p role="alert" className="text-[13px] text-over-ink">
           {t('receipts.box.saveError', { message: decide.error.message })}
         </p>
       )}
@@ -117,7 +117,7 @@ function ReceiptLine({ receipt, busy, onRemove }: ReceiptLineProps) {
           aria-label={t('receipts.box.removeLabel', { order })}
           onClick={onRemove}
           className={cn(
-            'ml-auto inline-flex min-h-11 items-center rounded-[10px] px-2.5 text-[13px] font-semibold text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-60',
+            'ml-auto inline-flex min-h-11 items-center rounded-full px-2.5 text-[13px] font-semibold text-muted-foreground hover:bg-chip hover:text-foreground disabled:opacity-60',
             FOCUS,
           )}
         >

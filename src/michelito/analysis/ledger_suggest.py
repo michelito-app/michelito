@@ -18,7 +18,10 @@ recorded without a tap.
   contact who owes the user in some group ("Did Ana pay you RD$1,250?"): the group with the oldest
   pending entry, the credit no earlier than it and not over what they owe (with
   PAYMENT_TOLERANCE). Also an unlinked payment received (`Payment.fingerprint` None) whose
-  matching credit arrives later: proposed for linking.
+  matching credit arrives later: proposed for linking. And a credit that names nobody who owes
+  but is, to the cent, what exactly one person owes the user in one group (in its currency),
+  arriving no earlier than the oldest unsettled part of that debt (`ledger` rule 6): "Is this
+  deposit a payment from Luis?". Two people owing that same amount: no suggestion.
 """
 
 from __future__ import annotations
@@ -37,6 +40,9 @@ from michelito.analysis.spending import Movement
 PICK_WINDOW_DAYS = shared.PICK_WINDOW_DAYS
 PAYMENT_TOLERANCE = Decimal("0.05")
 PAYMENT_DAYS = 7
+# A payment recorded by hand (no transaction) may reach the bank later than PAYMENT_DAYS: a
+# deposit of its amount within this many days is not offered as someone else's balance.
+UNLINKED_DAYS = 45
 CANDIDATES = 3
 LIKELY_MIN_DOP = Decimal(1000)
 ROUND_DOP = Decimal(100)
@@ -265,6 +271,49 @@ class ReverseSuggestion:
     payment_id: int | None = None  # an unlinked payment it would reconcile
 
 
+@dataclass(frozen=True)
+class _Owing:
+    """What one person owes the user in one group, in one currency, and since when."""
+
+    contact_id: int
+    group_id: int
+    currency: str
+    cents: int
+    since: date
+
+
+def _balances(states: Mapping[int, ledger.GroupState]) -> list[_Owing]:
+    """Every (person, group, currency) where someone owes the user (archived groups left out)."""
+    found = []
+    for state in states.values():
+        if state.group.archived:
+            continue
+        for person in state.people:
+            if person.owes_me_since is None:
+                continue
+            for currency, value in person.net.items():
+                if value > 0:
+                    found.append(
+                        _Owing(
+                            person.contact_id,
+                            state.id,
+                            currency,
+                            ledger.to_cents(value),
+                            person.owes_me_since,
+                        )
+                    )
+    return found
+
+
+def _balance_match(move: Movement, value: Decimal, owing: Sequence[_Owing]) -> _Owing | None:
+    """The only balance the credit pays to the cent, started no later than it arrived."""
+    cents = ledger.to_cents(value)
+    found = [
+        o for o in owing if o.currency == move.currency and o.cents == cents and o.since <= move.day
+    ]
+    return found[0] if len(found) == 1 else None
+
+
 def _owed_by(
     contact_id: int, states: Mapping[int, ledger.GroupState]
 ) -> list[tuple[date, int, dict[str, Decimal]]]:
@@ -299,8 +348,10 @@ def reverse_suggestions(
         if p.fingerprint is None and p.to_contact == book.me
     ]
     owing = {c.id: _owed_by(c.id, states) for c in book.contacts.values() if not c.is_me}
-    # Read once: every credit of the history is compared with every contact who owes.
-    named = {cid: contact_words(book.contacts[cid]) for cid, groups in owing.items() if groups}
+    # Read once: every credit of the history is compared with every contact.
+    everyone = {c.id: contact_words(c) for c in book.contacts.values() if not c.is_me}
+    named = {cid: everyone[cid] for cid, groups in owing.items() if groups}
+    balances = _balances(states)
     for move in movements:
         if not shared.is_eligible_credit(move, links):
             continue
@@ -314,15 +365,54 @@ def reverse_suggestions(
             continue
         if not named:
             continue
-        text = described(move.description)
-        for contact_id, words in named.items():
-            if not matches_described(words, text):
-                continue
-            chosen = _group_for(move, value, owing[contact_id])
-            if chosen is not None:
-                found[move.fingerprint] = ReverseSuggestion(move, chosen, contact_id, value)
-                break
+        if _maybe_unlinked(move, value, loose):
+            balance: Sequence[_Owing] = ()
+        else:
+            balance = balances
+        suggestion = _named_or_balance(move, value, named, everyone, owing, balance)
+        if suggestion is not None:
+            found[move.fingerprint] = suggestion
     return found
+
+
+def _named_or_balance(
+    move: Movement,
+    value: Decimal,
+    named: Mapping[int, ContactWords],
+    everyone: Mapping[int, ContactWords],
+    owing: Mapping[int, list[tuple[date, int, dict[str, Decimal]]]],
+    balances: Sequence[_Owing],
+) -> ReverseSuggestion | None:
+    """A credit that names someone who owes is theirs or nobody's. One that names nobody who owes
+    can still match a balance to the cent, unless it names another contact (one who owes
+    nothing): then it is theirs, not the balance's."""
+    text = described(move.description)
+    who = [cid for cid, words in named.items() if matches_described(words, text)]
+    for contact_id in who:
+        chosen = _group_for(move, value, owing[contact_id])
+        if chosen is not None:
+            return ReverseSuggestion(move, chosen, contact_id, value)
+    if who:
+        return None
+    match = _balance_match(move, value, balances)
+    if match is None:
+        return None
+    others = (words for cid, words in everyone.items() if cid != match.contact_id)
+    if any(matches_described(words, text) for words in others):
+        return None
+    return ReverseSuggestion(move, match.group_id, match.contact_id, value)
+
+
+def _maybe_unlinked(
+    move: Movement, value: Decimal, loose: Sequence[tuple[int, ledger.Payment]]
+) -> bool:
+    """A payment recorded by hand, of this amount, within UNLINKED_DAYS: the credit may be it."""
+    return any(
+        p.currency == move.currency
+        and abs((move.day - p.day).days) <= UNLINKED_DAYS
+        and _fits(value, p.amount)
+        for _, p in loose
+    )
 
 
 def _loose_match(

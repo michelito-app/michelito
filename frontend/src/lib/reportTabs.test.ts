@@ -2,10 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { t } from '@/i18n'
 import type { MonthOption } from './api'
 import {
-  againstNote,
+  barLabels,
   changeRows,
   changesHeadline,
   changesState,
+  changesSub,
+  changeTone,
   type Changes,
   parseReference,
   parseTab,
@@ -13,6 +15,7 @@ import {
   referenceName,
   reportsHref,
   rowAgainst,
+  rowBarLabels,
   rowHref,
 } from './reportTabs'
 
@@ -134,8 +137,39 @@ describe('what changed', () => {
     })
   })
 
-  it('says how far both sides count', () => {
-    expect(againstNote(changes())).toBe(t('reports.changes.toDay', { day: 20 }))
-    expect(againstNote(changes({ finished: true }))).toBe(t('reports.changes.whole'))
+  it('says by how much, how far both sides count and which category explains it', () => {
+    const data = changes()
+    // +RD$ 10,000 by day 20; Travel (+RD$ 45,000) moved the same way and explains it.
+    expect(changesSub(data, changeRows(data).moved)).toBe(
+      `${t('reports.changes.subMore', { amount: 'RD$\u00a010,000', when: t('reports.changes.when.day', { day: 20 }) })} ${t('reports.changes.driver', { category: 'Travel' })}`,
+    )
+    const whole = changes({ finished: true, current_cents: 4_000_000, categories: [] })
+    expect(changesSub(whole, [])).toBe(
+      t('reports.changes.subLess', { amount: 'RD$\u00a010,000', when: t('reports.changes.when.whole') }),
+    )
+    const same = changes({ current_cents: 5_010_000, categories: [] })
+    expect(changesSub(same, [])).toBe(t('reports.changes.subSame', { when: t('reports.changes.when.day', { day: 20 }) }))
+  })
+
+  it('gives each change a pill tone: a large rise is over, a moderate one watch, a drop good', () => {
+    expect(changeTone({ direction: 'up', cents: 600_000, percent: 60 })).toBe('over')
+    expect(changeTone({ direction: 'up', cents: 600_000, percent: null })).toBe('over')
+    expect(changeTone({ direction: 'up', cents: 100_000, percent: 20 })).toBe('watch')
+    expect(changeTone({ direction: 'down', cents: -100_000, percent: 20 })).toBe('good')
+    expect(changeTone({ direction: 'same', cents: 0, percent: 0 })).toBe('neutral')
+  })
+
+  it('labels the bars with the months, the average or another year', () => {
+    expect(barLabels(changes())).toEqual({ current: 'Febrero', reference: 'Enero' }) // spanish-ui: Intl
+    expect(barLabels(changes({ reference: 'last_year', reference_months: ['2025-02'] })).reference).toBe(
+      'Febrero 2025', // spanish-ui: Intl
+    )
+    expect(barLabels(changes({ reference: 'average', reference_months: ['2026-01'] })).reference).toBe(
+      t('reports.changes.averageLabel'),
+    )
+    expect(rowBarLabels(changes())).toEqual({ current: 'feb', reference: 'ene' }) // spanish-ui: Intl
+    expect(rowBarLabels(changes({ reference: 'last_year', reference_months: ['2025-02'] })).reference).toBe(
+      'feb 25', // spanish-ui: Intl
+    )
   })
 })

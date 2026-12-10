@@ -72,7 +72,7 @@ export function FeedbackDialog({ onClose }: { onClose: () => void }) {
             rows={5}
             onChange={(event) => setText(event.target.value)}
             className={cn(
-              'w-full rounded-lg border border-input bg-transparent px-2.5 py-2 text-base font-normal md:text-sm',
+              'w-full rounded-tile border border-border bg-transparent px-2.5 py-2 text-base font-normal md:text-sm',
               FOCUS,
             )}
           />

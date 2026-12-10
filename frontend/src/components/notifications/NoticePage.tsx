@@ -9,6 +9,7 @@ import {
   peekNotice,
   applyNotice,
 } from '@/lib/notifications'
+import { PAGE_TITLE } from '@/components/ui/surfaces'
 
 type State =
   | { step: 'checking' }
@@ -51,7 +52,7 @@ export function NoticePage({ token, onClose }: NoticePageProps) {
 
   return (
     <main className={PAGE}>
-      <h1 className="text-2xl font-bold tracking-tight">{t('notifications.notice.title')}</h1>
+      <h1 className={PAGE_TITLE}>{t('notifications.notice.title')}</h1>
       {state.step === 'checking' && (
         <p role="status" className="text-sm text-muted-foreground">
           {t('notifications.notice.checking')}
@@ -64,7 +65,7 @@ export function NoticePage({ token, onClose }: NoticePageProps) {
             <Button className="h-12 w-full text-base" disabled={state.busy} onClick={() => void confirm(state.action)}>
               {noticeConfirm(state.action)}
             </Button>
-            <Button variant="outline" className="h-12 w-full text-base" disabled={state.busy} onClick={onClose}>
+            <Button variant="secondary" className="h-12 w-full text-base" disabled={state.busy} onClick={onClose}>
               {t('notifications.notice.cancel')}
             </Button>
           </div>
@@ -86,7 +87,7 @@ export function NoticePage({ token, onClose }: NoticePageProps) {
         </p>
       )}
       {(state.step === 'done' || state.step === 'invalid') && (
-        <Button variant="outline" className="h-12 w-full text-base" onClick={onClose}>
+        <Button variant="secondary" className="h-12 w-full text-base" onClick={onClose}>
           {t('notifications.notice.continue')}
         </Button>
       )}

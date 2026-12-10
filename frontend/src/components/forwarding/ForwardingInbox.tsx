@@ -151,7 +151,7 @@ function Waiting({ items }: { items: WaitingStatement[] }) {
             id={`${id}-bank`}
             value={bank}
             onChange={(event) => setBank(event.target.value as UnlockBank)}
-            className={cn('h-11 rounded-lg border border-input bg-card px-2 text-base md:text-sm', FOCUS)}
+            className={cn('h-11 rounded-tile border border-border bg-card px-2 text-base md:text-sm', FOCUS)}
           >
             {(banks.length ? banks : UNLOCK_BANKS).map((key) => (
               <option key={key} value={key}>
@@ -196,14 +196,14 @@ function Decision({ busy, warnings, onApprove, onDiscard }: DecisionProps) {
         <Button className="h-11 px-4" disabled={busy} onClick={() => setAsking(true)}>
           {t('forwarding.quarantine.approve')}
         </Button>
-        <Button variant="outline" className="h-11 px-4" disabled={busy} onClick={onDiscard}>
+        <Button variant="secondary" className="h-11 px-4" disabled={busy} onClick={onDiscard}>
           {t('forwarding.quarantine.discard')}
         </Button>
       </div>
     )
   }
   return (
-    <div role="alertdialog" aria-label={t('forwarding.quarantine.approve')} className="flex flex-col gap-2 rounded-xl bg-muted px-3 py-3">
+    <div role="alertdialog" aria-label={t('forwarding.quarantine.approve')} className="flex flex-col gap-2 rounded-tile bg-ground px-3 py-3">
       {warnings.map((warning) => (
         <p key={warning} className="flex items-start gap-1.5 text-sm font-medium text-destructive">
           <ShieldAlert size={16} aria-hidden="true" className="mt-0.5 shrink-0" />
@@ -297,7 +297,7 @@ function Approvals({ items }: { items: Approval[] }) {
                 date: shortDate(item.approved_at),
               })}
             </span>
-            <Button variant="outline" className="h-11 px-4" disabled={busy} onClick={() => void act(() => undoApproval(item.id))}>
+            <Button variant="secondary" className="h-11 px-4" disabled={busy} onClick={() => void act(() => undoApproval(item.id))}>
               {t('forwarding.approvals.undo')}
             </Button>
           </li>

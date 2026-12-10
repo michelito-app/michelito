@@ -76,6 +76,8 @@ function budgetLine(category: string, spent: number, cap: number | null): Budget
     habitual_cents: null,
     warning: null,
     active: true,
+    per_day_cents: null,
+    charges_to_go: 0,
   }
 }
 
@@ -118,6 +120,7 @@ function recurring(overrides: Partial<RecurringItem>): RecurringItem {
     provider: false,
     extras_year_cents: 0,
     group_key: 'subscriptions',
+    next_day: null,
     ...overrides,
   }
 }

@@ -267,3 +267,17 @@ def test_recharge_or_bad_body_cannot_be_marked(client: TestClient) -> None:
     missing = client.get("/api/transactions/missing-fp/recurring")
     assert missing.status_code == 404
     assert client.get("/api/log").json()["items"] == []
+
+
+def test_recurring_tells_when_each_active_charge_comes_next(client: TestClient) -> None:
+    body = _recurring(client)  # today: 2026-02-07
+    loan = _item(body, "AUT PAGO 0000000099")
+    assert loan is not None
+    assert (loan["status"], loan["last_day"], loan["next_day"]) == (
+        "active",
+        "2026-01-25",
+        "2026-02-25",
+    )
+    for item in body["items"]:
+        assert (item["next_day"] is not None) == (item["status"] == "active")
+        assert item["next_day"] is None or item["next_day"] >= "2026-02-07"

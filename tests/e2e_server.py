@@ -10,8 +10,9 @@ from __future__ import annotations
 import argparse
 import tempfile
 from contextlib import closing
-from datetime import date
+from datetime import UTC, date, datetime
 from decimal import Decimal
+from functools import partial
 from pathlib import Path
 
 import uvicorn
@@ -20,6 +21,7 @@ from michelito import cli, db
 from michelito.analysis import (
     cash_box_store,
     corrections,
+    home_store,
     ledger_store,
     links,
     providers,
@@ -29,7 +31,7 @@ from michelito.analysis import (
 )
 from michelito.parsers.common import Section, Statement, Transaction
 from michelito.web.app import create_app
-from tests import e2e_live, e2e_receipts
+from tests import e2e_live, e2e_receipts, e2e_reset
 from tests.ledger_helpers import pay, share
 from tests.test_spending import seed
 
@@ -71,6 +73,11 @@ INSTALLMENT_DAYS = ("2025-12-14", "2026-01-14", "2026-02-07")
 # The test server's "today": shortly after the newest data point, so the "new group" picker
 # (expenses from the last 120 days) has options and ages do not depend on the clock.
 DEMO_TODAY = date(2026, 2, 20)
+# The Summary's last visit (see `_last_visit`): the morning before DEMO_TODAY. Everything on
+# record counts as shown then except the newest NEW_SINCE_VISIT expenses, which the Summary's
+# "Since yesterday" card and the "New" chip in Transactions offer as new.
+LAST_VISIT = datetime(2026, 2, 19, 13, 5, tzinfo=UTC)
+NEW_SINCE_VISIT = 3
 # Household recurring charges (see `_household_card` and `_household_checking`): made-up
 # providers added to the real list only in this server (`use_demo_providers`). The phone company
 # shows up under four names, January in two payments plus a separate top-up; the water utility
@@ -554,6 +561,17 @@ def _cash_box(conn) -> None:
         cash_box_store.add_entry(conn, "initial", date(2025, 12, 1), CASH_BOX_OPENING, "USD")
 
 
+def _last_visit(conn) -> None:
+    """A Summary visit on record, with the newest few expenses not shown yet (so `/api/today`
+    has something under `since`). Cards with a payment due come from the statements already."""
+    expenses = sorted(
+        (m for m in spending.load_all(conn, ()) if m.kind == "expense" and m.fingerprint),
+        key=lambda m: (m.day, m.fingerprint),
+    )
+    with conn:
+        home_store.mark(conn, [m.fingerprint for m in expenses[:-NEW_SINCE_VISIT]], LAST_VISIT)
+
+
 def _store_extra(conn, household: bool = False, installments: bool = False) -> None:
     statements = (
         _extra_card(installments),
@@ -603,6 +621,7 @@ def build_demo_db(
         _link_closed(conn)
         _link_investments(conn)
         _cash_box(conn)
+        _last_visit(conn)
         if household:
             _mark_annual_tax(conn)
         if live:
@@ -627,7 +646,7 @@ def main() -> None:
     parser.add_argument(
         "--receipts",
         action="store_true",
-        help="add made-up Amazon charges, their merchant receipts and the reset route",
+        help="add made-up Amazon charges and their merchant receipts",
     )
     parser.add_argument(
         "--installments",
@@ -639,18 +658,19 @@ def main() -> None:
         use_demo_providers()
     with tempfile.TemporaryDirectory(prefix="michelito-e2e-") as directory:
         path = Path(directory) / "michelito.db"
-        build_demo_db(
-            path,
+        build = partial(
+            build_demo_db,
             household=args.household,
             live=args.live,
             receipts=args.receipts,
             installments=args.installments,
         )
+        build(path)
         app = create_app(path, cli.STATIC_DIR, today=lambda: DEMO_TODAY)
+        # Every spec file starts from this same database (`frontend/e2e/fixtures.ts`).
+        e2e_reset.register(app, path, build)
         if args.live:
-            e2e_live.register(app, path, lambda target: build_demo_db(target, live=True))
-        if args.receipts:
-            e2e_live.register(app, path, lambda target: build_demo_db(target, receipts=True))
+            e2e_live.register(app, path)
         uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
 
 

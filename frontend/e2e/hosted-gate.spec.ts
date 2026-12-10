@@ -1,7 +1,7 @@
-import { expect, test, type Page, type TestInfo } from '@playwright/test'
+import { expect, test, type Page, type TestInfo } from './fixtures'
 import { readFileSync } from 'node:fs'
 import {
-  HOSTED_DEMO_URL,
+  hostedDemoUrl,
   PDF_PASSWORD,
   codeIn,
   emailsTo,
@@ -81,7 +81,7 @@ test('nothing squares: per-file reasons, the gate stays closed, retry and the de
   await expect(none.getByRole('button', { name: t('onboarding.result.retry') })).toBeVisible()
   await expect(none.getByRole('link', { name: t('onboarding.gate.demo') })).toHaveAttribute(
     'href',
-    HOSTED_DEMO_URL,
+    hostedDemoUrl(),
   )
   await expect(page.getByRole('button', { name: t('onboarding.result.open') })).toHaveCount(0)
   // "Notify me when it is supported": only a bank from the list.
@@ -146,19 +146,19 @@ test('the sample data is a separate session with its band, and the way back', as
 }, info) => {
   await signIn(page, info, 'demo')
   await page.getByRole('link', { name: t('onboarding.gate.demo') }).first().click()
-  await expect.poll(() => page.url()).toContain(HOSTED_DEMO_URL)
+  await expect.poll(() => page.url()).toContain(hostedDemoUrl())
   const band = page.getByRole('region', { name: t('onboarding.band.label') })
   await expect(band).toBeVisible()
   await expect(band).toContainText(t('onboarding.band.text'))
   const box = await band.boundingBox()
   expect(box?.y).toBe(0) // on top, on the phone too
-  await page.goto(`${HOSTED_DEMO_URL}/transactions`)
+  await page.goto(`${hostedDemoUrl()}/transactions`)
   await expect(band).toBeVisible()
   // The band depends on the demo server's mode, which says where to go back.
-  const demoMode = await (await page.request.get(`${HOSTED_DEMO_URL}/api/mode`)).json()
+  const demoMode = await (await page.request.get(`${hostedDemoUrl()}/api/mode`)).json()
   expect(demoMode).toMatchObject({ mode: 'demo' })
   expect(demoMode.return_url).toContain('127.0.0.1')
-  const demoAccounts = await (await page.request.get(`${HOSTED_DEMO_URL}/api/accounts`)).json()
+  const demoAccounts = await (await page.request.get(`${hostedDemoUrl()}/api/accounts`)).json()
   expect(demoAccounts.length).toBeGreaterThan(0)
   await band.getByRole('link', { name: t('onboarding.band.back') }).click()
   await expect(page.getByRole('heading', { name: GATE })).toBeVisible()
@@ -206,7 +206,7 @@ test('with one statement every main view shows data, a suggestion or a designed 
   await page.goto('/recurring')
   await expect(page.getByRole('link', { name: t('onboarding.empty.preview') })).toHaveAttribute(
     'href',
-    `${HOSTED_DEMO_URL}/recurring`,
+    `${hostedDemoUrl()}/recurring`,
   )
   await expect(page.getByText(t('onboarding.empty.recurring.title'))).toBeVisible()
   // Importing statements after the gate: in the menu (in "More" on the phone).

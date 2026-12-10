@@ -28,7 +28,6 @@ export const tags = {
   'tags.detail.empty': 'Esta etiqueta todavía no tiene transacciones.',
   'tags.detail.byCategory': 'Por categoría',
   'tags.detail.members': 'Transacciones',
-  'tags.detail.notCounted': 'no se suma',
   'tags.detail.viaGroup': 'del grupo',
   'tags.detail.viaLoan': 'del préstamo',
   'tags.detail.viaInstallment': 'del plan de cuotas',

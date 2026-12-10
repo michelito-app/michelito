@@ -3,7 +3,6 @@
 import type { Catalog } from '../index'
 
 export const shared = {
-  'shared.title': 'Compartidos',
   'shared.loading': 'Cargando los compartidos',
   'shared.load': 'los compartidos',
   'shared.you': 'Tú',
@@ -17,9 +16,16 @@ export const shared = {
   'shared.next': 'Siguiente',
 
   // Home
+  'shared.headline.both': 'Te deben {owed} y debes {owe}.',
+  'shared.headline.owedOnly': 'Te deben {owed} y no debes nada.',
+  'shared.headline.oweOnly': 'Nadie te debe y debes {owe}.',
+  'shared.headline.none': 'Nadie te debe y no debes nada.',
+  'shared.headline.oldestOwed': '{name} es quien lleva más tiempo debiéndote: {age}.',
+  'shared.headline.oldestOwe': 'Lo que llevas más tiempo debiendo es a {name}: {age}.',
+  'shared.age.today': 'hoy',
+  'shared.age.days': { one: '{count} día', other: '{count} días' },
+  'shared.age.months': { one: '{count} mes', other: '{count} meses' },
   'shared.totals.label': 'Saldo neto',
-  'shared.totals.line': 'Te deben {owed} · Debes {owe}',
-  'shared.totals.none': 'Todo saldado',
   'shared.view.label': 'Ver por',
   'shared.view.people': 'Personas',
   'shared.view.groups': 'Grupos',
@@ -28,6 +34,10 @@ export const shared = {
   'shared.people.settledLabel': 'Personas saldadas',
   'shared.people.none': 'Nadie te debe ni le debes.',
   'shared.people.inGroups': { one: 'en {count} grupo', other: 'en {count} grupos' },
+  'shared.people.paidMe': 'Me pagó',
+  'shared.people.paidMeLabel': '{name} me pagó',
+  'shared.people.iPaid': 'Ya le pagué',
+  'shared.people.iPaidLabel': 'Ya le pagué a {name}',
   'shared.groups.label': 'Grupos',
   'shared.groups.new': 'Nuevo grupo',
   'shared.groups.archived': 'Archivado',
@@ -42,15 +52,27 @@ export const shared = {
   'shared.balance.settled': 'Saldado',
   'shared.addExpense': 'Agregar gasto',
 
+  // To confirm
+  'shared.confirm.title': 'Por confirmar',
+  'shared.confirm.count': { one: '{count} cosa', other: '{count} cosas' },
+  'shared.confirm.shared': '¿Compartiste {merchant}?',
+  'shared.confirm.split': 'Repartir',
+  'shared.confirm.splitLabel': 'Repartir {merchant}',
+  'shared.confirm.review': '¿Son estas tus personas?',
+  'shared.confirm.reviewText': 'Las creamos a partir de tus grupos.',
+  'shared.confirm.reviewOpen': 'Revisar',
+  'shared.confirm.payment': '¿Este depósito es un pago de {name}?',
+  'shared.confirm.paymentYes': 'Sí, de {name}',
+  'shared.confirm.paymentYesLabel': 'Sí, el depósito de {amount} es un pago de {name}',
+  'shared.confirm.paymentNo': 'No',
+  'shared.confirm.paymentNoLabel': 'No, el depósito de {amount} no es de {name}',
+  'shared.confirm.saveError': 'No se pudo guardar: {message}',
+
   // Empty states
   'shared.empty.title': 'Divide gastos con otras personas',
   'shared.empty.text':
     'Anota lo que pagaste por otros o lo que otros pagaron por ti, y aquí verás quién le debe a quién.',
   'shared.empty.action': 'Crear un grupo',
-  'shared.suggestions.title': 'Estas cenas parecen compartidas',
-  'shared.suggestions.text': 'Divide una y Michelito lleva la cuenta de quién te debe.',
-  'shared.suggestions.split': 'Dividir',
-  'shared.suggestions.splitLabel': 'Dividir {merchant}',
 
   // Person
   'shared.person.groups': 'Por grupo',
@@ -115,7 +137,6 @@ export const shared = {
     one: 'Entiendo que {name} deja de deber ese gasto',
     other: 'Entiendo que {name} deja de deber esos {count} gastos',
   },
-  'shared.group.removed': '{name} salió del grupo.',
   'shared.group.writeOffHint':
     'Lo que esa persona te debe en este grupo deja de contar como pendiente.',
   'shared.group.writeOffEveryone': 'Nadie me lo va a pagar',
@@ -353,7 +374,6 @@ export const shared = {
   'shared.detail.changePayer': 'Cambiar quién pagó',
   'shared.detail.changePayerHint':
     '¿Quién te mandó este pago? Todo pasa a ser de esa persona y lo que cubría por otros se borra.',
-  'shared.detail.coversSaved': 'Guardado.',
   'shared.cover.title': '¿Ese pago era por alguien más?',
   'shared.cover.yes': 'Sí',
   'shared.cover.yesLabel': 'Sí, abrir el pago de {name} para repartirlo',

@@ -15,7 +15,7 @@ import {
 } from '@/lib/accountFilter'
 import { t } from '@/i18n'
 import { cn } from '@/lib/utils'
-import { FOCUS } from '@/components/summary/styles'
+import { FOCUS } from '@/components/calm/styles'
 
 interface AccountPickerProps {
   selection: Selection
@@ -34,13 +34,13 @@ export function AccountPicker({ selection, accounts, onChange, className }: Acco
       <Popover.Trigger
         aria-label={t('shell.accounts.pick', { label })}
         className={cn(
-          'flex h-11 max-w-full min-w-0 items-center gap-2 rounded-[10px] border border-border bg-card px-3 text-sm font-semibold text-foreground transition-colors hover:bg-muted data-[popup-open]:bg-muted',
+          'flex h-11 max-w-full min-w-0 items-center gap-2 rounded-full bg-card px-3.5 text-[14px] font-bold text-ink shadow-control transition-colors hover:bg-chip data-[popup-open]:bg-chip',
           FOCUS,
           className,
         )}
       >
         <span className="min-w-0 truncate">{label}</span>
-        <ChevronDown size={16} aria-hidden="true" className="shrink-0 text-muted-foreground" />
+        <ChevronDown size={16} aria-hidden="true" className="shrink-0 text-ink-soft" />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner
@@ -50,8 +50,8 @@ export function AccountPicker({ selection, accounts, onChange, className }: Acco
           collisionPadding={16}
           className="z-50"
         >
-          <Popover.Popup className="flex max-h-(--available-height) w-[min(340px,calc(100vw-32px))] flex-col gap-3 overflow-y-auto rounded-xl border border-border bg-card p-3 text-foreground shadow-[0_8px_32px_rgba(27,29,33,0.16)] outline-none">
-            <Popover.Title className="px-1 text-[13px] font-semibold text-muted-foreground">
+          <Popover.Popup className="flex max-h-(--available-height) w-[min(340px,calc(100vw-32px))] flex-col gap-3 overflow-y-auto rounded-card bg-card p-3 text-ink shadow-[0_8px_32px_rgba(18,48,45,0.18)] outline-none">
+            <Popover.Title className="px-1 text-[13px] font-bold text-ink-soft">
               {t('shell.accounts.title')}
             </Popover.Title>
             <div role="group" aria-label={t('shell.accounts.shortcuts')} className="flex flex-wrap gap-1.5">
@@ -64,10 +64,8 @@ export function AccountPicker({ selection, accounts, onChange, className }: Acco
                     aria-pressed={active}
                     onClick={() => onChange(shortcutSelection(s.shortcut, accounts))}
                     className={cn(
-                      'min-h-11 rounded-lg border px-3 text-[13px] font-semibold transition-colors',
-                      active
-                        ? 'border-primary bg-secondary text-secondary-foreground'
-                        : 'border-border bg-card text-ink-2 hover:bg-muted',
+                      'min-h-11 rounded-full px-3.5 text-[13.5px] font-bold transition-colors',
+                      active ? 'bg-teal text-on-teal' : 'bg-chip text-chip-ink hover:bg-[color-mix(in_oklch,var(--chip),var(--ink)_6%)]',
                       FOCUS,
                     )}
                   >
@@ -85,7 +83,7 @@ export function AccountPicker({ selection, accounts, onChange, className }: Acco
                     <label
                       title={last ? LAST_ACCOUNT_HINT : undefined}
                       className={cn(
-                        'flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 py-1.5 text-sm hover:bg-muted/60',
+                        'flex min-h-11 cursor-pointer items-center gap-3 rounded-tile px-2 py-1.5 text-[15px] hover:bg-ground',
                         last && 'cursor-default',
                       )}
                     >
@@ -95,7 +93,7 @@ export function AccountPicker({ selection, accounts, onChange, className }: Acco
                         disabled={last}
                         aria-describedby={last ? hintId : undefined}
                         onChange={() => onChange(toggle(account.key, selection, accounts))}
-                        className="size-4 shrink-0 accent-primary"
+                        className="size-4 shrink-0 accent-[var(--teal)]"
                       />
                       <span className="min-w-0 [overflow-wrap:anywhere]">{account.label}</span>
                     </label>
@@ -104,7 +102,7 @@ export function AccountPicker({ selection, accounts, onChange, className }: Acco
               })}
             </ul>
             {selection !== null && selection.length === 1 && (
-              <p id={hintId} className="px-1 text-[13px] text-muted-foreground">
+              <p id={hintId} className="px-1 text-[13px] text-ink-soft">
                 {LAST_ACCOUNT_HINT}
               </p>
             )}

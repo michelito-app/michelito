@@ -1,6 +1,6 @@
 import { Check } from 'lucide-react'
 import { useId, useState, type ReactNode } from 'react'
-import { FOCUS } from '@/components/summary/styles'
+import { BUTTON_PRIMARY, BUTTON_QUIET, FOCUS } from '@/components/calm/styles'
 import { t } from '@/i18n'
 import type { MarkBody, MarkStatus, Recurring, RecurringGroupKey, RecurringItem } from '@/lib/api'
 import { useJoinRecurring, useMarkRecurring, useSeparateRecurring } from '@/lib/queries'
@@ -22,10 +22,12 @@ interface RecurringActionsProps {
   overview: Recurring
 }
 
-const ACTION =
-  'inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-3.5 text-sm font-semibold transition-colors disabled:cursor-default disabled:opacity-60'
-const IDLE = 'border-input bg-card text-ink-2 hover:bg-muted'
-const PRESSED = 'border-primary bg-secondary text-secondary-foreground'
+// Calm buttons: quiet chips, teal when pressed or when they save.
+const ACTION = 'cursor-pointer disabled:cursor-default'
+const IDLE = BUTTON_QUIET
+const PRESSED = BUTTON_PRIMARY
+const SAVE = BUTTON_PRIMARY
+const FIELD = 'h-11 rounded-tile border border-line bg-card px-3 font-medium text-ink outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30'
 
 /** The user's marks on a recurring item: status, installments left, "Join with…" and
  * "Separate". */
@@ -93,7 +95,7 @@ export function RecurringActions({ item, id, overview }: RecurringActionsProps) 
       id={id}
       role="group"
       aria-label={t('recurring.actions.label', { name: item.name })}
-      className="flex flex-col gap-3 border-t border-border bg-surface-sunken px-4 py-4 sm:px-5"
+      className="mt-3 flex flex-col gap-3 rounded-tile bg-ground p-3"
     >
       <div className="flex flex-wrap gap-2">
         <StatusButton
@@ -153,7 +155,7 @@ export function RecurringActions({ item, id, overview }: RecurringActionsProps) 
             type="button"
             disabled={busy}
             onClick={() => setStatus(null, t('recurring.saved.markCleared'))}
-            className={cn(ACTION, 'border-transparent bg-transparent text-ink-2 hover:bg-muted', FOCUS)}
+            className={cn(ACTION, BUTTON_QUIET, 'bg-transparent', FOCUS)}
           >
             {t('recurring.actions.clearMark')}
           </button>
@@ -169,7 +171,7 @@ export function RecurringActions({ item, id, overview }: RecurringActionsProps) 
             saveInstallments()
           }}
         >
-          <label className="flex flex-col gap-1.5 text-[13px] font-semibold text-ink-2">
+          <label className="flex flex-col gap-1.5 text-[13px] font-semibold text-ink-soft">
             {t('recurring.actions.installmentsLabel')}
             <input
               type="number"
@@ -184,13 +186,13 @@ export function RecurringActions({ item, id, overview }: RecurringActionsProps) 
                 setDraft(event.target.value)
                 setInvalid(false)
               }}
-              className="h-11 w-28 rounded-xl border border-input bg-card px-3 text-sm font-medium text-foreground tabular-nums outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30 aria-invalid:border-up"
+              className={cn(FIELD, 'w-28 text-sm tabular-nums aria-invalid:border-over-ink')}
             />
           </label>
           <button
             type="submit"
             disabled={busy}
-            className={cn(ACTION, 'border-primary bg-primary text-primary-foreground hover:bg-primary/85', FOCUS)}
+            className={cn(ACTION, SAVE, FOCUS)}
           >
             {t('recurring.actions.saveInstallments')}
           </button>
@@ -205,7 +207,7 @@ export function RecurringActions({ item, id, overview }: RecurringActionsProps) 
             </button>
           )}
           {invalid && (
-            <p id={`${ids}-hint`} className="basis-full text-[13px] text-up-ink">
+            <p id={`${ids}-hint`} className="basis-full text-[13px] text-over-ink">
               {t('recurring.actions.installmentsHint', { max: MAX_INSTALLMENTS })}
             </p>
           )}
@@ -221,13 +223,13 @@ export function RecurringActions({ item, id, overview }: RecurringActionsProps) 
             send(groupBody(item, group), t('recurring.saved.group'))
           }}
         >
-          <label className="flex min-w-0 flex-[1_1_220px] flex-col gap-1.5 text-[13px] font-semibold text-ink-2">
+          <label className="flex min-w-0 flex-[1_1_220px] flex-col gap-1.5 text-[13px] font-semibold text-ink-soft">
             {t('recurring.actions.groupLabel')}
             <select
               aria-label={t('recurring.actions.groupLabel')}
               value={group}
               onChange={(event) => setGroup(event.target.value as RecurringGroupKey | '')}
-              className="h-11 w-full min-w-0 cursor-pointer rounded-xl border border-input bg-card px-3 text-base md:text-sm font-medium text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
+              className={cn(FIELD, 'w-full min-w-0 cursor-pointer text-base md:text-sm')}
             >
               <option value="">{t('recurring.actions.byCategory')}</option>
               {GROUP_OPTIONS.map((option) => (
@@ -240,7 +242,7 @@ export function RecurringActions({ item, id, overview }: RecurringActionsProps) 
           <button
             type="submit"
             disabled={busy}
-            className={cn(ACTION, 'border-primary bg-primary text-primary-foreground hover:bg-primary/85', FOCUS)}
+            className={cn(ACTION, SAVE, FOCUS)}
           >
             {t('recurring.actions.saveGroup')}
           </button>
@@ -256,13 +258,13 @@ export function RecurringActions({ item, id, overview }: RecurringActionsProps) 
             saveJoin()
           }}
         >
-          <label className="flex min-w-0 flex-[1_1_220px] flex-col gap-1.5 text-[13px] font-semibold text-ink-2">
+          <label className="flex min-w-0 flex-[1_1_220px] flex-col gap-1.5 text-[13px] font-semibold text-ink-soft">
             {t('recurring.actions.joinLabel')}
             <select
               aria-label={t('recurring.actions.joinLabel')}
               value={target}
               onChange={(event) => setTarget(event.target.value)}
-              className="h-11 w-full min-w-0 cursor-pointer rounded-xl border border-input bg-card px-3 text-base md:text-sm font-medium text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
+              className={cn(FIELD, 'w-full min-w-0 cursor-pointer text-base md:text-sm')}
             >
               <option value="">{t('recurring.actions.joinPlaceholder')}</option>
               {targets.map((option) => (
@@ -275,11 +277,11 @@ export function RecurringActions({ item, id, overview }: RecurringActionsProps) 
           <button
             type="submit"
             disabled={busy || target === ''}
-            className={cn(ACTION, 'border-primary bg-primary text-primary-foreground hover:bg-primary/85', FOCUS)}
+            className={cn(ACTION, SAVE, FOCUS)}
           >
             {t('recurring.actions.joinSubmit')}
           </button>
-          <p className="basis-full text-[13px] text-muted-foreground">
+          <p className="basis-full text-[13px] text-ink-soft">
             {t('recurring.actions.joinHint')}
           </p>
         </form>
@@ -289,7 +291,7 @@ export function RecurringActions({ item, id, overview }: RecurringActionsProps) 
         <ul aria-label={t('recurring.actions.membersOf', { name: item.name })} className="flex flex-col gap-1.5">
           {separable.map((member) => (
             <li key={member} className="flex items-center justify-between gap-3">
-              <span className="min-w-0 text-[13px] text-ink-2 [overflow-wrap:anywhere]">
+              <span className="min-w-0 text-[13px] text-ink-soft [overflow-wrap:anywhere]">
                 {member}
               </span>
               <button
@@ -309,14 +311,14 @@ export function RecurringActions({ item, id, overview }: RecurringActionsProps) 
       {failure && (
         <p
           role="alert"
-          className="rounded-[10px] border border-up/30 bg-up-soft px-3 py-2.5 text-[13px] text-up-ink"
+          className="rounded-tile bg-over-soft px-3 py-2.5 text-[13px] text-over-ink"
         >
           {t('recurring.saveFailed', { message: failure.message })}
         </p>
       )}
-      <p role="status" className="min-h-5 text-[13px] font-medium text-primary">
+      <p role="status" className="min-h-5 text-[13px] font-medium text-teal">
         {busy ? (
-          <span className="text-muted-foreground">{t('recurring.saving')}</span>
+          <span className="text-ink-soft">{t('recurring.saving')}</span>
         ) : (
           savedNote && (
             <span className="inline-flex items-center gap-1.5">

@@ -28,7 +28,7 @@ function MonthHints({ month }: { month: string }) {
   if (!hints.length) return <HostedEmpty view="investments" />
   return (
     <section data-suggestion="" className={cn(PANEL, 'flex max-w-[640px] flex-col gap-2 px-5 py-4')}>
-      <h2 className="text-[17px] font-[650] tracking-tight">
+      <h2 className="text-[16px] font-extrabold text-ink">
         {t('onboarding.empty.investments.suggest')}
       </h2>
       <p className="text-sm text-ink-2">{t('onboarding.empty.investments.suggestText')}</p>
@@ -45,7 +45,7 @@ function MonthHints({ month }: { month: string }) {
             <Link
               to={`/transactions/${encodeURIComponent(item.fingerprint)}`}
               className={cn(
-                'inline-flex min-h-11 shrink-0 items-center rounded-lg px-3 text-[13px] font-semibold text-primary no-underline hover:bg-muted',
+                'inline-flex min-h-11 shrink-0 items-center rounded-full px-3 text-[13px] font-semibold text-primary no-underline hover:bg-chip',
                 FOCUS,
               )}
             >

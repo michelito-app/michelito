@@ -62,10 +62,10 @@ export function TagPicker({ label, exclude, busy, onPick }: TagPickerProps) {
         </datalist>
         <Button
           type="button"
-          variant="outline"
+          variant="secondary"
           disabled={name.trim() === '' || busy || create.isPending}
           onClick={submit}
-          className="h-11 rounded-xl"
+          className="h-11 rounded-full"
         >
           {label}
         </Button>

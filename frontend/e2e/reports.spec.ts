@@ -1,4 +1,5 @@
-import { type APIRequestContext, expect, type Page, test } from '@playwright/test'
+import { type APIRequestContext, expect, type Page, test } from './fixtures'
+import { displayName } from '../src/lib/displayName'
 import { literal, t } from './text'
 
 // Made-up data from tests/e2e_server.py: December 2025 complete; January and February in
@@ -45,20 +46,19 @@ test('reports: the menu opens Compare, with one title and the month against the 
     .getByRole('navigation', { name: t('shell.nav.label') })
     .getByRole('link', { name: t('shell.nav.reports') })
     .click()
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(t('reports.page.title'))
   await expect(tab(page, 'compare')).toHaveAttribute('aria-selected', 'true')
-  // February (in progress, the 20th) against January up to the same day.
-  await expect(headline(page)).toHaveText(
-    t('reports.changes.above', { month: 'Febrero', reference: 'enero' }), // spanish-ui: month names from Intl
+  // February (in progress, the 20th) against January up to the same day: the sentence is the
+  // screen's only h1.
+  await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1)
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    `${t('reports.changes.above', { month: 'Febrero', reference: 'enero' })}.`, // spanish-ui: month names from Intl
   )
   await expect(headline(page)).toHaveAttribute('data-state', 'up')
-  await expect(page.getByTestId('changes-against')).toHaveText(t('reports.changes.toDay', { day: 20 }))
-  await expect(page.getByTestId('changes-basis')).toHaveText(
-    t('reports.changes.basis', {
-      current: dop(found.current_cents),
-      amount: dop(found.reference_cents),
-    }),
-  )
+  await expect(page.getByTestId('changes-sub')).toContainText(t('reports.changes.when.day', { day: 20 }))
+  // The two bars: February and January, the same amounts the server compares.
+  const bars = page.locator('[data-compare-bars]')
+  await expect(bars).toContainText(dop(found.current_cents))
+  await expect(bars).toContainText(dop(found.reference_cents))
   await expect(reference(page)).toHaveValue('previous')
 })
 
@@ -74,9 +74,8 @@ test('reports: a category row opens its transactions of the month with the accou
   const first = page.getByTestId('changes-moved').locator('[data-variance-row]').first()
   await expect(first).toContainText(top.category)
   await expect(first).toContainText(`+${dop(top.current_cents - top.reference_cents)}`)
-  await expect(first).toContainText(
-    t('compare.row.amounts', { current: dop(top.current_cents), previous: dop(top.reference_cents) }),
-  )
+  await expect(first).toContainText(dop(top.current_cents))
+  await expect(first).toContainText(dop(top.reference_cents))
   await first.click()
   await expect(page).toHaveURL(/\/transactions\?month=2026-02&category=[^&]+&kind=expense&accounts=demo%3Acredit_card/)
   expect(new URL(page.url()).searchParams.get('category')).toBe(top.category)
@@ -91,15 +90,14 @@ test('reports: the reference is chosen and travels in the URL', async ({ page, r
   await reference(page).selectOption('average')
   await expect(page).toHaveURL(/vs=average/)
   await expect(headline(page)).toHaveText(
-    t('reports.changes.above', {
+    `${t('reports.changes.above', {
       month: 'Febrero', // spanish-ui: month name from Intl
       reference: t('reports.changes.name.average', { count: 2 }),
-    }),
+    })}.`,
   )
-  // The rows say what the second amount is: the average, not «before».
+  // The rows say what the second bar is: the average.
   const row = page.locator('[data-variance-row]').first()
-  await expect(row).toContainText(t('compare.row.amountsAverage', { current: '', previous: '' }).trim())
-  await expect(row).not.toContainText(t('compare.row.amounts', { current: '', previous: '' }).trim())
+  await expect(row.locator('[data-bar="teal-light"]')).toContainText(t('reports.changes.averageShort'))
   // Another month: December, whole, cut at the same day as February.
   await reference(page).selectOption('2025-12')
   await expect(page).toHaveURL(/vs=2025-12/)
@@ -107,7 +105,7 @@ test('reports: the reference is chosen and travels in the URL', async ({ page, r
   // Nothing on record a year earlier: it says so instead of comparing with zero.
   await reference(page).selectOption('last_year')
   await expect(headline(page)).toHaveAttribute('data-state', 'noReference')
-  await expect(page.getByTestId('changes-note')).toHaveText(t('reports.changes.noReferenceNote'))
+  await expect(page.getByTestId('changes-sub')).toHaveText(t('reports.changes.noReferenceNote'))
   // Without a reference, the month's amounts alone, the largest first.
   await expect(page.getByTestId('changes-amounts').getByRole('link').first()).toHaveText(
     `${biggest.category}${dop(biggest.current_cents)}`,
@@ -122,9 +120,8 @@ test('reports: a finished month compares whole months; the first one has nothing
 }) => {
   await page.goto('/reports?month=2026-01&vs=2025-12')
   // January is over on the server's today (20 February) and so is December: whole months.
-  await expect(page.getByTestId('changes-against')).toHaveText(t('reports.changes.whole'))
-  await page.getByRole('button', { name: t('months.previous') }).click()
-  await expect(page).toHaveURL(/month=2025-12/)
+  await expect(page.getByTestId('changes-sub')).toContainText(t('reports.changes.when.whole'))
+  await page.goto('/reports?month=2025-12&vs=2025-12')
   // December cannot be its own reference: back to «previous», which has no data.
   await expect(reference(page)).toHaveValue('previous')
   await expect(headline(page)).toHaveAttribute('data-state', 'noReference')
@@ -135,14 +132,17 @@ test('reports: each tab has its address and keeps the month', async ({ page }) =
   await tab(page, 'trends').click()
   await expect(page).toHaveURL(/tab=trends/)
   await expect(page).toHaveURL(/month=2026-01/)
-  await expect(page.getByRole('region', { name: t('summary.trendBars.title') })).toBeVisible()
+  await expect(page.getByRole('region', { name: t('reports.trends.chartTitle', { count: 6 }) })).toBeVisible()
   await tab(page, 'breakdown').click()
   await expect(page).toHaveURL(/tab=breakdown/)
-  await expect(page.getByRole('region', { name: t('summary.kpi.sectionLabel'), exact: true })).toBeVisible()
-  await expect(page.getByRole('heading', { level: 2, name: 'Enero 2026' })).toBeVisible() // spanish-ui: month title built with Intl
+  await expect(page.getByRole('region', { name: t('reports.flow.title') })).toBeVisible()
+  // The month shows in its chip (spanish-data: backend month label).
+  await expect(page.getByRole('button', { name: t('months.chipLabel', { month: 'Enero 2026' }) })).toBeVisible()
   await tab(page, 'worth').click()
   await expect(page).toHaveURL(/tab=worth/)
-  await expect(page.getByRole('region', { name: t('accounts.netWorth.title') })).toBeVisible()
+  await expect(page.getByRole('region', { name: t('reports.worth.title') })).toBeVisible()
+  // Net worth has no month.
+  await expect(page.locator('[data-month-chip]')).toHaveCount(0)
   await page.getByRole('link', { name: t('reports.worth.accounts') }).click()
   await expect(page).toHaveURL(/\/accounts$/)
   // Every tab keeps a single title.
@@ -227,16 +227,16 @@ test('review: the "To review" history filters by kind and allows reviewing again
   await page.goto('/review')
   // Folded under the month's list: it loads when opened.
   await expect(page.getByRole('region', { name: t('reports.history.title') })).toHaveCount(0)
-  await page.getByText(t('reports.history.show'), { exact: true }).click()
+  await page.getByText(t('review.historyFold'), { exact: true }).click()
   const history = page.getByRole('region', { name: t('reports.history.title') })
-  await expect(history).toContainText(STREAMING)
+  await expect(history).toContainText(displayName(STREAMING))
   const largeTransfer = history.getByRole('button', {
     name: t('review.kind.largeThirdParty'),
     exact: true,
   })
   await largeTransfer.click()
   await expect(largeTransfer).toHaveAttribute('aria-pressed', 'true')
-  await expect(history).not.toContainText(STREAMING)
+  await expect(history).not.toContainText(displayName(STREAMING))
 
   // Only price rises; the streaming item may be reviewed or not: it is changed and undone.
   await history.getByRole('button', { name: t('review.kind.priceUp'), exact: true }).click()
@@ -305,7 +305,7 @@ test.describe('saved insights', () => {
     // Not even the start of the stale note.
     await expect(card).not.toContainText(t('reports.insight.stale').split(' ').slice(0, 3).join(' '))
     await page.goto('/reports?tab=breakdown&month=2026-01')
-    await expect(page.getByRole('heading', { level: 2, name: 'Enero 2026' })).toBeVisible() // spanish-ui: month title built with Intl
+    await expect(page.getByRole('button', { name: t('months.chipLabel', { month: 'Enero 2026' }) })).toBeVisible() // spanish-data: backend month label
     await expect(page.getByRole('tab', { name: t('summary.reading.tab.insight') })).toHaveCount(0)
   })
 

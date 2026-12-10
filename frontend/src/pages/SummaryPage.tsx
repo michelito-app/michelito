@@ -1,17 +1,32 @@
+import type { UseQueryResult } from '@tanstack/react-query'
+import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { AccountPicker } from '@/components/filters/AccountPicker'
-import { CoveragePill } from '@/components/cards/CoveragePill'
-import { HomeCards } from '@/components/cards/HomeCards'
-import { FabSpace, QuickCashButton } from '@/components/cashBox/QuickCash'
+import { AddButton } from '@/components/calm/AddButton'
+import { HeaderControls } from '@/components/calm/HeaderControls'
+import { MonthChip } from '@/components/calm/MonthChip'
 import { NoMonths } from '@/components/cards/NoMonths'
+import { AccountPicker } from '@/components/filters/AccountPicker'
 import { LoadError } from '@/components/LoadError'
-import { MonthHeader } from '@/components/MonthHeader'
 import { SummaryOnboarding } from '@/components/onboarding/SummaryOnboarding'
+import { AddCashSheet } from '@/components/summary/AddCashSheet'
+import { ComingCard } from '@/components/summary/ComingCard'
+import { FreshnessLine } from '@/components/summary/FreshnessLine'
+import { RecentCard } from '@/components/summary/RecentCard'
+import { SinceCard } from '@/components/summary/SinceCard'
+import { SummaryLead } from '@/components/summary/SummaryLead'
+import { TurnCard } from '@/components/summary/TurnCard'
+import { WhereCard } from '@/components/summary/WhereCard'
 import { Skeleton } from '@/components/ui/skeleton'
 import { t } from '@/i18n'
-import { ACCOUNTS_PARAM, scopeText } from '@/lib/accountFilter'
+import { ACCOUNTS_PARAM, type AccountRef, scopeText, type Selection } from '@/lib/accountFilter'
+import type { Summary } from '@/lib/api'
+import { cashSource, CASH_ACCOUNT_HREF } from '@/lib/cashBox'
+import { monthSpendingHref, recurringHref, recurringSource, upcoming } from '@/lib/home'
+import { type Pace, usePace } from '@/lib/homeQueries'
+import { useLoans } from '@/lib/loanQueries'
 import {
   lastDay,
+  localToday,
   monthName,
   neighbors,
   type Neighbors,
@@ -19,18 +34,26 @@ import {
   returnTarget,
 } from '@/lib/months'
 import { usePublishNavMonth } from '@/lib/navMonth'
-import { useMonths, useSummary } from '@/lib/queries'
+import { useCashBox, useMonths, useRecurring, useSummary } from '@/lib/queries'
 import { useScrollMemory } from '@/lib/scrollMemory'
+import { COMING_DAYS, comingItems } from '@/lib/summaryComing'
+import { chipLabel } from '@/lib/summaryLabels'
 import { useSummaryPrefetch } from '@/lib/summaryPrefetch'
+import { useSeenRecord } from '@/lib/summarySeen'
+import { type CardDue, hasNews, type Today } from '@/lib/today'
+import { useToday } from '@/lib/todayQueries'
 import { useAccountSelection } from '@/lib/useAccountSelection'
 import { cn } from '@/lib/utils'
 
 const NO_NEIGHBORS: Neighbors = { older: null, newer: null }
+const TWO_COLUMNS = 'grid grid-cols-1 items-start gap-3.5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-x-6'
+const STACK = 'flex min-w-0 flex-col gap-3.5'
 
-/** Summary screen: a compact month header (month line; accounts and coverage on one line), the
- * verdict and route across the width, then the calmer panels, for the month (`?month=YYYY-MM`, by default the newest, in
- * progress) with the chosen accounts (`accounts=k1,k2`, also remembered in the browser). Each
- * card leads to the list that explains it; going back returns to the same scroll position. */
+/** Summary screen: a sentence on how the month goes against the reference, then what is coming,
+ * what arrived since the last visit, your turn, where the money goes and the latest, for the
+ * month (`?month=YYYY-MM`, by default the newest, in progress) and the chosen accounts
+ * (`accounts=k1,k2`, also remembered in the browser). The month chip and the add button sit in
+ * the header row. Going back returns to the same scroll position. */
 export function SummaryPage() {
   const [params, setParams] = useSearchParams()
   const { selection, accounts, ready, select } = useAccountSelection()
@@ -39,6 +62,9 @@ export function SummaryPage() {
   const summary = useSummary(month, selection)
   const home = months.data && month ? returnTarget(months.data, month) : null
   const around = months.data && month ? neighbors(months.data, month) : NO_NEIGHBORS
+  const [adding, setAdding] = useState(false)
+  // The server's today: which year the chip leaves out, and the cards and «Since…» below.
+  const today = useToday(month ?? '', selection, month !== null)
   useSummaryPrefetch(month, around, selection, summary.isSuccess && !summary.isPlaceholderData)
   usePublishNavMonth(home ? month : null)
   useScrollMemory()
@@ -60,78 +86,203 @@ export function SummaryPage() {
   const option = months.data.find((o) => o.month === month) ?? months.data[0]
   return (
     <>
-      <div data-testid="summary-header">
-        <MonthHeader
+      <HeaderControls>
+        <MonthChip
           month={month}
-          label={option.label}
+          label={chipLabel(option, today.data?.today ?? localToday())}
           months={months.data}
           neighbors={around}
           onNavigate={goTo}
-          home={home}
-          onReturn={() => goTo(null)}
-          scope={null}
-          picker={
-            accounts.length > 1 && (
-              <AccountPicker selection={selection} accounts={accounts} onChange={select} />
-            )
-          }
-          aside={
-            summary.data ? (
-              <CoveragePill
-                coverage={summary.data.coverage}
-                scope={t('months.headerScope', {
-                  last: lastDay(month),
-                  month: monthName(month),
-                  scope: scopeText(selection, accounts),
-                })}
-              />
-            ) : (
-              <Skeleton className="h-11 w-36 shrink-0 rounded-full" />
-            )
-          }
-          // On a phone it floats above the bottom bar; from the tablet up it ends the month line.
-          actions={<QuickCashButton />}
         />
-      </div>
+        <AddButton label={t('cashBox.quick.label')} onClick={() => setAdding(true)} />
+      </HeaderControls>
+      {adding && <AddCashSheet onClose={() => setAdding(false)} />}
       <SummaryOnboarding />
       {summary.isError ? (
         <LoadError what={t('summary.page.summary')} error={summary.error} onRetry={() => summary.refetch()} />
-      ) : summary.data ? (
-        <div
-          aria-busy={summary.isPlaceholderData}
-          className={cn('transition-opacity', summary.isPlaceholderData && 'opacity-60')}
-        >
-          <HomeCards summary={summary.data} selection={selection} />
-        </div>
       ) : (
-        <BodySkeleton />
+        <SummaryBody
+          month={month}
+          title={option.label}
+          summary={summary.data}
+          busy={summary.isPlaceholderData}
+          selection={selection}
+          accounts={accounts}
+          today={today}
+          onSelect={select}
+        />
       )}
-      <FabSpace />
     </>
+  )
+}
+
+interface SummaryBodyProps {
+  month: string
+  /** "Febrero 2026": the heading while the comparison loads. */
+  title: string
+  summary: Summary | undefined
+  busy: boolean
+  selection: Selection
+  accounts: readonly AccountRef[]
+  /** `/api/today` for the month and accounts. */
+  today: UseQueryResult<Today>
+  onSelect: (next: Selection) => void
+}
+
+/** Phone: one column in the brief's order. Desktop: the lead beside «What is coming» (and the
+ * «Since…» card), then «Your turn» and «Where it goes» beside «Latest». */
+function SummaryBody({ month, title, summary, busy, selection, accounts, today, onSelect }: SummaryBodyProps) {
+  const pace = usePace(month, selection)
+  const data = today.data
+  const serverToday = data?.today ?? pace.data?.today ?? localToday()
+  const current = serverToday.slice(0, 7) === month
+  const seen = useSeenRecord(data?.since)
+  const news = data && current && hasNews(data.since) ? data.since : null
+  const fresh = useMemo(() => new Set(news?.fingerprints ?? []), [news])
+  const spending = monthSpendingHref(month, selection)
+  const cards = current ? (data?.cards_due ?? []) : []
+  // The first screen (the lead, «What is coming», «Since…») settles before the rest is laid
+  // under it, so nothing already on screen jumps when its data arrives.
+  const recurring = useRecurring(month, selection)
+  const cash = useCashBox()
+  const settling = pace.isPending || today.isPending || (current && (recurring.isPending || cash.isPending))
+
+  return (
+    <div
+      data-testid="summary-cards"
+      role="region"
+      aria-label={t('home.cards.label')}
+      aria-busy={busy}
+      className={cn(STACK, 'transition-opacity', busy && 'opacity-60')}
+    >
+      {accounts.length > 1 && (
+        <div data-testid="summary-header" className="-mt-2 flex">
+          <AccountPicker
+            selection={selection}
+            accounts={accounts}
+            onChange={onSelect}
+            className="rounded-full border-0 bg-card shadow-control"
+          />
+        </div>
+      )}
+      <div className={TWO_COLUMNS}>
+        <SummaryLead
+          pace={pace}
+          room={current ? (data?.room ?? null) : null}
+          spendingHref={spending}
+          monthTitle={title}
+          className="lg:pt-2"
+        />
+        <div className={STACK}>
+          {current && (
+            <Coming month={month} selection={selection} today={serverToday} cards={cards} held={today.isPending} />
+          )}
+          {news && (
+            <SinceCard since={news} today={serverToday} href={spending} onShown={seen.shown} onOpen={seen.sendNow} />
+          )}
+        </div>
+      </div>
+      {!settling && (
+        <SummaryRest
+          month={month}
+          selection={selection}
+          cards={cards}
+          pace={pace.data}
+          fresh={fresh}
+          summary={summary}
+          accounts={accounts}
+        />
+      )}
+    </div>
+  )
+}
+
+interface SummaryRestProps {
+  month: string
+  selection: Selection
+  cards: readonly CardDue[]
+  pace: Pace | undefined
+  fresh: ReadonlySet<string>
+  summary: Summary | undefined
+  accounts: readonly AccountRef[]
+}
+
+/** Under the first screen: «Your turn» and «Where it goes» beside «Latest», then the freshness line. */
+function SummaryRest({ month, selection, cards, pace, fresh, summary, accounts }: SummaryRestProps) {
+  return (
+    <>
+      <div className={TWO_COLUMNS}>
+        <div className={STACK}>
+          <TurnCard month={month} selection={selection} cards={cards} />
+          {pace && pace.average_months > 0 && <WhereCard pace={pace} selection={selection} />}
+        </div>
+        <RecentCard month={month} selection={selection} fresh={fresh} />
+      </div>
+      {summary ? (
+        <FreshnessLine
+          coverage={summary.coverage}
+          provisional={summary.provisional_cents}
+          scope={t('months.headerScope', {
+            last: lastDay(month),
+            month: monthName(month),
+            scope: scopeText(selection, accounts),
+          })}
+        />
+      ) : (
+        <Skeleton className="h-11 w-64 rounded-full" />
+      )}
+    </>
+  )
+}
+
+interface ComingProps {
+  month: string
+  selection: Selection
+  today: string
+  cards: readonly CardDue[]
+  /** `/api/today` has not answered yet. */
+  held: boolean
+}
+
+/** «What is coming», merged from the cards due, the recurring charges, the scheduled cash and
+ * the loans; its place is held until the recurring charges and the cash answer. */
+function Coming({ month, selection, today, cards, held }: ComingProps) {
+  const recurring = useRecurring(month, selection)
+  const cash = useCashBox()
+  const loans = useLoans()
+  const link = recurringHref(selection)
+  if (held || recurring.isPending || cash.isPending) {
+    return <Skeleton data-held-card="upcoming" className="h-[148px] rounded-card" />
+  }
+  const items = comingItems({
+    today,
+    cards,
+    upcoming: upcoming(
+      [recurringSource(recurring.data?.items ?? [], link), cashSource(cash.data?.schedules ?? [], CASH_ACCOUNT_HREF)],
+      today,
+      COMING_DAYS,
+    ),
+    loans: loans.data ?? [],
+  })
+  return (
+    <ComingCard
+      items={items}
+      today={today}
+      alerts={recurring.data?.alerts ?? []}
+      recurringHref={link}
+      failure={recurring.isError ? { error: recurring.error, retry: () => void recurring.refetch() } : undefined}
+    />
   )
 }
 
 function SummarySkeleton() {
   return (
-    <div aria-busy="true" aria-label={t('summary.page.loading')} className="flex flex-col gap-6">
-      <div className="flex flex-col gap-2">
-        <Skeleton className="h-11 w-72 max-w-full rounded-[10px]" />
-        <Skeleton className="h-11 w-60 max-w-full rounded-[10px]" />
-      </div>
-      <BodySkeleton />
-    </div>
-  )
-}
-
-/** The lead (verdict and route) across the width, then the two calmer columns. */
-function BodySkeleton() {
-  return (
-    <div aria-busy="true" className="flex flex-col gap-4">
-      <Skeleton className="h-[320px] rounded-lg" />
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[3fr_2fr]">
-        <Skeleton className="h-[200px] rounded-lg" />
-        <Skeleton className="h-[140px] rounded-lg" />
-      </div>
+    <div aria-busy="true" aria-label={t('summary.page.loading')} className={STACK}>
+      <Skeleton className="h-10 w-72 max-w-full rounded-lg" />
+      <Skeleton className="h-5 w-80 max-w-full rounded-lg" />
+      <Skeleton className="h-16 rounded-lg" />
+      <Skeleton className="h-[148px] rounded-card" />
+      <Skeleton className="h-[200px] rounded-card" />
     </div>
   )
 }

@@ -17,9 +17,10 @@ import {
 } from '@/lib/log'
 import { useLog } from '@/lib/logQueries'
 import { cn } from '@/lib/utils'
+import { PAGE_SUB, PAGE_TITLE } from '@/components/ui/surfaces'
 
 const FIELD =
-  'h-11 min-w-0 rounded-xl border border-input bg-card px-3 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30'
+  'h-11 min-w-0 rounded-tile border border-border bg-card px-3 text-sm text-foreground outline-none focus-visible:border-teal focus-visible:ring-3 focus-visible:ring-ring/50'
 
 /** Change log: what was changed from the board, by editing session, with reason and undo. */
 export function LogPage() {
@@ -36,8 +37,8 @@ export function LogPage() {
   return (
     <>
       <header className="flex flex-col gap-1.5">
-        <h1 className="text-[26px] font-bold tracking-[-0.02em] sm:text-[30px]">{t('log.title')}</h1>
-        <p className="text-[13px] text-muted-foreground">
+        <h1 className={PAGE_TITLE}>{t('log.title')}</h1>
+        <p className={PAGE_SUB}>
           {t('log.subtitle')}
         </p>
       </header>
@@ -76,7 +77,7 @@ export function LogPage() {
           />
         </div>
         {log.isPending ? (
-          <Skeleton className="h-48 rounded-2xl" />
+          <Skeleton className="h-48 rounded-card" />
         ) : log.isError ? (
           <LoadError what={t('log.loadWhat')} error={log.error} onRetry={() => void log.refetch()} />
         ) : log.data.total === 0 ? (
@@ -128,7 +129,7 @@ function Sessions({ data, onMore, loading }: SessionsProps) {
           aria-label={group.label}
           className={cn(PANEL, 'flex min-w-0 flex-col px-4 pt-4 pb-1 sm:px-6')}
         >
-          <h2 className="text-[15px] font-[650] tracking-tight">{group.label}</h2>
+          <h2 className="text-[15px] font-extrabold text-ink">{group.label}</h2>
           <ul className="flex flex-col">
             {group.entries.map((entry) => (
               <LogEntryRow key={entry.id} entry={entry} />
@@ -142,7 +143,7 @@ function Sessions({ data, onMore, loading }: SessionsProps) {
           disabled={loading}
           onClick={onMore}
           className={cn(
-            '-mx-2 flex min-h-11 items-center self-start rounded-md px-2 text-[13px] font-semibold text-primary hover:bg-muted/60',
+            '-mx-2 flex min-h-11 items-center self-start rounded-full px-2 text-[13px] font-semibold text-primary hover:bg-chip',
             FOCUS,
           )}
         >

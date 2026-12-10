@@ -3,7 +3,6 @@ import { t } from '@/i18n'
 import type { Tx } from './api'
 import {
   activeFilterCount,
-  compactDayLabel,
   isoToday,
   amountLines,
   amountTone,
@@ -104,6 +103,7 @@ describe('parseFilters', () => {
       sort: 'date',
       shared: null,
       provisional: false,
+      view: null,
     })
   })
 
@@ -127,6 +127,7 @@ describe('parseFilters', () => {
       sort: 'date',
       shared: null,
       provisional: false,
+      view: null,
     })
   })
 })
@@ -157,6 +158,7 @@ describe('toParams', () => {
       sort: 'date',
       shared: null,
       provisional: false,
+      view: null,
     })
     expect(params.toString()).toBe('month=2026-09&category=Salud&tx=f') // spanish-data
   })
@@ -174,6 +176,7 @@ describe('toParams', () => {
       sort: 'amount' as const,
       shared: 'pending' as const,
       provisional: true,
+      view: 'review' as const,
     }
     expect(parseFilters(toParams(filters))).toEqual(filters)
     expect(toParams(filters).get('shared')).toBe('pending')
@@ -195,6 +198,7 @@ describe('clearFilters / hasNarrowing', () => {
       sort: 'amount' as const,
       shared: null,
       provisional: false,
+      view: 'new' as const,
     }
     expect(clearFilters(filters)).toEqual({
       month: '2026-09',
@@ -208,6 +212,7 @@ describe('clearFilters / hasNarrowing', () => {
       sort: 'amount',
       shared: null,
       provisional: false,
+      view: null,
     })
     expect(hasNarrowing(filters)).toBe(true)
     expect(hasNarrowing(clearFilters(filters))).toBe(false)
@@ -716,21 +721,8 @@ describe('outOfView', () => {
   })
 })
 
-describe('compactDayLabel', () => {
-  it('says today and yesterday, also across a month boundary', () => {
-    expect(compactDayLabel('2026-03-01', '2026-03-01')).toBe(t('transactions.day.today'))
-    expect(compactDayLabel('2026-02-28', '2026-03-01')).toBe(t('transactions.day.yesterday'))
-  })
-
-  it('otherwise a short weekday, the day and a short month', () => {
-    // 2024-11-12 was a Tuesday.
-    const label = compactDayLabel('2024-11-12', '2026-03-01')
-    expect(label).toBe(
-      t('transactions.day.short', { weekday: 'mar', day: 12, month: 'nov' }),
-    )
-  })
-
-  it('isoToday uses the local date', () => {
+describe('isoToday', () => {
+  it('uses the local date', () => {
     expect(isoToday(new Date(2026, 0, 5, 23, 30))).toBe('2026-01-05')
   })
 })
@@ -823,8 +815,6 @@ describe('whole-history list', () => {
         year: 2025,
       }),
     )
-    expect(compactDayLabel('2024-11-12', '2026-03-01', true)).toMatch(/ 2024$/)
-    expect(compactDayLabel('2026-03-01', '2026-03-01', true)).toBe(t('transactions.day.today'))
   })
 
   it('puts consecutive days of the same month together, newest first', () => {

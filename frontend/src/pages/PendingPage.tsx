@@ -25,6 +25,7 @@ import {
 import { usePending } from '@/lib/queries'
 import { useAccountSelection } from '@/lib/useAccountSelection'
 import { cn } from '@/lib/utils'
+import { PAGE_SUB, PAGE_TITLE } from '@/components/ui/surfaces'
 
 const NET_CLASS: Record<NetTone, string> = {
   positive: 'text-down',
@@ -65,12 +66,12 @@ function Header({ children }: { children?: ReactNode }) {
   return (
     <header className="flex flex-col gap-1.5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-[26px] font-bold tracking-[-0.02em] sm:text-[30px]">
+        <h1 className={PAGE_TITLE}>
           {t('pending.title')}
         </h1>
         {children}
       </div>
-      <p className="text-[13px] text-muted-foreground">
+      <p className={PAGE_SUB}>
         {t('pending.subtitle')}
       </p>
     </header>
@@ -105,12 +106,12 @@ function Content({ data }: { data: Pending }) {
 
 function FigureCard({ figure, tone }: { figure: Figure; tone: NetTone | null }) {
   return (
-    <div className={cn(PANEL, 'flex flex-col gap-1 px-5 py-4')}>
-      <span className="text-[13px] font-medium text-ink-2">{figure.label}</span>
+    <div className={cn(PANEL, 'flex flex-col gap-1 p-4')}>
+      <span className="text-[13px] text-ink-soft">{figure.label}</span>
       <strong
         data-testid={`pending-${figure.key}`}
         className={cn(
-          'text-[24px] leading-tight font-bold tracking-[-0.01em] whitespace-nowrap tabular-nums',
+          'text-[20px] leading-[1.1] font-black tracking-[-0.01em] whitespace-nowrap text-ink tabular-nums sm:text-[24px]',
           tone && NET_CLASS[tone],
         )}
       >
@@ -129,7 +130,7 @@ interface ItemListProps {
 
 function ItemList({ title, empty, items }: ItemListProps) {
   return (
-    <section aria-label={title} className={cn(PANEL, 'flex flex-col px-5 pt-4 pb-2 sm:px-6')}>
+    <section aria-label={title} className={cn(PANEL, 'flex flex-col px-4 pt-4 pb-2 sm:px-5')}>
       <h2 className={cn(PANEL_TITLE, 'pb-1')}>
         {title} <span className="text-sm font-medium text-muted-foreground">· {items.length}</span>
       </h2>
@@ -160,15 +161,15 @@ function Row({ item }: { item: PendingItem }) {
         }
         state={{ from: `${location.pathname}${location.search}` }}
         className={cn(
-          '-mx-2 flex min-w-0 items-center gap-3 rounded-md px-2 py-3 text-foreground no-underline transition-colors hover:bg-muted/60',
+          '-mx-2 flex min-w-0 items-center gap-3 rounded-tile px-2 py-3 text-foreground no-underline transition-colors hover:bg-chip',
           FOCUS,
         )}
       >
         {/* On narrow screens the account and the age move to another line. */}
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex min-w-0 items-baseline justify-between gap-3">
-            <span className="min-w-0 truncate text-sm font-semibold">{item.merchant}</span>
-            <span className="shrink-0 text-sm font-semibold whitespace-nowrap tabular-nums">
+            <span className="min-w-0 truncate text-[15px] font-bold text-ink">{item.merchant}</span>
+            <span className="shrink-0 text-[15px] font-extrabold whitespace-nowrap text-ink tabular-nums">
               {amount.main}
             </span>
           </span>
@@ -192,7 +193,7 @@ function Empty() {
   if (isHosted(useMode())) return <HostedEmpty view="pending" />
   return (
     <div className={cn(PANEL, 'flex max-w-[960px] flex-col gap-1.5 px-6 py-10 text-center')}>
-      <p className="text-[15px] font-semibold">{EMPTY_TEXT}</p>
+      <p className="text-[16px] font-extrabold text-ink">{EMPTY_TEXT}</p>
       <p className="text-[13px] text-muted-foreground">
         {t('pending.emptyHelp')}
       </p>
@@ -203,13 +204,13 @@ function Empty() {
 function PageSkeleton() {
   return (
     <div aria-busy="true" aria-label={t('pending.loading')} className="flex flex-col gap-6">
-      <Skeleton className="h-9 w-56 rounded-[10px]" />
+      <Skeleton className="h-9 w-56 rounded-tile" />
       <div className="grid max-w-[960px] grid-cols-1 gap-3 sm:grid-cols-3">
         {[0, 1, 2].map((i) => (
-          <Skeleton key={i} className="h-24 rounded-2xl" />
+          <Skeleton key={i} className="h-24 rounded-card" />
         ))}
       </div>
-      <Skeleton className="h-48 max-w-[960px] rounded-2xl" />
+      <Skeleton className="h-48 max-w-[960px] rounded-card" />
     </div>
   )
 }

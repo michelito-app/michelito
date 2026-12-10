@@ -54,7 +54,7 @@ export function FirstReview() {
     <section aria-labelledby={id} className={cn(PANEL, 'flex flex-col gap-3 px-5 py-4')}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="flex min-w-0 flex-col gap-1">
-          <h2 id={id} className="text-[17px] font-[650] tracking-tight">
+          <h2 id={id} className="text-[16px] font-extrabold text-ink">
             {t('onboarding.review.title')}
           </h2>
           <p className="text-sm text-ink-2">{t('onboarding.review.lead')}</p>
@@ -81,7 +81,7 @@ export function FirstReview() {
                 <Button variant="secondary" className="h-11 px-3" onClick={() => void correct(merchant)}>
                   {t('onboarding.review.correct')}
                 </Button>
-                <Button variant="outline" className="h-11 px-3" onClick={() => setChanging(merchant)}>
+                <Button variant="secondary" className="h-11 px-3" onClick={() => setChanging(merchant)}>
                   {t('onboarding.review.change')}
                 </Button>
               </div>
@@ -144,7 +144,7 @@ function ChangeSheet({ merchant, onClose, onSaved }: ChangeSheetProps) {
           id={id}
           value={chosen ?? ''}
           onChange={(event) => setChosen(Number(event.target.value))}
-          className={cn('h-11 rounded-lg border border-input bg-card px-2 text-base md:text-sm', FOCUS)}
+          className={cn('h-11 rounded-tile border border-border bg-card px-2 text-base md:text-sm', FOCUS)}
         >
           {options.map((category) => (
             <option key={category.id} value={category.id}>

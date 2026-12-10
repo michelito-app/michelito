@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from './fixtures'
 import { t } from './text'
 
 // Made-up data from tests/e2e_server.py: the cash box starts with an initial balance of US$ 200
@@ -21,7 +21,7 @@ const CONCEPT = 'Colmado'
 let depositCategory = INCOME
 // The cash account in Accounts, and the expense's row (its concept is its merchant).
 const CASH_ACCOUNT = `/accounts?account=${encodeURIComponent(BOX)}`
-const ENTRY = new RegExp(`^${CONCEPT.toUpperCase()}`)
+const ENTRY = new RegExp(`^${CONCEPT.toUpperCase()}`, 'i')
 
 function categorySelect(detail: Locator) {
   // By its exact name: the label's would include the chosen option.
@@ -69,7 +69,7 @@ async function phoneCashBox(page: Page, detail: Locator): Promise<Locator> {
 }
 
 const kpiRegion = (page: Page) =>
-  page.getByRole('region', { name: t('summary.kpi.sectionLabel') })
+  page.getByRole('region', { name: t('reports.flow.title') })
 
 test.describe.configure({ mode: 'serial' })
 
@@ -81,7 +81,7 @@ test('a withdrawal is marked as stored: it stops being an expense and adds to th
   await expect(kpis).toBeVisible()
   await expect(kpis.getByTestId('cash-box-note')).toHaveCount(0)
 
-  const detail = await openTransaction(page, /^RETIRO CAJERO.*RD\$ 5,000$/)
+  const detail = await openTransaction(page, /^RETIRO CAJERO.*RD\$ 5,000$/i)
   await expect(section(detail)).toContainText(t('cashBox.tx.canStore'))
   await section(detail).getByRole('button', { name: t('links.cashBox.store') }).click()
   await expect(section(detail).getByTestId('cash-box-text')).toContainText(t('cashBox.tx.stored'))
@@ -130,7 +130,7 @@ test('an expense is recorded with its category and counts as spending', async ({
   await page.goto(`/transactions?month=${JANUARY}&accounts=${encodeURIComponent(BOX)}`)
   const list = page.getByRole('region', { name: t('common.transactionListLabel') })
   await expect(list.getByRole('button', { name: ENTRY })).toHaveCount(1)
-  await expect(list.getByRole('button', { name: /RETIRO CAJERO/ })).toHaveCount(0)
+  await expect(list.getByRole('button', { name: /RETIRO CAJERO/i })).toHaveCount(0)
   await list.getByRole('button', { name: ENTRY }).click()
   const detail = page.getByRole('complementary')
   await expect(categorySelect(detail)).toHaveValue(SUPERMARKET)
@@ -140,7 +140,7 @@ test('an expense is recorded with its category and counts as spending', async ({
 test('a deposit is linked to the box: it is not income and warns about the negative balance', async ({
   page,
 }) => {
-  const detail = await openTransaction(page, /^DEPOSITO CLIENTE.*RD\$ 12,000$/)
+  const detail = await openTransaction(page, /^DEPOSITO CLIENTE.*RD\$ 12,000$/i)
   depositCategory = await categorySelect(detail).inputValue()
   if (depositCategory !== INCOME) await setCategory(detail, INCOME)
   await section(detail)
@@ -214,7 +214,7 @@ test('at 390 px the «Cash box» section of the detail fits and its targets are 
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  for (const name of [/^RETIRO CAJERO.*RD\$ 5,000$/, /^DEPOSITO CLIENTE.*RD\$ 12,000$/]) {
+  for (const name of [/^RETIRO CAJERO.*RD\$ 5,000$/i, /^DEPOSITO CLIENTE.*RD\$ 12,000$/i]) {
     const detail = await phoneCashBox(page, await openTransaction(page, name))
     const box = section(detail)
     await box.scrollIntoViewIfNeeded()
@@ -240,13 +240,13 @@ test('at 390 px the «Cash box» section of the detail fits and its targets are 
 test('everything is undone: the deposit, the stored withdrawal and the expense', async ({
   page,
 }) => {
-  let detail = await openTransaction(page, /^DEPOSITO CLIENTE.*RD\$ 12,000$/)
+  let detail = await openTransaction(page, /^DEPOSITO CLIENTE.*RD\$ 12,000$/i)
   await detail.getByRole('button', { name: t('links.cashBox.undeposit') }).click()
   await expect(section(detail).getByTestId('cash-box-text')).toHaveText(t('cashBox.tx.canDeposit'))
   await expect(categorySelect(detail)).toHaveValue(INCOME)
   if (depositCategory !== INCOME) await setCategory(detail, depositCategory)
 
-  detail = await openTransaction(page, /^RETIRO CAJERO.*RD\$ 5,000$/)
+  detail = await openTransaction(page, /^RETIRO CAJERO.*RD\$ 5,000$/i)
   await detail.getByRole('button', { name: t('links.cashBox.unstore') }).click()
   await expect(categorySelect(detail)).toHaveValue(CASH)
 

@@ -17,6 +17,7 @@ import {
   useExtension,
 } from '@/lib/extension'
 import { cn } from '@/lib/utils'
+import { SECTION_TITLE } from '@/components/ui/surfaces'
 
 const SECTION_ID = 'extension'
 const LINK = cn('inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-primary underline-offset-4 hover:underline', FOCUS)
@@ -50,7 +51,7 @@ export function ExtensionSettings() {
       {notice && (
         <p
           role={notice.good ? 'status' : 'alert'}
-          className={cn('rounded-xl px-4 py-3 text-sm', notice.good ? 'bg-muted text-ink-2' : 'bg-destructive/10 text-destructive')}
+          className={cn('rounded-tile px-4 py-3 text-sm', notice.good ? 'bg-good-soft text-good-ink' : 'bg-over-soft text-over-ink')}
         >
           {notice.text}
         </p>
@@ -65,7 +66,7 @@ function Section({ children }: { children: ReactNode }) {
   return (
     <section id={SECTION_ID} aria-labelledby="settings-extension" className="flex scroll-mt-20 flex-col gap-4">
       <div className="flex flex-col gap-1">
-        <h2 id="settings-extension" className="text-lg font-semibold">
+        <h2 id="settings-extension" className={SECTION_TITLE}>
           {t('extension.title')}
         </h2>
         <p className="text-sm text-muted-foreground">{t('extension.lead')}</p>
@@ -124,7 +125,7 @@ function LinkPanel({ status, onNotice }: LinkPanelProps) {
       </div>
       {code && <CodeBox code={code} />}
       {asking ? (
-        <div role="alertdialog" aria-label={t('extension.revoke')} className="flex flex-col gap-2 rounded-xl bg-muted px-3 py-3">
+        <div role="alertdialog" aria-label={t('extension.revoke')} className="flex flex-col gap-2 rounded-tile bg-ground px-3 py-3">
           <p className="text-sm text-ink-2">{t('extension.revokeLead')}</p>
           <div className="flex flex-col gap-2 sm:flex-row">
             <Button variant="destructive" className="h-11 px-4" disabled={busy} onClick={() => void cut()}>
@@ -165,7 +166,7 @@ function CodeBox({ code }: { code: ExtensionCode }) {
   }
 
   return (
-    <div className="flex flex-col gap-1.5 rounded-xl bg-secondary px-4 py-3">
+    <div className="flex flex-col gap-1.5 rounded-tile bg-chip px-4 py-3">
       <span id="extension-code-label" className="text-xs font-semibold text-secondary-foreground">
         {t('extension.codeLabel')}
       </span>
@@ -177,7 +178,7 @@ function CodeBox({ code }: { code: ExtensionCode }) {
         >
           {code.code}
         </output>
-        <Button variant="outline" className="h-11 px-3" onClick={() => void copy()}>
+        <Button variant="secondary" className="h-11 px-3" onClick={() => void copy()}>
           <Copy size={16} aria-hidden="true" />
           {copied ? t('extension.copied') : t('extension.copy')}
         </Button>

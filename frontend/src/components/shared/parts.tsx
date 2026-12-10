@@ -3,7 +3,7 @@
 import { ArrowLeft, Ellipsis } from 'lucide-react'
 import { useEffect, useRef, type ReactNode } from 'react'
 import { useLocation, useNavigate } from 'react-router'
-import { FOCUS } from '@/components/summary/styles'
+import { FOCUS } from '@/components/calm/styles'
 import { t } from '@/i18n'
 import { initials } from '@/lib/ledger'
 import { cn } from '@/lib/utils'
@@ -14,8 +14,8 @@ export function Avatar({ name, me = false }: { name: string; me?: boolean }) {
     <span
       aria-hidden="true"
       className={cn(
-        'flex size-10 shrink-0 items-center justify-center rounded-full text-[14px] font-bold',
-        me ? 'bg-primary text-primary-foreground' : 'bg-secondary text-secondary-foreground',
+        'flex size-10 shrink-0 items-center justify-center rounded-full text-[15px] font-extrabold',
+        me ? 'bg-teal text-on-teal' : 'bg-chip text-chip-ink',
       )}
     >
       {initials(name)}
@@ -33,7 +33,7 @@ export function BackButton({ fallback }: { fallback: string }) {
       type="button"
       onClick={() => (inApp ? navigate(-1) : navigate(fallback))}
       className={cn(
-        '-ml-2 inline-flex min-h-11 items-center gap-1.5 self-start rounded-xl px-2 text-[15px] font-semibold text-primary hover:bg-muted',
+        '-ml-2 inline-flex min-h-11 items-center gap-1.5 self-start rounded-full px-2.5 text-[15px] font-bold text-teal transition-colors hover:bg-chip',
         FOCUS,
       )}
     >
@@ -52,7 +52,7 @@ export function MenuButton({ label, onClick }: { label: string; onClick: () => v
       aria-haspopup="dialog"
       onClick={onClick}
       className={cn(
-        'flex size-11 shrink-0 items-center justify-center rounded-xl text-ink-2 hover:bg-muted',
+        'flex size-11 shrink-0 items-center justify-center rounded-full text-ink-soft transition-colors hover:bg-chip',
         FOCUS,
       )}
     >
@@ -72,7 +72,7 @@ export function PageTitle({ children, className }: { children: ReactNode; classN
       ref={heading}
       tabIndex={-1}
       className={cn(
-        'min-w-0 text-[26px] leading-tight font-bold tracking-[-0.02em] break-words outline-none',
+        'min-w-0 text-[28px] leading-[1.1] font-black tracking-[-0.02em] text-ink break-words outline-none',
         className,
       )}
     >
@@ -98,7 +98,7 @@ export function MenuItem({
   return (
     <li>
       <button type="button" onClick={onClick} className={cn(ROW_BUTTON, 'min-h-12 text-sm font-medium')}>
-        <span className="shrink-0 text-muted-foreground">{icon}</span>
+        <span className="shrink-0 text-ink-soft">{icon}</span>
         <span className="min-w-0 flex-1">{children}</span>
       </button>
     </li>

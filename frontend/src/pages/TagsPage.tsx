@@ -12,6 +12,7 @@ import { formatDop } from '@/lib/money'
 import { useCreateTag, useTags } from '@/lib/tagQueries'
 import { type TagSummary, spanLabel } from '@/lib/tags'
 import { cn } from '@/lib/utils'
+import { PAGE_SUB, PAGE_TITLE } from '@/components/ui/surfaces'
 
 const NEW_TAG_INPUT = 'new-tag-name'
 
@@ -20,10 +21,10 @@ export function TagsPage() {
   return (
     <div className="flex max-w-[960px] flex-col gap-6">
       <header className="flex min-w-0 flex-col gap-1">
-        <h1 className="text-[26px] font-bold tracking-[-0.02em] sm:text-[30px]">
+        <h1 className={PAGE_TITLE}>
           {t('tags.page.title')}
         </h1>
-        <p className="text-[13px] text-muted-foreground">{t('tags.page.subtitle')}</p>
+        <p className={PAGE_SUB}>{t('tags.page.subtitle')}</p>
       </header>
       <NewTag />
       <TagList />
@@ -58,7 +59,7 @@ function NewTag() {
           className="h-11"
         />
       </label>
-      <Button type="submit" disabled={create.isPending || name.trim() === ''} className="h-11 gap-1.5 rounded-xl px-4">
+      <Button type="submit" disabled={create.isPending || name.trim() === ''} className="h-11 gap-1.5 rounded-full px-4">
         <Plus size={16} aria-hidden="true" />
         {t('tags.new.create')}
       </Button>
@@ -77,7 +78,7 @@ function TagList() {
     return (
       <div aria-busy="true" aria-label={t('tags.page.loading')} className="grid gap-3 md:grid-cols-2">
         {[0, 1].map((i) => (
-          <Skeleton key={i} className="h-24 rounded-xl" />
+          <Skeleton key={i} className="h-24 rounded-card" />
         ))}
       </div>
     )

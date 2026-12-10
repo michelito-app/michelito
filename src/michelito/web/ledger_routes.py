@@ -24,6 +24,7 @@ from michelito.analysis import (
     ledger_suggest,
     links,
     rates,
+    review_marks,
     shared,
 )
 from michelito.analysis.links import AlreadyLinked, LinkError
@@ -314,7 +315,8 @@ def register(  # noqa: C901, PLR0915 (one closure per route, like `web.app`)
         """People and groups with their balances (see `web.ledger_view.home`)."""
         with connection() as conn:
             book = load_book(conn, load_flow(conn), today())
-        return ledger_view.home(book, today())
+            reviewed = review_marks.load(conn)
+        return ledger_view.home(book, today(), reviewed)
 
     @app.get("/api/shared/contacts")
     def get_contacts() -> ContactsOut:

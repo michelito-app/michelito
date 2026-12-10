@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 import { t } from './text'
 
 // Loans on the household server (tests/e2e_server.py --household: a made-up account pays

@@ -1,10 +1,10 @@
-import { FIELD } from '@/components/transactions/linkParts'
 import { t } from '@/i18n'
 import type { InstallmentPerson } from '@/lib/api'
 import { type OwnerForm, ownerValue, parseOwnerValue } from '@/lib/installmentForm'
 import { NAME_MAX } from '@/lib/installments'
 import { cn } from '@/lib/utils'
 import { Field } from './formParts'
+import { INPUT } from '@/components/ui/surfaces'
 
 interface OwnerFieldProps {
   people: readonly InstallmentPerson[]
@@ -23,7 +23,7 @@ export function OwnerField({ people, value, onChange }: OwnerFieldProps) {
         <select
           value={ownerValue(value.owner)}
           onChange={(event) => onChange({ owner: parseOwnerValue(event.target.value) })}
-          className={cn(FIELD, 'cursor-pointer font-medium')}
+          className={cn(INPUT, 'cursor-pointer font-medium')}
         >
           <option value={ownerValue('me')}>{t('installments.form.mine')}</option>
           {people.map((person) => (
@@ -41,7 +41,7 @@ export function OwnerField({ people, value, onChange }: OwnerFieldProps) {
             maxLength={NAME_MAX}
             autoComplete="off"
             onChange={(event) => onChange({ newName: event.target.value })}
-            className={FIELD}
+            className={INPUT}
           />
         </Field>
       )}

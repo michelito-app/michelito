@@ -81,7 +81,7 @@ export function ImportRowView({ row, on, onChange }: { row: ImportRow } & TickPr
             .join(' · ')}
         </p>
         {row.duplicate_of && (
-          <Badge variant="outline" className="self-start" data-testid="proposal-duplicate">
+          <Badge variant="secondary" className="self-start" data-testid="proposal-duplicate">
             {t('connector.proposals.duplicate')}
           </Badge>
         )}
@@ -96,7 +96,7 @@ export function StatementView({ statement }: { statement: StatementInfo }) {
     ? t('connector.proposals.statementPeriod', { start: shortDay(statement.period_start), end: shortDay(statement.period_end) })
     : t('connector.proposals.statementCut', { end: shortDay(statement.period_end) })
   return (
-    <div className="flex items-start gap-3 rounded-xl bg-muted px-4 py-3" data-testid="proposal-statement">
+    <div className="flex items-start gap-3 rounded-tile bg-ground px-4 py-3" data-testid="proposal-statement">
       <FileCheck size={18} aria-hidden="true" className="mt-0.5 shrink-0 text-primary" />
       <div className="flex flex-col gap-0.5 text-sm">
         <span className="font-semibold">

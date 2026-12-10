@@ -1,6 +1,6 @@
 // The installable app: a valid manifest with its icons, and a service worker that keeps the
 // interface but never the data (/api) — neither in Cache Storage nor in IndexedDB.
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 import { t } from './text'
 
 test.use({ serviceWorkers: 'allow' })
@@ -94,10 +94,10 @@ test.describe('theme on a phone', () => {
     const sheet = page.getByRole('dialog', { name: t('shell.nav.moreTitle') })
     await sheet.getByText(t('shell.theme.light'), { exact: true }).click()
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
-    await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute('content', '#f3f5f6')
+    await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute('content', '#f4f7f6')
     await sheet.getByText(t('shell.theme.dark'), { exact: true }).click()
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
-    await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute('content', '#0e151c')
+    await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute('content', '#0d1a18')
     await expect(sheet.getByRole('radio', { name: t('shell.theme.dark') })).toBeChecked()
     // The sidebar's switch, hidden on a phone, shows the same choice.
     await expect(page.locator('nav').first().getByRole('radio', { name: t('shell.theme.dark'), includeHidden: true })).toBeChecked()

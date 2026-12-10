@@ -295,3 +295,61 @@ class TestCandidates:
         more = [_leg("2026-02-05", "-500", "USD", "u"), _leg("2026-02-06", "100", "DOP", "p")]
         options = exchanges.candidates(a, [a, b, *more], found, BANKS, state)
         assert [(o.move.fingerprint, o.primary) for o in options] == [("u", False), ("p", False)]
+
+
+class TestPair:
+    def test_the_closest_rate_then_the_closest_day(self) -> None:
+        deposit = _leg("2026-02-12", "-63700", "DOP", "dep", category=cat.OTHER_INCOME)
+        moves = [
+            deposit,
+            _leg("2026-02-13", "1000", "USD", "exact"),  # 63.70: the official rate
+            _leg("2026-02-12", "990", "USD", "near-rate"),  # 64.34: 1 % off, same day
+            _leg("2026-02-14", "1000", "USD", "later"),
+        ]
+        found = exchanges.pair_for(deposit, moves, Links(), BANKS, _rate)
+        assert found is not None and found.fingerprint == "exact"
+        assert exchanges.pair_rate(deposit, found) == D("63.7000")
+
+    def test_no_pair_far_off_rate_too_late_or_same_currency(self) -> None:
+        deposit = _leg("2026-02-12", "-63700", "DOP", "dep", category=cat.OTHER_INCOME)
+        moves = [
+            deposit,
+            _leg("2026-02-13", "600", "USD", "cheap"),  # 106 per US$: not a plausible rate
+            _leg("2026-02-18", "1000", "USD", "late"),  # 6 days later
+            _leg("2026-02-13", "63700", "DOP", "same-currency"),
+            _leg("2026-02-13", "-1000", "USD", "same-direction", category=cat.OTHER_INCOME),
+            _leg("2026-02-13", "1000", "USD", "card", account="card"),
+        ]
+        assert exchanges.pair_for(deposit, moves, Links(), BANKS, _rate) is None
+
+    @pytest.mark.parametrize(
+        ("day", "found"),
+        [("2026-02-17", True), ("2026-02-07", True), ("2026-02-18", False), ("2026-02-06", False)],
+    )
+    def test_pair_days_is_inclusive_on_both_sides(self, day: str, found: bool) -> None:
+        """PAIR_DAYS (5) days before or after the deposit still pairs; one more does not."""
+        deposit = _leg("2026-02-12", "-63700", "DOP", "dep", category=cat.OTHER_INCOME)
+        sent = _leg(day, "1000", "USD", "usd")
+        pair = exchanges.pair_for(deposit, [deposit, sent], Links(), BANKS, _rate)
+        assert (pair is not None) is found
+
+    @pytest.mark.parametrize(
+        ("dop", "found"),
+        [("66885", True), ("60515", True), ("66886", False), ("60514", False)],
+    )
+    def test_rate_tolerance_is_inclusive_on_both_sides(self, dop: str, found: bool) -> None:
+        """Against US$ 1,000 at the official 63.70: RD$ 66,885 (+5 %) and RD$ 60,515 (-5 %) pair,
+        one RD$ further does not (RATE_TOLERANCE)."""
+        deposit = _leg("2026-02-12", f"-{dop}", "DOP", "dep", category=cat.OTHER_INCOME)
+        sent = _leg("2026-02-13", "1000", "USD", "usd")
+        pair = exchanges.pair_for(deposit, [deposit, sent], Links(), BANKS, _rate)
+        assert (pair is not None) is found
+
+    def test_no_rate_or_a_target_that_cannot_be_a_leg(self) -> None:
+        deposit = _leg("2026-02-12", "-63700", "DOP", "dep", category=cat.OTHER_INCOME)
+        sent = _leg("2026-02-13", "1000", "USD", "usd")
+        assert exchanges.pair_for(deposit, [deposit, sent], Links(), BANKS, lambda _: None) is None
+        salary = _leg("2026-02-12", "-63700", "DOP", "sal", category=cat.SALARY)
+        assert exchanges.pair_for(salary, [salary, sent], Links(), BANKS, _rate) is None
+        busy = Links(ledger={"usd": (1, "payment")})
+        assert exchanges.pair_for(deposit, [deposit, sent], busy, BANKS, _rate) is None

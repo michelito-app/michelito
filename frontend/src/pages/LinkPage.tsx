@@ -23,7 +23,7 @@ import {
 import { cn } from '@/lib/utils'
 
 const BACK =
-  'inline-flex h-11 items-center gap-1.5 self-start rounded-xl px-2 -ml-2 text-sm font-semibold text-ink-2 hover:bg-muted hover:text-foreground'
+  'inline-flex h-11 items-center gap-1.5 self-start rounded-full px-2 -ml-2 text-sm font-bold text-ink-soft hover:bg-chip hover:text-ink'
 
 /** A transaction's links screen (`/transactions/<fingerprint>`): the transaction on top and
  * the state of the shared expense, the reimbursement or the exchange; each with its picker
@@ -45,7 +45,7 @@ export function LinkPage() {
         </Link>
         {missing ? (
           <div className={cn(PANEL, 'flex flex-col gap-2 px-6 py-10 text-center text-sm')}>
-            <PageTitle className="text-xl font-bold">{t('links.page.notFound')}</PageTitle>
+            <PageTitle className="text-[20px] font-black text-ink">{t('links.page.notFound')}</PageTitle>
             {t('links.page.gone')}
           </div>
         ) : (
@@ -71,19 +71,19 @@ export function LinkPage() {
         {t('links.page.back')}
       </Link>
 
-      <header className={cn(PANEL, 'flex flex-col gap-1.5 px-5 py-4 sm:px-6')}>
+      <header className={cn(PANEL, 'flex flex-col gap-1.5 p-4 sm:px-5')}>
         <span className="text-[13px] text-muted-foreground">
           {dayLabel(tx.day)} · {tx.account_label}
         </span>
         <PageTitle
           key={tx.fingerprint}
-          className="text-[24px] leading-tight font-bold tracking-[-0.01em] break-words"
+          className="text-[26px] leading-[1.1] font-black tracking-[-0.02em] break-words text-ink"
         >
           {tx.merchant}
         </PageTitle>
         <span
           className={cn(
-            'text-[26px] leading-tight font-bold tabular-nums',
+            'text-[24px] leading-tight font-black whitespace-nowrap tabular-nums',
             AMOUNT_TONE_CLASS[amountTone(tx)],
           )}
         >
@@ -129,9 +129,9 @@ function PageTitle({ className, children }: { className: string; children: React
 function PageSkeleton() {
   return (
     <div aria-busy="true" aria-label={t('links.page.loading')} className="flex flex-col gap-5">
-      <Skeleton className="h-11 w-24 rounded-xl" />
-      <Skeleton className="h-36 rounded-2xl" />
-      <Skeleton className="h-64 rounded-2xl" />
+      <Skeleton className="h-11 w-24 rounded-full" />
+      <Skeleton className="h-36 rounded-card" />
+      <Skeleton className="h-64 rounded-card" />
     </div>
   )
 }

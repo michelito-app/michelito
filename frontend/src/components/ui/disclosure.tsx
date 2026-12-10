@@ -22,7 +22,7 @@ export function Disclosure({ summary, children, defaultOpen = false, className }
     >
       <summary
         className={cn(
-          'flex min-h-11 cursor-pointer list-none items-center gap-1.5 self-start rounded-[10px] px-2 text-sm font-semibold text-primary select-none hover:bg-muted [&::-webkit-details-marker]:hidden',
+          'flex min-h-11 cursor-pointer list-none items-center gap-1.5 self-start rounded-full px-2 text-sm font-bold text-teal select-none hover:bg-chip [&::-webkit-details-marker]:hidden',
           FOCUS,
         )}
       >

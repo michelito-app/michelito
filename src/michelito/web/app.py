@@ -51,6 +51,7 @@ from michelito.web import (
     cash_routes,
     dossier_routes,
     edit_log,
+    home_routes,
     insight_routes,
     installment_pick_routes,
     installment_routes,
@@ -1060,6 +1061,7 @@ def create_app(
     recurring_routes.register(app, connection, load_flow, parse_accounts, today)
     review_routes.register(app, connection, load_flow, parse_accounts)
     pace_routes.register(app, connection, load_flow, parse_accounts, today)
+    home_routes.register(app, connection, load_flow, parse_accounts, today)
     live_routes.register(app, connection, load_flow)
     receipt_routes.register(app, connection, load_flow)
     installment_pick_routes.register(app, connection, load_flow)

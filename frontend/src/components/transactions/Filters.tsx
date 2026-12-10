@@ -7,12 +7,11 @@ import {
   activeFilterCount,
   GROUP_OPTIONS,
   KIND_OPTIONS,
-  type SearchScope,
   SORT_OPTIONS,
   type TxFilters,
 } from '@/lib/transactions'
 import { cn } from '@/lib/utils'
-import { FOCUS } from '@/components/summary/styles'
+import { FOCUS } from '@/components/calm/styles'
 import { BottomSheet } from '@/components/ui/bottom-sheet'
 import { Button } from '@/components/ui/button'
 
@@ -20,8 +19,18 @@ import { Button } from '@/components/ui/button'
 const SEARCH_DEBOUNCE_MS = 250
 const ALL = ''
 
+/** A round card-coloured field with the small control shadow (no border). */
 const FIELD =
-  'flex h-11 min-w-0 max-w-full items-center rounded-xl border border-border bg-card transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30'
+  'flex h-11 min-w-0 max-w-full items-center rounded-full bg-card shadow-control transition-colors focus-within:ring-3 focus-within:ring-ring/50'
+
+/** A round toggle in the filters (the sheet's button, the provisional filter): teal-tinted when on. */
+function toggleClass(on: boolean): string {
+  return cn(
+    'flex h-11 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[14px] font-bold transition-colors',
+    on ? 'bg-chip text-chip-ink' : 'bg-card text-ink shadow-control hover:bg-chip',
+    FOCUS,
+  )
+}
 
 interface FiltersProps {
   filters: TxFilters
@@ -31,8 +40,8 @@ interface FiltersProps {
   onChange: (patch: Partial<TxFilters>) => void
   /** Search, already debounced (replaces the history entry). */
   onSearch: (q: string) => void
-  /** Where the search looks: «This month · All» next to the field (left out without it). */
-  onScope?: (scope: SearchScope) => void
+  /** Under the row: the quick chips (this month, to review, new, all). */
+  chips?: ReactNode
   /** At the end of the row (the select button). */
   children?: ReactNode
   /** Phone: the search stays visible; the rest goes into a sheet behind "Filters (N)". */
@@ -47,7 +56,7 @@ export function Filters({
   categories,
   onChange,
   onSearch,
-  onScope,
+  chips,
   children,
   mobile = false,
   hasProvisional = false,
@@ -59,7 +68,7 @@ export function Filters({
         categories={categories}
         onChange={onChange}
         onSearch={onSearch}
-        onScope={onScope}
+        chips={chips}
         hasProvisional={hasProvisional}
       >
         {children}
@@ -67,50 +76,46 @@ export function Filters({
     )
   }
   return (
-    <div role="search" className="flex flex-wrap items-center gap-2.5">
-      <SearchField q={filters.q} onSearch={onSearch} />
-      {onScope && <ScopeSwitch scope={filters.scope} onScope={onScope} />}
-      <FilterFields
-        filters={filters}
-        categories={categories}
-        onChange={onChange}
-        hasProvisional={hasProvisional}
-      />
-      {children}
+    <div role="search" className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-2.5">
+        <SearchField q={filters.q} onSearch={onSearch} />
+        <FilterFields
+          filters={filters}
+          categories={categories}
+          onChange={onChange}
+          hasProvisional={hasProvisional}
+        />
+        {children}
+      </div>
+      {chips}
     </div>
   )
 }
 
 /** The phone's rows: search, the button that opens the filter sheet and the select button; below,
- * the search scope (a row of its own: next to the field it would leave no room to type). */
+ * the quick chips (a row of their own: next to the field they would leave no room to type). */
 function MobileFilters({
   filters,
   categories,
   onChange,
   onSearch,
-  onScope,
+  chips,
   children,
   hasProvisional,
 }: FiltersProps) {
   const [open, setOpen] = useState(false)
   const count = activeFilterCount(filters)
   return (
-    <div role="search" className="flex flex-col gap-2">
+    <div role="search" className="flex flex-col gap-3">
       <div className="flex items-center gap-2">
         <SearchField q={filters.q} onSearch={onSearch} />
         <button
           type="button"
           aria-haspopup="dialog"
           onClick={() => setOpen(true)}
-          className={cn(
-            'flex h-11 shrink-0 items-center gap-1.5 rounded-xl border px-3 text-sm font-semibold',
-            count > 0
-              ? 'border-primary/40 bg-secondary text-secondary-foreground'
-              : 'border-border bg-card text-foreground',
-            FOCUS,
-          )}
+          className={toggleClass(count > 0)}
         >
-          <SlidersHorizontal size={16} aria-hidden="true" />
+          <SlidersHorizontal size={17} aria-hidden="true" />
           {t('transactions.filters.open', { count })}
         </button>
         {children}
@@ -124,64 +129,13 @@ function MobileFilters({
                 hasProvisional={hasProvisional}
               />
             </div>
-            <Button className="h-11 rounded-xl text-sm font-semibold" onClick={() => setOpen(false)}>
+            <Button className="h-11 rounded-full text-sm font-bold" onClick={() => setOpen(false)}>
               {t('transactions.filters.done')}
             </Button>
           </BottomSheet>
         )}
       </div>
-      {onScope && <ScopeSwitch scope={filters.scope} onScope={onScope} wide />}
-    </div>
-  )
-}
-
-const SCOPE_OPTIONS: readonly { scope: SearchScope; label: string }[] = [
-  { scope: 'month', label: t('transactions.filters.scopeMonth') },
-  { scope: 'all', label: t('transactions.filters.scopeAll') },
-]
-
-interface ScopeSwitchProps {
-  scope: SearchScope
-  onScope: (scope: SearchScope) => void
-  /** Phone: the whole row, each option half of it. */
-  wide?: boolean
-}
-
-/** «This month · All»: two pressed-or-not buttons in one segmented control. */
-function ScopeSwitch({ scope, onScope, wide = false }: ScopeSwitchProps) {
-  return (
-    <div
-      role="group"
-      aria-label={t('transactions.filters.scope')}
-      className={cn(
-        'flex h-11 shrink-0 items-center gap-0.5 rounded-xl border border-border bg-card p-0.5',
-        wide && 'w-full',
-      )}
-    >
-      {SCOPE_OPTIONS.map((option) => {
-        const on = option.scope === scope
-        return (
-          <button
-            key={option.scope}
-            type="button"
-            aria-pressed={on}
-            onClick={() => {
-              if (!on) onScope(option.scope)
-            }}
-            className={cn(
-              // The outer 2 px make up the 44 px target with the 40 px button.
-              'flex h-10 min-w-11 items-center justify-center rounded-[10px] px-3 text-sm font-semibold transition-colors',
-              wide && 'flex-1',
-              on
-                ? 'bg-secondary text-secondary-foreground'
-                : 'text-muted-foreground hover:bg-muted hover:text-foreground',
-              FOCUS,
-            )}
-          >
-            {option.label}
-          </button>
-        )
-      })}
+      {chips}
     </div>
   )
 }
@@ -246,13 +200,7 @@ function FilterFields({ filters, categories, onChange, hasProvisional }: FilterF
           type="button"
           aria-pressed={filters.provisional}
           onClick={() => onChange({ provisional: !filters.provisional })}
-          className={cn(
-            'flex h-11 items-center gap-1.5 rounded-xl border px-3 text-sm font-semibold',
-            filters.provisional
-              ? 'border-primary/40 bg-secondary text-secondary-foreground'
-              : 'border-border bg-card text-foreground',
-            FOCUS,
-          )}
+          className={toggleClass(filters.provisional)}
         >
           <Clock size={15} aria-hidden="true" />
           {t('transactions.filters.provisional')}
@@ -263,10 +211,7 @@ function FilterFields({ filters, categories, onChange, hasProvisional }: FilterF
           type="button"
           onClick={() => onChange({ shared: null })}
           aria-label={t('transactions.filters.removeShared')}
-          className={cn(
-            'flex h-11 items-center gap-1.5 rounded-xl border border-primary/40 bg-down-soft px-3 text-sm font-semibold text-primary',
-            FOCUS,
-          )}
+          className={toggleClass(true)}
         >
           {t('transactions.filters.sharedPending')}
           <X size={14} aria-hidden="true" />
@@ -329,7 +274,7 @@ function SearchField({ q, onSearch }: SearchFieldProps) {
   }, [text, q, onSearch])
 
   return (
-    <label className={cn(FIELD, 'flex-[1_1_260px] gap-2 px-3.5 text-muted-foreground')}>
+    <label className={cn(FIELD, 'flex-[1_1_260px] gap-2 px-3.5 text-ink-soft')}>
       <Search size={16} aria-hidden="true" className="shrink-0" />
       <span className="sr-only">{t('transactions.filters.search')}</span>
       <input
@@ -340,7 +285,7 @@ function SearchField({ q, onSearch }: SearchFieldProps) {
           if (event.key === 'Enter') onSearch(text.trim())
         }}
         placeholder={t('transactions.filters.searchPlaceholder')}
-        className="h-full min-w-0 flex-1 bg-transparent text-base md:text-sm text-foreground outline-none placeholder:text-muted-foreground [&::-webkit-search-cancel-button]:hidden"
+        className="h-full min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-ink-soft md:text-[14.5px] [&::-webkit-search-cancel-button]:hidden"
       />
       {text !== '' && (
         <button
@@ -351,7 +296,7 @@ function SearchField({ q, onSearch }: SearchFieldProps) {
             onSearch('')
           }}
           className={cn(
-            '-mr-2 flex size-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground',
+            '-mr-2 flex size-9 shrink-0 items-center justify-center rounded-full text-ink-soft hover:bg-chip hover:text-ink',
             FOCUS,
           )}
         >
@@ -371,12 +316,12 @@ interface SelectFieldProps {
 
 function SelectField({ label, value, onChange, children }: SelectFieldProps) {
   return (
-    <label className={cn(FIELD, 'flex-[1_1_auto] gap-1.5 pl-3 text-[13px] text-muted-foreground sm:flex-none')}>
+    <label className={cn(FIELD, 'flex-[1_1_auto] gap-1.5 pl-3.5 text-[13px] text-ink-soft sm:flex-none')}>
       {label}
       <select
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="h-full max-w-full min-w-0 flex-1 cursor-pointer truncate bg-transparent pr-2 text-base md:text-sm font-semibold text-foreground outline-none sm:max-w-[240px]"
+        className="h-full max-w-full min-w-0 flex-1 cursor-pointer truncate rounded-r-full bg-transparent pr-3 text-base font-bold text-ink outline-none sm:max-w-[240px] md:text-sm"
       >
         {children}
       </select>

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { FOCUS } from '@/components/summary/styles'
+import { BUTTON_PRIMARY, BUTTON_QUIET, FOCUS } from '@/components/calm/styles'
 import { t } from '@/i18n'
 import type { Category } from '@/lib/api'
 import {
@@ -15,14 +15,10 @@ import { choosable } from '@/lib/categories'
 import { cn } from '@/lib/utils'
 
 const FIELD = cn(
-  'h-11 w-full min-w-0 rounded-xl border border-input bg-card px-3 text-sm text-foreground',
+  'h-11 w-full min-w-0 rounded-tile border border-line bg-ground px-3 text-[15px] text-ink',
   FOCUS,
 )
-const LABEL = 'flex min-w-0 flex-col gap-1.5 text-[13px] font-semibold text-ink-2'
-const BUTTON = cn(
-  'inline-flex h-11 items-center justify-center rounded-xl px-4 text-sm font-semibold',
-  FOCUS,
-)
+const LABEL = 'flex min-w-0 flex-col gap-1.5 text-[13px] font-bold text-ink-soft'
 
 interface ReserveFormProps {
   categories: readonly Category[]
@@ -127,15 +123,15 @@ export function ReserveForm({
         />
       </label>
       <fieldset className="flex flex-wrap gap-2 sm:col-span-2">
-        <legend className="pb-2 text-[13px] font-semibold text-ink-2">
+        <legend className="pb-2 text-[13px] font-bold text-ink-soft">
           {t('budget.form.schedule')}
         </legend>
         {SCHEDULES.map((option) => (
           <label
             key={option.value}
             className={cn(
-              'flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border px-3 text-sm',
-              schedule === option.value ? 'border-primary bg-down-soft' : 'border-border',
+              'flex min-h-11 cursor-pointer items-center gap-2 rounded-full px-3.5 text-[14px] font-bold',
+              schedule === option.value ? 'bg-teal-light text-ink' : 'bg-chip text-chip-ink',
             )}
           >
             <input
@@ -143,23 +139,23 @@ export function ReserveForm({
               name="reserve-schedule"
               checked={schedule === option.value}
               onChange={() => setSchedule(option.value)}
-              className="size-[18px] cursor-pointer accent-primary"
+              className="size-[18px] cursor-pointer accent-teal"
             />
             {option.label}
           </label>
         ))}
       </fieldset>
-      <label className="flex min-h-11 cursor-pointer items-center gap-2 text-sm sm:col-span-2">
+      <label className="flex min-h-11 cursor-pointer items-center gap-2 text-[14.5px] text-ink sm:col-span-2">
         <input
           type="checkbox"
           checked={multiple}
           onChange={(event) => setMultiple(event.target.checked)}
-          className="size-[18px] cursor-pointer accent-primary"
+          className="size-[18px] cursor-pointer accent-teal"
         />
         {t('budget.form.multiple')}
       </label>
       {(problem || error) && (
-        <p role="alert" className="text-[13px] text-up-ink sm:col-span-2">
+        <p role="alert" className="text-[13px] text-over-ink sm:col-span-2">
           {problem ?? t('budget.saveError', { message: error ?? '' })}
         </p>
       )}
@@ -167,14 +163,14 @@ export function ReserveForm({
         <button
           type="submit"
           disabled={busy}
-          className={cn(BUTTON, 'bg-primary text-primary-foreground hover:bg-primary/85 disabled:opacity-50')}
+          className={BUTTON_PRIMARY}
         >
           {current ? t('budget.form.saveChanges') : t('budget.form.create')}
         </button>
         <button
           type="button"
           onClick={onCancel}
-          className={cn(BUTTON, 'border border-border bg-card text-ink-2 hover:bg-muted')}
+          className={BUTTON_QUIET}
         >
           {t('budget.cancel')}
         </button>

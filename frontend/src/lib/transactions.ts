@@ -15,6 +15,11 @@ export type SortBy = 'date' | 'amount'
 /** Where the search looks: the open month, or the whole history (`scope=all`, which needs text). */
 export type SearchScope = 'month' | 'all'
 
+/** A quick chip over the month's list: only the rows to review, or only the ones not shown yet
+ * (`view=review`, `view=new`). Applied in the browser on top of the other filters. */
+export type QuickView = 'review' | 'new'
+const QUICK_VIEWS: readonly QuickView[] = ['review', 'new']
+
 /** Rows per page of a whole-history search: «See more» asks for one more page. */
 export const HISTORY_PAGE_SIZE = 100
 /** The most rows one answer may hold (`MAX_PAGE` in web/app.py): past it, the search has to be
@@ -43,6 +48,7 @@ export interface TxFilters {
   sort: SortBy
   shared: SharedFilter | null // `shared=pending`: shared expenses with something pending
   provisional: boolean // `provisional=1`: only the ones from bank alerts, without a statement yet
+  view: QuickView | null // `view=review|new`: a quick chip (only with the month)
 }
 
 /** Shared-expense filter: only the ones with something pending ("you are owed"). */
@@ -114,6 +120,7 @@ const PARAM = {
   sort: 'sort',
   shared: 'shared',
   provisional: 'provisional',
+  view: 'view',
 } as const
 
 const ALL_SCOPE_PARAM = 'all'
@@ -159,6 +166,7 @@ export function parseFilters(params: URLSearchParams): TxFilters {
     sort: sortOf(value(params, PARAM.sort)),
     shared: value(params, PARAM.shared) === SHARED_PENDING_PARAM ? 'pending' : null,
     provisional: value(params, PARAM.provisional) === PROVISIONAL_PARAM,
+    view: QUICK_VIEWS.find((view) => view === value(params, PARAM.view)) ?? null,
   }
 }
 
@@ -201,12 +209,13 @@ export function hasNarrowing(filters: TxFilters): boolean {
     filters.kind !== null ||
     filters.shared !== null ||
     filters.provisional ||
+    filters.view !== null ||
     filters.q.trim() !== ''
   )
 }
 
-/** Clears accounts, category, kind, shared, provisional and search (back to the month); keeps
- * the month, the chosen row, the grouping and the sort. */
+/** Clears accounts, category, kind, shared, provisional, the quick chip and search (back to the
+ * month); keeps the month, the chosen row, the grouping and the sort. */
 export function clearFilters(filters: TxFilters): TxFilters {
   return {
     ...filters,
@@ -217,6 +226,7 @@ export function clearFilters(filters: TxFilters): TxFilters {
     kind: null,
     shared: null,
     provisional: false,
+    view: null,
   }
 }
 
@@ -253,31 +263,10 @@ export function dayLabel(iso: string, withYear = false): string {
     : t('transactions.dayLabel', parts)
 }
 
-const SHORT_WEEKDAY = new Intl.DateTimeFormat(LOCALE, { weekday: 'short', timeZone: 'UTC' })
-
 /** The local date as "YYYY-MM-DD". */
 export function isoToday(now: Date = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, '0')
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
-}
-
-/** The day before an ISO date. */
-function previousDay(iso: string): string {
-  const [year, month, day] = iso.split('-').map(Number)
-  return new Date(Date.UTC(year, month - 1, day - 1)).toISOString().slice(0, 10)
-}
-
-/** Short day header for the phone list: "Hoy", "Ayer" or "mar 12 nov" (`today`: ISO date);
- * `withYear` adds the year to the last form ("mar 12 nov 2025"). */
-export function compactDayLabel(iso: string, today: string, withYear = false): string {
-  if (iso === today) return t('transactions.day.today')
-  if (iso === previousDay(today)) return t('transactions.day.yesterday')
-  const [year, month, day] = iso.split('-').map(Number)
-  const weekday = SHORT_WEEKDAY.format(new Date(Date.UTC(year, month - 1, day))).replace('.', '')
-  const parts = { weekday, day, month: monthName(iso.slice(0, 7)).slice(0, 3) }
-  return withYear
-    ? t('transactions.day.shortYear', { ...parts, year })
-    : t('transactions.day.short', parts)
 }
 
 /** How many settings the phone's filter sheet holds that differ from the default (kind,

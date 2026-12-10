@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 import { t } from './text'
 
 // The cash account (schema 23) on the made-up data of tests/e2e_server.py, whose "today" is
@@ -76,7 +76,7 @@ test('today’s occurrence is confirmed from To review', async ({ page }) => {
   await page.goto(`/transactions?month=2026-02&accounts=${encodeURIComponent(BOX)}`)
   const rows = page
     .getByRole('region', { name: t('common.transactionListLabel') })
-    .getByRole('button', { name: new RegExp(`^${CONCEPT.toUpperCase()}`) })
+    .getByRole('button', { name: new RegExp(`^${CONCEPT.toUpperCase()}`, 'i') })
   await expect(rows).toHaveCount(2)
   await expect(page.getByTestId('cash-state-badge')).toHaveCount(0)
 })
@@ -114,34 +114,17 @@ test('the three changes are undone', async ({ page }) => {
   expect(box.balances).toEqual([{ currency: 'USD', amount_cents: 20_000 }])
 })
 
-test('on a phone the «+» covers neither the bottom bar nor the last card’s links', async ({
+test('on a phone the «+» sits in the header: no floating button over the bar or the cards', async ({
   page,
 }) => {
-  test.skip(page.viewportSize()!.width >= 768, 'the floating button is a phone thing')
+  test.skip(page.viewportSize()!.width >= 768, 'a phone thing')
   await page.goto('/')
   const button = page.getByRole('button', { name: t('cashBox.quick.label') })
   await expect(page.locator('[data-card]').last()).toBeVisible()
-  // Every card loaded (their skeletons gone), then to the very end of the page. Cards can still
-  // be loading (the page growing) after the skeletons go, so the end is measured again until
-  // the page stops growing and nothing under the «+» is a card's link.
-  await expect(page.locator('[data-card] [aria-busy="true"], .animate-pulse')).toHaveCount(0)
-  const fab = (await button.boundingBox())!
-  const bar = (await page.locator('[data-bottom-bar]').boundingBox())!
-  expect(fab.y + fab.height).toBeLessThanOrEqual(bar.y)
-  await expect
-    .poll(() =>
-      page.evaluate(({ x, y, width, height }) => {
-        const root = document.documentElement
-        window.scrollTo({ top: root.scrollHeight, behavior: 'instant' })
-        const gap = Math.round(root.scrollHeight - window.scrollY - root.clientHeight)
-        const covered = [...document.querySelectorAll('[data-card] a, [data-card] button')]
-          .filter((element) => {
-            const r = element.getBoundingClientRect()
-            return r.width > 0 && r.x < x + width && r.x + r.width > x && r.y < y + height && r.y + r.height > y
-          })
-          .map((element) => element.textContent?.slice(0, 30))
-        return { gap, covered }
-      }, fab),
-    )
-    .toEqual({ gap: 0, covered: [] })
+  await expect(page.locator('[data-quick-cash]')).toHaveCount(0)
+  // In the header, above the first card, and a 44 px target.
+  const plus = (await button.boundingBox())!
+  const first = (await page.locator('[data-testid="summary-lead"]').boundingBox())!
+  expect(plus.y + plus.height).toBeLessThanOrEqual(first.y)
+  expect(Math.min(plus.width, plus.height)).toBeGreaterThanOrEqual(44)
 })

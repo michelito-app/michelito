@@ -23,16 +23,16 @@ export function OfflineScreen({ retrying, failedAgain, onRetry }: OfflineScreenP
     <main className="mx-auto flex min-h-screen max-w-sm flex-col items-center justify-center gap-5 px-8 pb-[env(safe-area-inset-bottom)] text-center">
       <span
         aria-hidden="true"
-        className="flex size-16 items-center justify-center rounded-2xl bg-secondary text-primary"
+        className="flex size-16 items-center justify-center rounded-card bg-chip text-teal"
       >
         <WifiOff size={30} strokeWidth={2} />
       </span>
       <div className="flex flex-col gap-2">
-        <h1 className="text-[22px] font-bold tracking-[-0.02em]">{t('common.offline.title')}</h1>
+        <h1 className="text-[26px] font-black leading-[1.1] tracking-[-0.02em] text-ink">{t('common.offline.title')}</h1>
         <p className="text-sm text-muted-foreground">{t('common.offline.body')}</p>
       </div>
       <Button
-        className="h-12 w-full max-w-60 rounded-xl text-sm font-semibold"
+        className="h-12 w-full max-w-60 rounded-full text-sm font-semibold"
         // Not `disabled`: that would drop the focus in the middle of a retry.
         aria-disabled={retrying}
         onClick={retrying ? undefined : onRetry}

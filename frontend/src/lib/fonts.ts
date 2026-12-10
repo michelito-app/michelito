@@ -1,13 +1,6 @@
-/** The faces the interface sets text in (the weights imported in main.tsx). */
-const FACES = [
-  '400 1em Barlow',
-  '500 1em Barlow',
-  '600 1em Barlow',
-  '700 1em Barlow',
-  '600 1em "Barlow Condensed"',
-  '700 1em "Barlow Condensed"',
-  '800 1em "Barlow Condensed"',
-]
+/** The faces the interface sets text in (the weights imported in main.tsx). Lato has no 800:
+ * text set at 800 renders in the 900 face. */
+const FACES = ['400 1em Lato', '700 1em Lato', '900 1em Lato', '800 1em "Barlow Condensed"']
 
 /** Asks for the type faces as soon as the interface starts. A loading screen is all skeletons,
  * with no text, so the browser would only fetch them once the data arrives; the text then shows

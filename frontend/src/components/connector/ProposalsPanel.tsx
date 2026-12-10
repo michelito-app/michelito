@@ -6,6 +6,7 @@ import { PANEL } from '@/components/summary/styles'
 import { Button } from '@/components/ui/button'
 import { t } from '@/i18n'
 import {
+  type AnsweredProposals,
   type Proposal,
   applyProposal,
   dismissProposal,
@@ -14,19 +15,22 @@ import {
   openProposals,
   outcomeLine,
   selectableIds,
+  useAnsweredProposals,
   useProposals,
   withChosenFirst,
 } from '@/lib/proposals'
 import { cn } from '@/lib/utils'
 import { ImportRowView, ItemRow, StatementView } from './ProposalRows'
 import { SharedItemRow } from './SharedItemRow'
+import { SECTION_TITLE } from '@/components/ui/surfaces'
 
 /** Review → the AI's proposals: each open batch with its changes or imported rows (ticked,
  * except possible duplicates) or its statement, to apply or dismiss. Nothing shows when there is none. `chosen`: the one the AI's link
  * named (`/review?proposal=12`): first and scrolled to. */
-export function ProposalsPanel({ chosen }: { chosen: number | null }) {
+export function ProposalsPanel({ chosen, answers }: { chosen: number | null; answers?: AnsweredProposals }) {
   const found = useProposals()
-  const [answered, setAnswered] = useState<Proposal[]>([])
+  const own = useAnsweredProposals()
+  const [answered, setAnswered] = answers ?? own
   if (found.error && !found.data) {
     return <LoadError what={t('connector.proposals.what')} error={found.error} onRetry={() => void found.refetch()} />
   }
@@ -35,12 +39,12 @@ export function ProposalsPanel({ chosen }: { chosen: number | null }) {
   if (open.length === 0 && answered.length === 0) return null
   return (
     <section aria-labelledby="proposals-title" className="flex flex-col gap-3" data-testid="proposals">
-      <h2 id="proposals-title" className="flex items-center gap-2 text-lg font-semibold">
+      <h2 id="proposals-title" className={cn(SECTION_TITLE, 'flex items-center gap-2')}>
         <Sparkles size={18} aria-hidden="true" className="text-primary" />
         {t('connector.proposals.title')}
       </h2>
       {answered.map((p) => (
-        <p key={p.id} role="status" className="rounded-xl bg-muted px-4 py-3 text-sm text-ink-2">
+        <p key={p.id} role="status" className="rounded-tile bg-ground px-4 py-3 text-sm text-ink-2">
           <span className="font-semibold">{p.title}</span>: {outcomeLine(p)}.{' '}
           {p.status === 'applied' && t('connector.proposals.undoHint')}
         </p>
@@ -146,7 +150,7 @@ function ProposalCard({ proposal, focused, onAnswered }: CardProps) {
         </>
       )}
       {failure && (
-        <p role="alert" className="rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">
+        <p role="alert" className="rounded-tile bg-over-soft px-4 py-3 text-sm text-destructive">
           {failure}
         </p>
       )}

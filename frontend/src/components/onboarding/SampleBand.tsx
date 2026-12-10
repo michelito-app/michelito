@@ -13,7 +13,7 @@ export function SampleBand({ returnUrl }: { returnUrl: string }) {
       role="region"
       aria-label={t('onboarding.band.label')}
       data-sample-band=""
-      className="sticky top-0 z-50 flex min-h-11 w-full flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-foreground px-4 py-1.5 text-sm text-background"
+      className="sticky top-0 z-50 flex min-h-11 w-full flex-wrap items-center justify-center gap-x-3 gap-y-1 bg-chip px-4 py-1.5 text-sm text-chip-ink"
     >
       <span className="font-semibold">{t('onboarding.band.text')}</span>
       <span aria-hidden="true">·</span>

@@ -15,6 +15,7 @@ import {
   usePreferences,
 } from '@/lib/notifications'
 import { cn } from '@/lib/utils'
+import { SECTION_TITLE } from '@/components/ui/surfaces'
 
 const SECTION_ID = 'notifications'
 
@@ -49,7 +50,7 @@ export function NotificationSettings() {
   return (
     <section id={SECTION_ID} aria-labelledby="settings-notifications" className="flex scroll-mt-20 flex-col gap-4">
       <div className="flex flex-col gap-1">
-        <h2 id="settings-notifications" className="text-lg font-semibold">
+        <h2 id="settings-notifications" className={SECTION_TITLE}>
           {t('notifications.title')}
         </h2>
         <p className="text-sm text-muted-foreground">{t('notifications.lead')}</p>
@@ -66,7 +67,7 @@ export function NotificationSettings() {
         />
       ) : (
         preferences.data && (
-          <ul aria-labelledby="notification-kinds" className={cn(PANEL, 'flex flex-col divide-y divide-border')}>
+          <ul aria-labelledby="notification-kinds" className={cn(PANEL, 'flex flex-col divide-y divide-line')}>
             {ordered(preferences.data).map((preference) => (
               <KindRow
                 key={preference.kind}

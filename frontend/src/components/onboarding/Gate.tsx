@@ -9,9 +9,10 @@ import { SUPPORTED_BANKS, bankName } from '@/lib/onboarding'
 import { joinPhrases } from '@/lib/summary'
 import { signOut } from '@/lib/hosted'
 import { cn } from '@/lib/utils'
+import { PAGE_TITLE } from '@/components/ui/surfaces'
 
 const LINK = cn(
-  'inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-ink-2 no-underline hover:bg-muted',
+  'inline-flex min-h-11 items-center rounded-full px-3 text-sm font-medium text-ink-2 no-underline hover:bg-chip',
   FOCUS,
 )
 
@@ -44,7 +45,7 @@ export function Gate() {
       className="mx-auto flex min-h-dvh w-full max-w-xl flex-col gap-6 px-4 py-8 sm:py-12"
     >
       <header className="flex flex-col gap-3">
-        <h1 className="text-[28px] font-bold tracking-[-0.02em] sm:text-[32px]">
+        <h1 className={PAGE_TITLE}>
           {t('onboarding.gate.title')}
         </h1>
         <p className="text-base text-ink-2">{t('onboarding.gate.lead')}</p>

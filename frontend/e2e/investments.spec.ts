@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 import { LOCALE } from '../src/i18n'
 import { escapeRegExp, literal, t } from './text'
 
@@ -57,10 +57,10 @@ test.describe.configure({ mode: 'serial' })
 
 test('a debit is marked as an investment: it does not reduce what you kept', async ({ page }) => {
   await page.goto(`/reports?tab=breakdown&month=${DECEMBER}`)
-  const kpis = page.getByRole('region', { name: t('summary.kpi.sectionLabel') })
+  const kpis = page.getByRole('region', { name: t('reports.flow.title') })
   await expect(kpis.getByTestId('invested-note')).toHaveText(investedNote('RD$ 50,000'))
 
-  const detail = await openTransaction(page, /^MB A 0000000066.*RD\$ 300,000$/)
+  const detail = await openTransaction(page, /^MB A 0000000066.*RD\$ 300,000$/i)
   const section = detail.getByRole('region', { name: t('links.summary.investmentTitle') })
   await expect(section).toContainText(t('links.summary.investmentOffer'))
   await section.getByRole('button', { name: t('links.action.isInvestment') }).click()
@@ -89,7 +89,7 @@ test('a debit is marked as an investment: it does not reduce what you kept', asy
 })
 
 test('a return and a mixed repayment are linked', async ({ page }) => {
-  const detail = await openTransaction(page, /^TRANSF PEDRO INVERSOR.*RD\$ 9,000$/)
+  const detail = await openTransaction(page, /^TRANSF PEDRO INVERSOR.*RD\$ 9,000$/i)
   await detail
     .getByRole('region', { name: t('links.summary.investmentTitle') })
     .getByRole('button', { name: t('links.action.fromInvestment') })
@@ -149,7 +149,7 @@ test('«To review» proposes another contribution and confirming it is one tap',
     .click()
   await expect(card).not.toContainText(t('review.kind.possibleContribution'))
   await page.goto(`/reports?tab=breakdown&month=${DECEMBER}`)
-  const kpis = page.getByRole('region', { name: t('summary.kpi.sectionLabel') })
+  const kpis = page.getByRole('region', { name: t('reports.flow.title') })
   await expect(kpis.getByTestId('invested-note')).toHaveText(investedNote('RD$ 450,000'))
   await kpis.getByRole('link', { name: investedNote('RD$ 450,000') }).click()
   await expect(page).toHaveURL(/\/investments$/)

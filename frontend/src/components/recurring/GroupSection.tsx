@@ -1,8 +1,9 @@
-import { useId } from 'react'
-import { PANEL, PANEL_TITLE } from '@/components/summary/styles'
+import { AMOUNT } from '@/components/calm/styles'
+import { SectionCard } from '@/components/calm/SectionCard'
 import { t } from '@/i18n'
 import type { Recurring } from '@/lib/api'
-import { type Section, totalLine } from '@/lib/recurring'
+import { formatDop } from '@/lib/money'
+import type { Section } from '@/lib/recurring'
 import { cn } from '@/lib/utils'
 import { RecurringRow } from './RecurringRow'
 
@@ -12,36 +13,45 @@ interface GroupSectionProps {
   firstMonth: string | null
   /** The whole screen: the targets of "Join with…" come from it. */
   overview: Recurring
+  today: string
 }
 
-/** A group (subscriptions, utilities…) with its monthly and yearly total and its charges. */
-export function GroupSection({ section, month, firstMonth, overview }: GroupSectionProps) {
-  const titleId = useId()
+/** A group (subscriptions, utilities…) as a card: its monthly total at the right of the title
+ * and its active charges below. */
+export function GroupSection({ section, month, firstMonth, overview, today }: GroupSectionProps) {
   const { group, total, items } = section
   return (
-    <section aria-labelledby={titleId} className={cn(PANEL, '@container overflow-hidden')}>
-      <header className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-border px-4 py-4 sm:px-5">
-        <h2 id={titleId} className={PANEL_TITLE}>
-          {group}
-          <span className="ml-2 text-[13px] font-medium text-muted-foreground">{items.length}</span>
-        </h2>
-        <p className="text-[13px] font-medium text-ink-2 tabular-nums">
-          {total
-            ? totalLine(total.monthly_cents, total.yearly_cents)
-            : t('recurring.section.noActive')}
-        </p>
-      </header>
-      <ul>
-        {items.map((item) => (
-          <RecurringRow
-            key={`${item.merchant}|${item.currency}`}
-            item={item}
-            month={month}
-            firstMonth={firstMonth}
-            overview={overview}
-          />
-        ))}
-      </ul>
-    </section>
+    <SectionCard
+      title={group}
+      aside={
+        total && (
+          <b className={cn('shrink-0 text-[14px] font-bold text-ink', AMOUNT)}>
+            {t('recurring.groupTotal', { amount: formatDop(total.monthly_cents) })}
+          </b>
+        )
+      }
+      className="pb-1.5"
+    >
+      <RecurringList
+        items={items}
+        month={month}
+        firstMonth={firstMonth}
+        overview={overview}
+        today={today}
+      />
+    </SectionCard>
+  )
+}
+
+type RecurringListProps = Omit<GroupSectionProps, 'section'> & { items: Section['items'] }
+
+/** The rows of a card or of the fold at the end. */
+export function RecurringList({ items, ...rest }: RecurringListProps) {
+  return (
+    <ul className="mt-1">
+      {items.map((item) => (
+        <RecurringRow key={`${item.merchant}|${item.currency}`} item={item} {...rest} />
+      ))}
+    </ul>
   )
 }

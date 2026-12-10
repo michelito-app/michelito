@@ -3,17 +3,15 @@ import { useLocation, useNavigate, useParams } from 'react-router'
 import { LoadError } from '@/components/LoadError'
 import { Avatar, BackButton, MenuButton, PageTitle } from '@/components/shared/parts'
 import { LIST_CARD, ROW_BUTTON, TONE_CLASS } from '@/components/shared/styles'
-import { PaymentSheet } from '@/components/shared/PaymentSheet'
+import { PersonPayment } from '@/components/shared/PersonPayment'
 import { PersonMenu } from '@/components/shared/PersonMenu'
-import { FOCUS, PANEL } from '@/components/summary/styles'
-import { BottomSheet } from '@/components/ui/bottom-sheet'
+import { BUTTON_PRIMARY, CARD, CARD_TITLE, NOTE } from '@/components/calm/styles'
 import { Skeleton } from '@/components/ui/skeleton'
 import { t } from '@/i18n'
 import { ApiError } from '@/lib/api'
 import { approxText, balanceTone, groupBalanceText, leftoverText, personBalanceText } from '@/lib/ledger'
 import { groupPath } from '@/lib/links'
-import type { Person } from '@/lib/sharedApi'
-import { useGroup, usePerson } from '@/lib/sharedQueries'
+import { usePerson } from '@/lib/sharedQueries'
 import { cn } from '@/lib/utils'
 
 /** A person across groups (`/shared/people/<id>`): the balance, the per-group breakdown,
@@ -30,7 +28,7 @@ export function SharedPersonPage() {
     return (
       <div aria-busy="true" aria-label={t('shared.loading')} className="flex flex-col gap-5">
         <BackButton fallback="/shared" />
-        <Skeleton className="h-40 rounded-2xl" />
+        <Skeleton className="h-40 rounded-card" />
       </div>
     )
   }
@@ -40,7 +38,7 @@ export function SharedPersonPage() {
       <div className="flex flex-col gap-4">
         <BackButton fallback="/shared" />
         {missing ? (
-          <p className={cn(PANEL, 'px-6 py-10 text-center text-sm')}>{t('shared.person.notFound')}</p>
+          <p className={cn(CARD, 'px-6 py-10 text-center text-[15px] text-ink-soft')}>{t('shared.person.notFound')}</p>
         ) : (
           <LoadError what={t('shared.load')} error={query.error} onRetry={() => query.refetch()} />
         )}
@@ -59,11 +57,11 @@ export function SharedPersonPage() {
         <Avatar name={person.name} />
         <div className="flex min-w-0 flex-col">
           <PageTitle key={person.id}>{person.name}</PageTitle>
-          <p data-testid="person-balance" className={cn('text-[15px] font-semibold', TONE_CLASS[tone])}>
+          <p data-testid="person-balance" className={cn('text-[15px] font-bold tabular-nums', TONE_CLASS[tone])}>
             {personBalanceText(person.balance)}
           </p>
           {person.total && (
-            <p data-testid="person-total" className="text-[13px] text-muted-foreground">
+            <p data-testid="person-total" className={NOTE}>
               {approxText(person.total)}
             </p>
           )}
@@ -74,16 +72,13 @@ export function SharedPersonPage() {
           type="button"
           aria-haspopup="dialog"
           onClick={() => setPaying(true)}
-          className={cn(
-            'inline-flex min-h-11 items-center justify-center self-start rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground hover:bg-primary/85',
-            FOCUS,
-          )}
+          className={cn(BUTTON_PRIMARY, 'self-start px-5')}
         >
           {t('shared.person.recordPayment')}
         </button>
       )}
-      <section aria-labelledby="person-groups" className="flex flex-col gap-2">
-        <h2 id="person-groups" className="text-xs font-semibold tracking-[0.04em] text-muted-foreground uppercase">
+      <section aria-labelledby="person-groups" className="flex flex-col gap-2.5">
+        <h2 id="person-groups" className={cn(CARD_TITLE, 'px-1')}>
           {t('shared.person.groups')}
         </h2>
         <ul className={LIST_CARD}>
@@ -99,19 +94,19 @@ export function SharedPersonPage() {
                 className={ROW_BUTTON}
               >
                 <span className="flex min-w-0 flex-1 flex-col">
-                  <span className="truncate text-[15px] font-semibold">{row.group_name}</span>
+                  <span className="truncate text-[15px] font-bold">{row.group_name}</span>
                   {(row.written_off || row.archived) && (
-                    <span className="text-[13px] text-muted-foreground">
+                    <span className={NOTE}>
                       {row.written_off ? t('shared.person.writtenOff') : t('shared.groups.archived')}
                     </span>
                   )}
                   {row.leftover.length > 0 && (
-                    <span data-testid="person-leftover" className="text-[13px] text-muted-foreground">
+                    <span data-testid="person-leftover" className={NOTE}>
                       {leftoverText(row.leftover, true)}
                     </span>
                   )}
                 </span>
-                <span className={cn('shrink-0 text-sm font-semibold', TONE_CLASS[balanceTone(row.balance)])}>
+                <span className={cn('shrink-0 text-[14px] font-bold tabular-nums', TONE_CLASS[balanceTone(row.balance)])}>
                   {groupBalanceText(row.balance)}
                 </span>
               </button>
@@ -123,31 +118,4 @@ export function SharedPersonPage() {
       {paying && <PersonPayment person={person} onClose={() => setPaying(false)} />}
     </div>
   )
-}
-
-/** "Record payment" from a person: in their only group with a balance, or after choosing one. */
-function PersonPayment({ person, onClose }: { person: Person; onClose: () => void }) {
-  const owing = person.groups.filter((g) => !g.archived && balanceTone(g.balance) !== 'settled')
-  const [chosen, setChosen] = useState<number | null>(
-    owing.length === 1 ? owing[0].group_id : person.groups.length === 1 ? person.groups[0].group_id : null,
-  )
-  const group = useGroup(chosen)
-  if (chosen === null) {
-    return (
-      <BottomSheet title={t('shared.person.chooseGroup')} onClose={onClose}>
-        <ul className={LIST_CARD}>
-          {person.groups.map((row) => (
-            <li key={row.group_id}>
-              <button type="button" onClick={() => setChosen(row.group_id)} className={ROW_BUTTON}>
-                <span className="min-w-0 flex-1 truncate text-sm font-semibold">{row.group_name}</span>
-                <span className="shrink-0 text-sm text-muted-foreground">{groupBalanceText(row.balance)}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </BottomSheet>
-    )
-  }
-  if (!group.data) return null
-  return <PaymentSheet group={group.data} personId={person.id} onClose={onClose} />
 }

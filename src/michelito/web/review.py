@@ -6,9 +6,18 @@ from __future__ import annotations
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
+from decimal import Decimal
 from functools import cached_property
 
-from michelito.analysis import investments, ledger, ledger_cover, ledger_suggest, reserves, review
+from michelito.analysis import (
+    exchanges,
+    investments,
+    ledger,
+    ledger_cover,
+    ledger_suggest,
+    reserves,
+    review,
+)
 from michelito.analysis import links as link_data
 from michelito.analysis.accounts import BANK_KINDS, AccountInfo
 from michelito.analysis.changelog_rules import RuleSuggestion
@@ -18,15 +27,26 @@ from michelito.analysis.reserves import Reserve
 from michelito.analysis.spending import Movement
 from michelito.i18n import t
 from michelito.web import ledger_view
+from michelito.web import links as links_view
 from michelito.web import recurring as recurring_view
 
 HISTORY_MONTHS = 12
 
 
 @dataclass(frozen=True)
+class ExchangePair:
+    """Unusual income: the outgoing transaction in the other currency that makes it look like
+    a currency exchange (`exchanges.pair_for`), and the rate the two imply."""
+
+    leg: links_view.LinkedTx
+    rate: Decimal
+
+
+@dataclass(frozen=True)
 class ReviewView:
     item: review.Item
     account_label: str
+    exchange_pair: ExchangePair | None = None
 
 
 # What a linked installment never is.
@@ -143,7 +163,31 @@ def month_items(ctx: Context, month: str) -> list[ReviewView]:
         *_reserve_items(ctx, mine, month),
         *found,
     ]
-    return [ReviewView(item, labels.get(item.account, item.account)) for item in found]
+    return [_view(ctx, item, labels) for item in found]
+
+
+def _view(ctx: Context, item: review.Item, labels: Mapping[str, str]) -> ReviewView:
+    label = labels.get(item.account, item.account)
+    if item.kind != "unusual_income" or item.reviewed:
+        return ReviewView(item, label)
+    return ReviewView(item, label, _exchange_pair(ctx, item.fingerprint, labels))
+
+
+def _exchange_pair(
+    ctx: Context, fingerprint: str, labels: Mapping[str, str]
+) -> ExchangePair | None:
+    """The pair of an unusual income, searched in every account (the other leg is usually in
+    another one)."""
+    target = next((m for m in ctx.flow if m.fingerprint == fingerprint), None)
+    if target is None:
+        return None
+    banks = {a.key for a in ctx.accounts if a.kind in BANK_KINDS}
+    other = exchanges.pair_for(
+        target, ctx.flow, ctx.links, banks, lambda month: rate_for(ctx.rates, month)
+    )
+    if other is None:
+        return None
+    return ExchangePair(links_view.linked_tx(other, labels), exchanges.pair_rate(target, other))
 
 
 def _rule_items(ctx: Context, mine: Sequence[Movement], month: str) -> list[review.Item]:

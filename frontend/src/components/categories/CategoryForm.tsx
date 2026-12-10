@@ -23,7 +23,7 @@ interface CategoryFormProps {
 }
 
 export const FIELD_CLASS =
-  'h-11 w-full rounded-xl border border-input bg-card px-3 text-sm font-medium text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30'
+  'h-11 w-full rounded-tile border border-border bg-card px-3 text-sm font-medium text-foreground outline-none focus-visible:border-teal focus-visible:ring-3 focus-visible:ring-ring/50'
 
 /** Name, kind and colour of a category. */
 export function CategoryForm({
@@ -96,7 +96,7 @@ export function CategoryForm({
       {error && (
         <p
           role="alert"
-          className="rounded-[10px] border border-up/30 bg-up-soft px-3 py-2.5 text-[13px] text-up-ink"
+          className="rounded-tile bg-over-soft px-3 py-2.5 text-[13px] text-over-ink"
         >
           {error}
         </p>
@@ -104,15 +104,15 @@ export function CategoryForm({
       <div className="flex flex-wrap gap-2.5">
         <Button
           type="submit"
-          className="h-11 flex-[1_1_120px] rounded-xl text-sm font-semibold"
+          className="h-11 flex-[1_1_120px] rounded-full text-sm font-semibold"
           disabled={blank || pending}
         >
           {pending ? t('categories.saving') : submitLabel}
         </Button>
         <Button
           type="button"
-          variant="outline"
-          className="h-11 flex-[1_1_120px] rounded-xl text-sm font-semibold"
+          variant="secondary"
+          className="h-11 flex-[1_1_120px] rounded-full text-sm font-semibold"
           onClick={onCancel}
         >
           {t('categories.cancel')}
@@ -135,7 +135,7 @@ function ColorChoice({ name, label, color, checked, onPick }: ColorChoiceProps) 
     <label
       title={label}
       className={cn(
-        'flex size-11 cursor-pointer items-center justify-center rounded-xl border has-focus-visible:ring-3 has-focus-visible:ring-ring/50',
+        'flex size-11 cursor-pointer items-center justify-center rounded-full border has-focus-visible:ring-3 has-focus-visible:ring-ring/50',
         checked ? 'border-foreground' : 'border-border',
       )}
     >
@@ -148,7 +148,7 @@ function ColorChoice({ name, label, color, checked, onPick }: ColorChoiceProps) 
         className="sr-only"
       />
       {color === null ? (
-        <span className="text-[11px] font-semibold text-muted-foreground">{t('categories.form.auto')}</span>
+        <span className="text-[12px] font-semibold text-muted-foreground">{t('categories.form.auto')}</span>
       ) : (
         <span className="size-6 rounded-full" style={{ backgroundColor: color }} />
       )}

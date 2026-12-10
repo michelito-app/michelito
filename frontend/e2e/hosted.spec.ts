@@ -1,6 +1,6 @@
-import { expect, test, type Page, type TestInfo } from '@playwright/test'
+import { expect, test, type Page, type TestInfo } from './fixtures'
 import { readFileSync } from 'node:fs'
-import { HOSTED_DEMO_URL, codeIn, emailsTo, expireStepUp, invite, syntheticPdfs } from './hostedServer'
+import { hostedDemoUrl, codeIn, emailsTo, expireStepUp, invite, syntheticPdfs } from './hostedServer'
 import { literal, t } from './text'
 
 // Hosted mode (tests/e2e_hosted_server.py): accounts by invitation, sign-in with a 6-digit code
@@ -85,7 +85,7 @@ test('without a session the API answers 401 and the landing shows', async ({ pag
   await expect(page.getByRole('heading', { name: LANDING })).toBeVisible()
   await expect(page.getByRole('link', { name: t('auth.landing.demo') })).toHaveAttribute(
     'href',
-    HOSTED_DEMO_URL,
+    hostedDemoUrl(),
   )
   await expect(page.getByRole('navigation', { name: NAV })).toHaveCount(0)
   await expect(page.getByText(t('shell.localOnly'))).toHaveCount(0)

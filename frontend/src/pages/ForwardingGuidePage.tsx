@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { t } from '@/i18n'
 import { BANK_SENDERS, RECEIPT_SENDERS, useForwarding } from '@/lib/forwarding'
 import { cn } from '@/lib/utils'
+import { PAGE_TITLE, TITLE } from '@/components/ui/surfaces'
 
 const FILTER = BANK_SENDERS.join(' OR ')
 const RECEIPT_FILTER = RECEIPT_SENDERS.join(' OR ')
@@ -30,7 +31,7 @@ export function ForwardingGuidePage() {
       <Link to="/settings#automate" className={cn('min-h-11 self-start text-sm font-semibold text-primary', FOCUS)}>
         {t('forwarding.guide.back')}
       </Link>
-      <h1 className="text-3xl font-bold tracking-tight">{t('forwarding.guide.title')}</h1>
+      <h1 className={PAGE_TITLE}>{t('forwarding.guide.title')}</h1>
       {address && (
         <p data-forwarding-address className={cn(PANEL, 'break-all px-4 py-3 font-mono text-[15px]')}>
           {address}
@@ -45,7 +46,7 @@ export function ForwardingGuidePage() {
           {t('forwarding.guide.step5')}
           <code className={cn(PANEL, 'break-all px-3 py-2 font-mono text-[13px] text-foreground')}>{FILTER}</code>
           <Button
-            variant="outline"
+            variant="secondary"
             className="h-11 self-start px-4"
             onClick={() => void copy(FILTER)}
           >
@@ -59,7 +60,7 @@ export function ForwardingGuidePage() {
         aria-labelledby="guide-receipts"
         className="flex flex-col gap-2 border-t border-border pt-5 text-sm leading-relaxed text-ink-2"
       >
-        <h2 id="guide-receipts" className="text-base font-semibold text-foreground">
+        <h2 id="guide-receipts" className={TITLE}>
           {t('forwarding.guide.receiptsTitle')}
         </h2>
         <p>{t('forwarding.guide.receipts')}</p>
@@ -70,7 +71,7 @@ export function ForwardingGuidePage() {
           {RECEIPT_FILTER}
         </code>
         <Button
-          variant="outline"
+          variant="secondary"
           className="h-11 self-start px-4"
           onClick={() => void copy(RECEIPT_FILTER)}
         >

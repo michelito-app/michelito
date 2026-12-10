@@ -1,7 +1,7 @@
 // Start-up and connection on a phone (the worker's rule, never the data, is in pwa.spec.ts): something on screen from the first moment, the app opening
 // without signal, losing the signal while it is open, a change that could not be sent, no jump
 // when a screen's data arrives, and going back to where a list was.
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 import { literal, t } from './text'
 
 const API_DELAY_MS = 250
@@ -69,7 +69,7 @@ test.describe('start-up', () => {
     await expect(boot.locator('svg')).toBeVisible()
     // The background is the app's, not white.
     expect(await boot.evaluate((node) => getComputedStyle(node).backgroundColor)).toBe(
-      'rgb(243, 245, 246)',
+      'rgb(244, 247, 246)',
     )
     release()
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible()

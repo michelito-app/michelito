@@ -1,48 +1,36 @@
-import { ChevronRight, StickyNote } from 'lucide-react'
+import { ChevronRight } from 'lucide-react'
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react'
+import { CARD, FOCUS } from '@/components/calm/styles'
 import { t } from '@/i18n'
 import type { Tx } from '@/lib/api'
-import { shortAccountLabel, splitLabel } from '@/lib/accounts'
 import { colorFor, customColors } from '@/lib/categories'
-import { type LinkBadge, linkBadges } from '@/lib/links'
-import { bankName, receiptTitle } from '@/lib/receipts'
-import { installmentTag } from '@/lib/installments'
-import { loanTag } from '@/lib/loans'
+import { displayName } from '@/lib/displayName'
+import { formatDop, formatSignedDop } from '@/lib/money'
+import { monthTitle } from '@/lib/months'
 import { useCategories } from '@/lib/queries'
+import { visibleRows } from '@/lib/selection'
 import {
-  AMOUNT_TONE_CLASS,
-  amountLines,
-  amountTone,
-  compactDayLabel,
   dayGroups,
   type DayGroup,
-  groupByMonth,
-  isoToday,
-  fieldGroups,
-  groupLine,
-  kindBadge,
-  oneOffBadge,
-  outOfView,
   type FieldGroup,
+  fieldGroups,
   type GroupBy,
+  groupByMonth,
+  groupLine,
+  outOfView,
   type SortBy,
 } from '@/lib/transactions'
-import { visibleRows } from '@/lib/selection'
-import { useLongPress } from '@/lib/useLongPress'
-import { monthTitle, shortDay } from '@/lib/months'
+import { calmDayLabel, dayTotal } from '@/lib/transactionsCalm'
 import { cn } from '@/lib/utils'
-import { FOCUS, PANEL } from '@/components/summary/styles'
+import { Dot, PickRow, Row } from './TransactionRow'
 
-// A single line from @xl: merchant (with its badges) | category | account | amount (with the
-// original US$ next to it). Narrower, two lines: merchant and amount; below, category · account.
-const GRID =
-  'grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 @xl:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(9.5rem,auto)] @xl:gap-x-3.5'
+const NOTHING_NEW: ReadonlySet<string> = new Set()
 
-// Day and group headers: they stay on top while their group scrolls by.
-const STICKY_HEADER = 'sticky top-0 z-10 border-b border-border bg-surface-sunken'
+// Group headers (by category or merchant): they stay on top while their group scrolls by.
+const STICKY_HEADER = 'sticky top-0 z-10 border-b border-line bg-card'
 
 interface TransactionListProps {
-  items: Tx[]
+  items: readonly Tx[]
   selected: string | null
   ranking: readonly string[]
   stale: boolean
@@ -53,8 +41,12 @@ interface TransactionListProps {
   picking?: Picking | null
   /** Phone: holding a row enters selection mode with it chosen. */
   onLongPress?: ((tx: Tx) => void) | null
-  /** Phone: short day headers ("Hoy", "Ayer", "mar 12 nov"). */
+  /** Phone: the chosen row jumps into view at once (the full-screen detail hides the list). */
   compact?: boolean
+  /** The server's today (ISO), for "Hoy" and "Ayer" over the day cards. */
+  today: string
+  /** The rows that arrived since the last visit: they carry a "new" pill. */
+  fresh?: ReadonlySet<string>
   /** A whole-history search: the days carry the year and each month opens with a divider. */
   wholeHistory?: boolean
   /** After the rows, inside the panel (the whole history's «See more»). */
@@ -81,11 +73,12 @@ export function TransactionList({
   picking = null,
   onLongPress = null,
   compact = false,
+  today,
+  fresh = NOTHING_NEW,
   wholeHistory = false,
   footer = null,
 }: TransactionListProps) {
-  const rowProps = { selected, ranking, onSelect, picking, onLongPress }
-  const today = isoToday()
+  const rowProps = { selected, ranking, fresh, onSelect, picking, onLongPress }
   const section = useRef<HTMLElement>(null)
   // On a phone a new list (the whole merchant, say) also brings the chosen row into view.
   const phoneItems = compact ? items : null
@@ -100,31 +93,22 @@ export function TransactionList({
   }, [selected, compact, phoneItems])
   const onVisible = picking?.onVisible
   // By day everything is visible; by groups, `FieldGroups` reports it from the open ones.
+  // Keyed by the rows themselves: a filtered list is a new array on every render.
+  const visibleKey = items.map((t) => t.fingerprint).join(' ')
   useEffect(() => {
-    if (onVisible && group === 'day') onVisible(items.map((t) => t.fingerprint))
-  }, [onVisible, group, items])
+    if (onVisible && group === 'day') onVisible(visibleKey === '' ? [] : visibleKey.split(' '))
+  }, [onVisible, group, visibleKey])
   const groups = useMemo(
     () =>
       group === 'day'
-        ? { kind: 'day' as const, days: dayGroups(items, sort, wholeHistory) }
-        : { kind: 'field' as const, field: group, fields: fieldGroups(items, group, sort) },
+        ? { kind: 'day' as const, days: dayGroups([...items], sort, wholeHistory) }
+        : { kind: 'field' as const, field: group, fields: fieldGroups([...items], group, sort) },
     [items, group, sort, wholeHistory],
   )
-  const dayLabelOf = (day: DayGroup) =>
-    compact ? compactDayLabel(day.day, today, wholeHistory) : day.label
   const renderDay = (day: DayGroup) => (
-    <div key={day.day} role="group" aria-label={day.label}>
-      <div
-        data-day-header
-        className={cn(
-          STICKY_HEADER,
-          'px-4 py-2 text-xs font-semibold tracking-[0.04em] text-muted-foreground uppercase sm:px-5',
-        )}
-      >
-        {dayLabelOf(day)}
-      </div>
+    <DayCard key={day.day} day={day} label={calmDayLabel(day.day, today, wholeHistory)}>
       <Rows items={day.items} {...rowProps} />
-    </div>
+    </DayCard>
   )
   return (
     <section
@@ -132,21 +116,16 @@ export function TransactionList({
       aria-label={t('transactions.list.label')}
       aria-busy={stale}
       className={cn(
-        PANEL,
-        // `clip`, not `hidden`: it cuts the corners without breaking the sticky headers.
-        '@container min-w-0 flex-[3_1_560px] overflow-clip transition-opacity',
+        '@container flex min-w-0 flex-[3_1_560px] flex-col gap-3.5 transition-opacity',
         stale && 'opacity-60',
       )}
     >
       {groups.kind === 'day' && wholeHistory ? (
-        // The month divider scrolls away (only the day headers stay on top): each month's days
-        // sit in their own block, so a day header never sticks past its month.
+        // The month divider scrolls away (only the day labels stay on top): each month's days
+        // sit in their own block, so a day label never sticks past its month.
         groupByMonth(groups.days).map((month) => (
-          <div key={month.month} role="group" aria-label={monthTitle(month.month)}>
-            <h2
-              data-month-divider
-              className="border-b border-border bg-card px-4 pt-4 pb-2 font-heading text-sm font-extrabold tracking-[0.06em] text-foreground uppercase sm:px-5"
-            >
+          <div key={month.month} role="group" aria-label={monthTitle(month.month)} className="flex flex-col gap-3.5">
+            <h2 data-month-divider className="px-1 pt-2 text-[16px] font-extrabold text-ink">
               {monthTitle(month.month)}
             </h2>
             {month.days.map(renderDay)}
@@ -155,16 +134,48 @@ export function TransactionList({
       ) : groups.kind === 'day' ? (
         groups.days.map(renderDay)
       ) : (
-        // Changing the grouping closes every group.
-        <FieldGroups
-          key={groups.field}
-          groups={groups.fields}
-          field={groups.field}
-          {...rowProps}
-        />
+        // One card for the groups. `clip`, not `hidden`: it cuts the corners without breaking
+        // the sticky headers. Changing the grouping closes every group.
+        <div className={cn(CARD, 'overflow-clip')}>
+          <FieldGroups key={groups.field} groups={groups.fields} field={groups.field} {...rowProps} />
+        </div>
       )}
       {footer}
     </section>
+  )
+}
+
+interface DayCardProps {
+  day: DayGroup
+  label: string
+  children: ReactNode
+}
+
+/** One card per day; above it, the day ("AYER · JUE 19", stuck on top while its rows scroll by)
+ * and the day's total at the right (with a plus, in the good ink, on a day of income). */
+function DayCard({ day, label, children }: DayCardProps) {
+  const total = dayTotal(day.items)
+  return (
+    <div role="group" aria-label={day.label} className="flex flex-col">
+      <div
+        data-day-header
+        className="sticky top-0 z-10 flex items-baseline justify-between gap-3 bg-ground px-1 pt-1 pb-2 text-[12.5px] font-extrabold tracking-[0.04em] text-ink-soft uppercase"
+      >
+        <span className="min-w-0 truncate">{label}</span>
+        {total && (
+          <span
+            className={cn(
+              'shrink-0 font-bold tracking-normal tabular-nums whitespace-nowrap normal-case',
+              total.income && 'text-good-ink',
+            )}
+          >
+            {total.income ? formatSignedDop(total.cents) : formatDop(total.cents)}
+          </span>
+        )}
+      </div>
+      {/* `clip`: the corners cut the rows' fills. */}
+      <div className={cn(CARD, 'overflow-clip')}>{children}</div>
+    </div>
   )
 }
 
@@ -181,13 +192,14 @@ function bringIntoView(row: HTMLElement, instant: boolean) {
 interface RowsProps {
   items: Tx[]
   selected: string | null
+  fresh: ReadonlySet<string>
   ranking: readonly string[]
   onSelect: (tx: Tx) => void
   picking: Picking | null
   onLongPress: ((tx: Tx) => void) | null
 }
 
-function Rows({ items, selected, ranking, onSelect, picking, onLongPress }: RowsProps) {
+function Rows({ items, selected, fresh, ranking, onSelect, picking, onLongPress }: RowsProps) {
   const custom = customColors(useCategories().data ?? [])
   return items.map((tx) =>
     picking ? (
@@ -196,6 +208,7 @@ function Rows({ items, selected, ranking, onSelect, picking, onLongPress }: Rows
         tx={tx}
         color={colorFor(ranking, tx.category, custom)}
         checked={picking.chosen.has(tx.fingerprint)}
+        fresh={fresh.has(tx.fingerprint)}
         onToggle={picking.onToggle}
       />
     ) : (
@@ -204,6 +217,7 @@ function Rows({ items, selected, ranking, onSelect, picking, onLongPress }: Rows
         tx={tx}
         color={colorFor(ranking, tx.category, custom)}
         selected={tx.fingerprint === selected}
+        fresh={fresh.has(tx.fingerprint)}
         onSelect={onSelect}
         onLongPress={onLongPress}
       />
@@ -221,6 +235,7 @@ function FieldGroups({
   groups,
   field,
   selected,
+  fresh,
   ranking,
   onSelect,
   picking,
@@ -257,7 +272,7 @@ function FieldGroups({
           onClick={() => toggle(group.key)}
           className={cn(
             STICKY_HEADER,
-            'flex w-full cursor-pointer items-center gap-2 px-4 py-2.5 text-left hover:bg-surface-sunken sm:px-5',
+            'flex min-h-11 w-full cursor-pointer items-center gap-2 px-4 py-2.5 text-left hover:bg-ground',
             FOCUS,
             'focus-visible:ring-inset',
           )}
@@ -266,16 +281,16 @@ function FieldGroups({
             size={16}
             aria-hidden="true"
             className={cn(
-              'shrink-0 text-muted-foreground transition-transform',
+              'shrink-0 text-ink-soft transition-transform',
               expanded && 'rotate-90',
             )}
           />
-          {field === 'category' && <Swatch color={colorFor(ranking, group.key, custom)} />}
+          {field === 'category' && <Dot color={colorFor(ranking, group.key, custom)} />}
           <span className="flex min-w-0 flex-wrap items-baseline gap-x-2">
-            <span className="max-w-full truncate text-sm font-semibold text-foreground">
-              {group.key}
+            <span className="max-w-full truncate text-[15px] font-bold text-ink">
+              {field === 'merchant' ? displayName(group.key) : group.key}
             </span>{' '}
-            <span className="text-xs text-muted-foreground tabular-nums">{groupLine(group)}</span>
+            <span className="text-[13px] text-ink-soft tabular-nums">{groupLine(group)}</span>
           </span>
         </button>
         <div id={panelId} hidden={!expanded}>
@@ -283,6 +298,7 @@ function FieldGroups({
             <Rows
               items={group.items}
               selected={selected}
+              fresh={fresh}
               ranking={ranking}
               onSelect={onSelect}
               picking={picking}
@@ -295,263 +311,3 @@ function FieldGroups({
   })
 }
 
-interface RowProps {
-  tx: Tx
-  color: string
-  selected: boolean
-  onSelect: (tx: Tx) => void
-  onLongPress: ((tx: Tx) => void) | null
-}
-
-function Row({ tx, color, selected, onSelect, onLongPress }: RowProps) {
-  const press = useLongPress(onLongPress && (() => onLongPress(tx)))
-  return (
-    <button
-      type="button"
-      aria-pressed={selected}
-      data-fingerprint={tx.fingerprint}
-      onClick={() => onSelect(tx)}
-      {...press}
-      className={cn(
-        press && 'select-none [-webkit-touch-callout:none]',
-        GRID,
-        'relative min-h-11 w-full scroll-mt-16 cursor-pointer items-center border-b border-divider px-4 py-1.5 text-left text-foreground transition-colors last:border-b-0 sm:px-5',
-        selected ? 'bg-down-soft' : 'bg-card hover:bg-surface-sunken',
-        FOCUS,
-        'focus-visible:ring-inset',
-      )}
-    >
-      {selected && (
-        <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[3px] bg-primary" />
-      )}
-      <RowBody tx={tx} color={color} />
-    </button>
-  )
-}
-
-interface PickRowProps {
-  tx: Tx
-  color: string
-  checked: boolean
-  onToggle: (tx: Tx) => void
-}
-
-/** A row in selection mode: the checkbox (44 px) and the same as the normal row; tapping
- * anywhere checks or unchecks it. */
-function PickRow({ tx, color, checked, onToggle }: PickRowProps) {
-  return (
-    <label
-      data-fingerprint={tx.fingerprint}
-      className={cn(
-        'relative flex min-h-11 w-full cursor-pointer items-stretch border-b border-divider text-foreground transition-colors last:border-b-0 focus-within:ring-3 focus-within:ring-ring/30 focus-within:ring-inset',
-        checked ? 'bg-down-soft' : 'bg-card hover:bg-surface-sunken',
-      )}
-    >
-      <span className="flex w-11 shrink-0 items-center justify-center">
-        <input
-          type="checkbox"
-          checked={checked}
-          onChange={() => onToggle(tx)}
-          aria-label={pickLabel(tx)}
-          className="size-5 cursor-pointer accent-[var(--color-primary)]"
-        />
-      </span>
-      <span className={cn(GRID, 'min-w-0 flex-1 items-center py-1.5 pr-4 sm:pr-5')}>
-        <RowBody tx={tx} color={color} />
-      </span>
-    </label>
-  )
-}
-
-/** "Select <day> <merchant> <amount>": the day tells two identical rows apart. The name is the
- * row's visible title (a receipt's, when it has one), so what is read out is what is seen. */
-function pickLabel(tx: Tx): string {
-  return t('transactions.list.pick', {
-    day: shortDay(tx.day),
-    merchant: receiptTitle(tx) ?? tx.merchant,
-    amount: amountLines(tx).main,
-  })
-}
-
-/** What a row shows (in the `GRID` of its container). */
-function RowBody({ tx, color }: { tx: Tx; color: string }) {
-  const amount = amountLines(tx)
-  return (
-    <>
-      <span className="col-start-1 row-start-1 flex min-w-0 flex-col">
-        <span className="flex min-w-0 items-center gap-1.5">
-          <span className="min-w-[9ch] truncate text-sm font-semibold">
-            {receiptTitle(tx) ?? tx.merchant}
-          </span>
-          {/* The badges give up space before the name: each one is cut with "…". */}
-          <span className="flex min-w-0 shrink items-center gap-1.5 overflow-hidden">
-            <Badges tx={tx} />
-          </span>
-        </span>
-        {/* A merchant receipt took the title: what the statement printed goes under it. */}
-        {bankName(tx) && (
-          <span data-testid="bank-name" className="truncate text-xs text-muted-foreground">
-            {tx.merchant}
-          </span>
-        )}
-        {tx.installment && (
-          <span data-testid="installment-tag" className="truncate text-xs font-medium text-primary">
-            {installmentTag(tx)}
-          </span>
-        )}
-        {tx.loan && (
-          <span data-testid="loan-tag" className="truncate text-xs font-medium text-primary">
-            {loanTag(tx)}
-          </span>
-        )}
-      </span>
-      <span
-        className={cn(
-          'col-start-1 row-start-2 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground @xl:hidden',
-          !amount.original && 'col-span-2',
-        )}
-      >
-        <Swatch color={color} />
-        <span className="truncate max-md:rounded-full max-md:bg-muted max-md:px-1.5 max-md:leading-[18px] max-md:text-ink-2">
-          {tx.category}
-          <span className="max-md:hidden"> ·</span>
-        </span>
-        {/* The account gives up space before the category. */}
-        <span className="flex min-w-0 shrink-4">
-          <AccountLabel label={tx.account_label} />
-        </span>
-      </span>
-      <span className="hidden min-w-0 items-center gap-2 text-[13px] text-ink-2 @xl:col-start-2 @xl:row-start-1 @xl:flex">
-        <Swatch color={color} />
-        <span className="truncate">{tx.category}</span>
-      </span>
-      <span className="hidden min-w-0 text-[13px] text-muted-foreground @xl:col-start-3 @xl:row-start-1 @xl:flex">
-        <AccountLabel label={tx.account_label} />
-      </span>
-      {amount.original && (
-        // Narrow: below the amount, on the right. From @xl it goes on the same line (below).
-        <span className="col-start-2 row-start-2 justify-self-end text-xs text-muted-foreground tabular-nums @xl:hidden">
-          {amount.original}
-        </span>
-      )}
-      <span className="col-start-2 row-start-1 flex items-baseline justify-self-end gap-2 whitespace-nowrap tabular-nums @xl:col-start-4">
-        {amount.original && (
-          <span className="hidden text-xs text-muted-foreground @xl:inline">{amount.original}</span>
-        )}
-        <span className={cn('text-sm font-semibold', AMOUNT_TONE_CLASS[amountTone(tx)])}>
-          {amount.main}
-        </span>
-      </span>
-    </>
-  )
-}
-
-/** Pending statement, kind, one-off and correction as small labels next to the name. */
-function Badges({ tx }: { tx: Tx }) {
-  const links = linkBadges(tx)
-  // A link (reimbursement, exchange) says more than the kind: the kind is left out.
-  const kind = links.length && tx.link !== 'shared' ? null : kindBadge(tx)
-  const oneOff = oneOffBadge(tx)
-  return (
-    <>
-      {tx.provisional && (
-        <Badge className="bg-warning-soft text-warning-ink">
-          {t('transactions.badge.provisional')}
-        </Badge>
-      )}
-      {(tx.cash_state === 'pending' || tx.cash_state === 'unconfirmed') && (
-        <Badge data-testid="cash-state-badge" className="bg-muted text-muted-foreground">
-          {tx.cash_state === 'pending'
-            ? t('cashBox.lineDetail.pending')
-            : t('cashBox.lineDetail.unconfirmed')}
-        </Badge>
-      )}
-      {tx.approved && (
-        <Badge data-testid="approved-badge" className="bg-danger-soft text-danger-ink">
-          {t('forwarding.badge.approved')}
-        </Badge>
-      )}
-      {kind && (
-        <Badge
-          className={
-            tx.kind === 'income' ? 'bg-down-soft text-down' : 'bg-muted text-muted-foreground'
-          }
-        >
-          {kind}
-        </Badge>
-      )}
-      {oneOff && tx.one_off && <Badge className="bg-up-soft text-up-ink">{oneOff}</Badge>}
-      {oneOff && !tx.one_off && (
-        <Badge className="border border-dashed border-up/40 bg-card text-up-ink">{oneOff}</Badge>
-      )}
-      {tx.corrected && (
-        <Badge className="bg-secondary text-secondary-foreground">
-          {t('transactions.badge.corrected')}
-        </Badge>
-      )}
-      {links.map((badge) => (
-        <Badge key={badge.label} className={LINK_TONE[badge.tone]}>
-          {badge.label}
-        </Badge>
-      ))}
-      {tx.note && (
-        <span
-          role="img"
-          aria-label={t('transactions.list.hasNote')}
-          title={tx.note}
-          className="shrink-0 text-muted-foreground"
-        >
-          <StickyNote size={13} aria-hidden="true" />
-        </span>
-      )}
-    </>
-  )
-}
-
-const LINK_TONE: Record<LinkBadge['tone'], string> = {
-  shared: 'bg-info-soft text-info-ink',
-  linked: 'bg-muted text-muted-foreground',
-  suggested: 'border border-dashed border-primary/40 bg-card text-primary',
-}
-
-/** Account with its last digits always visible: only the name is truncated. A bank account uses
- * its short name; the full one goes in `title`. */
-function AccountLabel({ label }: { label: string }) {
-  const { name, tail } = splitLabel(shortAccountLabel(label))
-  return (
-    <span className="flex min-w-0 gap-1" title={label}>
-      <span className="truncate">{name}</span>
-      {tail && <span className="shrink-0">{tail}</span>}
-    </span>
-  )
-}
-
-function Swatch({ color }: { color: string }) {
-  return (
-    <span
-      aria-hidden="true"
-      className="size-2 shrink-0 rounded-[3px]"
-      style={{ background: color }}
-    />
-  )
-}
-
-interface BadgeProps {
-  className: string
-  children: string
-}
-
-/** A label that is cut with "…" when it does not fit (the full text goes in `title`). */
-function Badge({ className, children }: BadgeProps) {
-  return (
-    <span
-      title={children}
-      className={cn(
-        'max-w-full min-w-[3ch] truncate rounded-full px-1.5 text-[10.5px] leading-[18px] font-semibold',
-        className,
-      )}
-    >
-      {children}
-    </span>
-  )
-}

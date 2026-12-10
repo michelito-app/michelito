@@ -3,14 +3,13 @@
 // Summary, Investments, Shared and no sideways scrolling on any main screen. Read-only but for one
 // test that shares an expense and undoes it (through the log): whatever a test opens it closes without saving (the
 // same spec runs at both widths on one database).
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from './fixtures'
 import type { Tx } from '../src/lib/api'
 import { addEntry, createGroup, logMark, undoSince } from './ledger'
-import { t } from './text'
+import { escapeRegExp, t } from './text'
 
 const MONTH = '2026-01'
 const SATURDAY = 'sáb' // spanish-ui: short weekday built with Intl
-const JANUARY = 'ene' // spanish-ui: short month built with Intl
 const LIST = t('transactions.list.label')
 
 function bar(page: Page): Locator {
@@ -153,10 +152,12 @@ test.describe('transactions', () => {
     await page.goto(`/transactions?month=${MONTH}`)
     const list = page.getByRole('region', { name: LIST })
     const header = list.locator('[data-day-header]').first()
-    // The short header (weekday, day, month) rather than the long one.
-    await expect(header).toHaveText(
-      t('transactions.day.short', { weekday: SATURDAY, day: 31, month: JANUARY }),
+    // Over each day's card, the short weekday and the day (the month is in the header's chip),
+    // shown in capitals by CSS, with the day's total at the right.
+    await expect(header.locator('span').first()).toHaveText(
+      t('transactions.day.weekday', { weekday: SATURDAY, day: 31 }),
     )
+    await expect(header).toHaveCSS('text-transform', 'uppercase')
     await expect(header).toHaveCSS('position', 'sticky')
 
     const search = page.getByRole('searchbox')
@@ -495,7 +496,8 @@ test.describe('touch', () => {
 
 test('the month picker covers the bottom bar too', async ({ page }) => {
   await page.goto(`/?month=${MONTH}`)
-  await page.getByRole('heading', { level: 1 }).getByRole('button').click()
+  // The Summary's month is the chip in the header.
+  await page.getByRole('button', { name: new RegExp(`${escapeRegExp(t('months.chipLabel', { month: '' }))}$`) }).click()
   await expect(page.getByRole('dialog', { name: t('months.pick') })).toBeVisible()
   const barBox = (await bar(page).boundingBox())!
   const covered = await page.evaluate(
@@ -507,25 +509,20 @@ test('the month picker covers the bottom bar too', async ({ page }) => {
 })
 
 test.describe('summary', () => {
-  test('month and one coverage pill, then the cards in one column, in order', async ({ page }) => {
+  test('the sentence, then the cards in one column, in order, and the freshness line', async ({ page }) => {
     await page.goto(`/?month=${MONTH}`)
     const cards = page.locator('[data-testid="summary-cards"] [data-card]')
     await expect(cards.first()).toBeVisible()
     await expect(page.getByTestId('coverage-pill')).toBeVisible()
     const ids = await cards.evaluateAll((els) => els.map((el) => el.getAttribute('data-card')))
-    // Spending (its band, then its route), then what moved, the flow and what is coming; then review, budget, shared and
-    // the latest; the invitations (if any) close the column.
-    const order = ['spending', 'spending-route', 'categories', 'flow', 'upcoming', 'review', 'budget', 'shared', 'latest']
-    const panels = ids.filter((id) => !id!.startsWith('invite-'))
-    expect(panels).toEqual(order.filter((id) => panels.includes(id)))
-    for (const id of ['spending', 'spending-route', 'categories', 'flow', 'review', 'latest']) {
-      expect(panels).toContain(id)
-    }
-    expect(ids.slice(0, 3)).toEqual(['spending', 'spending-route', 'categories'])
-    // The wordmark heads the page on a phone, and the verdict stays on the first screen.
+    // What is coming and what is new since the last visit; then your turn, where it goes and
+    // the latest («Since…» only when there is something new).
+    const order = ['upcoming', 'since', 'review', 'categories', 'latest']
+    expect(ids).toEqual(order.filter((id) => ids.includes(id)))
+    for (const id of ['categories', 'latest']) expect(ids).toContain(id)
+    // The wordmark heads the page on a phone, and the sentence stays on the first screen.
     await expect(page.getByTestId('phone-wordmark')).toBeVisible()
-    await expect(page.getByTestId('verdict-band')).toBeInViewport()
-    expect(ids.slice(panels.length).every((id) => id!.startsWith('invite-'))).toBe(true)
+    await expect(page.getByTestId('summary-lead')).toBeInViewport()
     // One column: every card starts at the same x and they go down in the list's order.
     const boxes = await cards.evaluateAll((els) =>
       els.map((el) => {

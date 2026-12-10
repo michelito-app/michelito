@@ -1,7 +1,7 @@
 import { Check, Clock, Pencil, TriangleAlert, UsersRound } from 'lucide-react'
 import { useId, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import { FOCUS } from '@/components/summary/styles'
+import { FOCUS, PANEL } from '@/components/summary/styles'
 import { Action } from '@/components/transactions/linkParts'
 import { t } from '@/i18n'
 import type { InstallmentPlan, InstallmentState } from '@/lib/api'
@@ -19,9 +19,9 @@ import { EditPlanSheet } from './EditPlanSheet'
 import { PlanTagging } from '@/components/tags/PlanTagging'
 
 const STATE_CLASS: Record<InstallmentState, string> = {
-  paid: 'border-primary/30 bg-down-soft text-primary',
-  pending: 'border-border bg-card text-muted-foreground',
-  missing: 'border-up/40 bg-up-soft text-up-ink',
+  paid: 'bg-good-soft text-good-ink',
+  pending: 'bg-chip text-chip-ink',
+  missing: 'bg-over-soft text-over-ink',
 }
 
 const STATE_ICON: Record<InstallmentState, ReactNode> = {
@@ -40,24 +40,24 @@ export function PlanCard({ plan }: { plan: InstallmentPlan }) {
     <article
       data-testid="installment-plan"
       aria-labelledby={titleId}
-      className="flex flex-col gap-3 rounded-xl border border-border bg-card px-4 py-3.5"
+      className={cn(PANEL, 'flex flex-col gap-3 p-4')}
     >
       <header className="flex flex-col gap-0.5">
-        <h3 id={titleId} className="text-[15px] font-bold break-words">
+        <h3 id={titleId} className="text-[16px] font-extrabold break-words text-ink">
           {plan.name}
         </h3>
-        <span className="text-[13px] text-muted-foreground tabular-nums">{eachLine(plan)}</span>
+        <span className="text-[13px] text-ink-soft tabular-nums">{eachLine(plan)}</span>
       </header>
       <div className="flex flex-col gap-1.5">
-        <p data-testid="installment-summary" className="text-sm font-semibold tabular-nums">
+        <p data-testid="installment-summary" className="text-[15px] font-bold text-ink tabular-nums">
           {planSummary(plan)}
         </p>
         <div
           aria-hidden="true"
-          className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
+          className="h-2 w-full overflow-hidden rounded-full bg-track"
         >
           <div
-            className="h-full origin-left rounded-full bg-primary transition-transform duration-300"
+            className="h-full origin-left rounded-full bg-teal transition-transform duration-300"
             style={{ transform: `scaleX(${share})` }}
           />
         </div>
@@ -69,7 +69,7 @@ export function PlanCard({ plan }: { plan: InstallmentPlan }) {
             aria-label={installmentLabel(item.number, item.month, item.state)}
             data-state={item.state}
             className={cn(
-              'inline-flex h-7 items-center gap-1 rounded-full border px-2 text-xs font-semibold tabular-nums',
+              'inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-[12.5px] font-bold tabular-nums',
               STATE_CLASS[item.state],
             )}
           >
@@ -81,7 +81,7 @@ export function PlanCard({ plan }: { plan: InstallmentPlan }) {
         ))}
       </ol>
       {plan.missing.length > 0 && (
-        <p className="text-[13px] text-up-ink">
+        <p className="text-[13px] font-bold text-over-ink">
           {t('installments.plan.missing', { count: plan.missing.length })}
         </p>
       )}
@@ -91,7 +91,7 @@ export function PlanCard({ plan }: { plan: InstallmentPlan }) {
             to={groupPath(plan.group_id)}
             data-testid="installment-owner"
             className={cn(
-              '-mx-1 inline-flex min-h-11 items-center gap-1.5 rounded-[10px] px-1 text-[13px] font-semibold text-primary no-underline hover:bg-muted',
+              '-mx-1 inline-flex min-h-11 items-center gap-1.5 rounded-full px-1 text-[13px] font-bold text-teal no-underline hover:bg-chip',
               FOCUS,
             )}
           >
@@ -99,7 +99,7 @@ export function PlanCard({ plan }: { plan: InstallmentPlan }) {
             {owner}
           </Link>
         ) : (
-          <span className="text-[13px] text-muted-foreground">{t('installments.plan.mine')}</span>
+          <span className="text-[13px] text-ink-soft">{t('installments.plan.mine')}</span>
         )}
         <EditPlan plan={plan} />
       </footer>

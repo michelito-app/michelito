@@ -231,9 +231,17 @@ export async function lastLogId(kind: string): Promise<number | null> {
   return page.items[0]?.id ?? null
 }
 
-/** "To review"'s "Did Ana pay you?" answered yes: records the payment with that credit (or links
- * the unlinked payment it reconciles). Never called without the user's tap. */
-export async function confirmPossiblePayment(item: ReviewItem): Promise<Group> {
+/** A credit that looks like a payment: To review's "possible_payment" or the Shared home's
+ * "Is this deposit a payment from Luis?" (`amount_cents` positive). */
+export type PossiblePayment = Pick<
+  ReviewItem,
+  'fingerprint' | 'day' | 'amount_cents' | 'currency' | 'group_id' | 'contact_id' | 'payment_id'
+>
+
+/** "Did Ana pay you?" answered yes (To review, or "To confirm" on the Shared home): records the
+ * payment with that credit (or links the unlinked payment it reconciles). Never called without
+ * the user's tap. */
+export async function confirmPossiblePayment(item: PossiblePayment): Promise<Group> {
   if (item.payment_id != null) {
     return ledger.patchPayment(item.payment_id, { fingerprint: item.fingerprint })
   }

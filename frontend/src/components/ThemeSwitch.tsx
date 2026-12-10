@@ -19,17 +19,17 @@ export function ThemeSwitch({ className }: { className?: string }) {
   const name = useId()
   return (
     <fieldset className={cn('flex min-w-0 flex-col gap-1.5', className)}>
-      <legend className="mb-1.5 font-heading text-[13px] font-bold tracking-[0.08em] text-muted-foreground uppercase">
+      <legend className="mb-1.5 text-[13px] font-bold text-ink-soft">
         {t('shell.theme.label')}
       </legend>
-      <div className="grid grid-cols-3 gap-1 rounded-md border border-border p-1">
+      <div className="grid grid-cols-3 gap-1 rounded-full bg-chip p-1">
         {THEME_CHOICES.map((option) => (
           <label
             key={option}
             className={cn(
-              'flex min-h-10 min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-[5px] px-1 text-sm',
+              'flex min-h-10 min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-full px-1 text-sm',
               'has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring',
-              choice === option ? 'bg-secondary font-semibold text-foreground' : 'font-medium text-ink-2',
+              choice === option ? 'bg-card font-bold text-teal shadow-control' : 'font-bold text-chip-ink',
             )}
           >
             <input

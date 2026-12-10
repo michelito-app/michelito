@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { Field, FormAlert } from '@/components/installments/formParts'
-import { Action, FIELD, Failure } from '@/components/transactions/linkParts'
+import { Action, Failure } from '@/components/transactions/linkParts'
 import { localToday } from '@/lib/months'
 import { cn } from '@/lib/utils'
 import { SectionTitle } from './parts'
+import { INPUT } from '@/components/ui/surfaces'
 
 export interface DatedEntry {
   day: string
@@ -59,7 +60,7 @@ export function DatedEntries({
       <SectionTitle>{title}</SectionTitle>
       {hint && <p className="text-[13px] text-muted-foreground">{hint}</p>}
       {entries.length > 0 && (
-        <ul className="flex flex-col divide-y divide-border rounded-xl border border-border">
+        <ul className="flex flex-col divide-y divide-line rounded-tile bg-ground">
           {entries.map((entry) => (
             <li key={entry.day} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
               <span className="flex min-w-0 flex-col">
@@ -77,7 +78,7 @@ export function DatedEntries({
       )}
       {adding ? (
         <form
-          className="flex flex-col gap-3 rounded-xl border border-border px-3 py-3"
+          className="flex flex-col gap-3 rounded-tile bg-ground px-3 py-3"
           onSubmit={(event) => {
             event.preventDefault()
             save()
@@ -92,7 +93,7 @@ export function DatedEntries({
                   setDay(event.target.value)
                   setInvalid(false)
                 }}
-                className={FIELD}
+                className={INPUT}
               />
             </Field>
             <Field label={labels.value}>
@@ -103,7 +104,7 @@ export function DatedEntries({
                   setText(event.target.value)
                   setInvalid(false)
                 }}
-                className={cn(FIELD, 'tabular-nums')}
+                className={cn(INPUT, 'tabular-nums')}
               />
             </Field>
           </div>

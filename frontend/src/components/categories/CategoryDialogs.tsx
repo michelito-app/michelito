@@ -23,7 +23,7 @@ interface DialogProps {
 }
 
 const ALERT =
-  'rounded-[10px] border border-up/30 bg-up-soft px-3 py-2.5 text-[13px] text-up-ink'
+  'rounded-tile bg-over-soft px-3 py-2.5 text-[13px] text-over-ink'
 
 /** Rename, change the colour and, for a user category, the kind. */
 export function EditCategoryDialog({ category, onClose }: DialogProps) {
@@ -86,7 +86,7 @@ export function KeywordsDialog({ category, onClose }: DialogProps) {
         {t('categories.keywordsDialog.help')}
       </p>
       <div role="status" className="flex min-h-10 flex-col gap-1 text-[13px]">
-        {preview.isError && <span className="text-up-ink">{preview.error.message}</span>}
+        {preview.isError && <span className="text-over-ink">{preview.error.message}</span>}
         {data && !preview.isError && (
           <>
             <span className="font-semibold text-ink-2">
@@ -109,7 +109,7 @@ export function KeywordsDialog({ category, onClose }: DialogProps) {
       )}
       <div className="flex flex-wrap gap-2.5">
         <Button
-          className="h-11 flex-[1_1_120px] rounded-xl text-sm font-semibold"
+          className="h-11 flex-[1_1_120px] rounded-full text-sm font-semibold"
           disabled={update.isPending}
           onClick={() =>
             update.mutate(
@@ -121,8 +121,8 @@ export function KeywordsDialog({ category, onClose }: DialogProps) {
           {update.isPending ? t('categories.saving') : t('categories.save')}
         </Button>
         <Button
-          variant="outline"
-          className="h-11 flex-[1_1_120px] rounded-xl text-sm font-semibold"
+          variant="secondary"
+          className="h-11 flex-[1_1_120px] rounded-full text-sm font-semibold"
           onClick={onClose}
         >
           {t('categories.cancel')}
@@ -172,7 +172,7 @@ export function DeleteCategoryDialog({ category, categories, onClose }: DeleteDi
       <div className="flex flex-wrap gap-2.5">
         <Button
           variant="destructive"
-          className="h-11 flex-[1_1_120px] rounded-xl text-sm font-semibold"
+          className="h-11 flex-[1_1_120px] rounded-full text-sm font-semibold"
           disabled={remove.isPending}
           onClick={() =>
             remove.mutate({ id: category.id, reassignTo: target }, { onSuccess: onClose })
@@ -181,8 +181,8 @@ export function DeleteCategoryDialog({ category, categories, onClose }: DeleteDi
           {remove.isPending ? t('categories.deleting') : t('categories.delete')}
         </Button>
         <Button
-          variant="outline"
-          className="h-11 flex-[1_1_120px] rounded-xl text-sm font-semibold"
+          variant="secondary"
+          className="h-11 flex-[1_1_120px] rounded-full text-sm font-semibold"
           onClick={onClose}
         >
           {t('categories.cancel')}

@@ -2,10 +2,19 @@ import { describe, expect, it } from 'vitest'
 import { t } from '@/i18n'
 import { shortAccountLabel } from './accounts'
 import { shortDay } from './months'
-import type { ReviewItem } from './api'
+import type { RecurringItem, ReviewItem } from './api'
+import { formatDop } from './money'
 import {
   amountText,
+  asSentence,
+  findPriceChange,
+  hasSpecialActions,
+  headlineSub,
+  headlineText,
+  KIND_TONES,
+  whySentence,
   cardTitle,
+  exchangeHint,
   itemHref,
   itemKey,
   KIND_LABELS,
@@ -104,5 +113,117 @@ describe('to review', () => {
     expect(reviewedLabel({ ...TRANSFER, kind: 'possible_rule' })).toBe(
       t('review.dismissRuleLabel', { merchant }),
     )
+  })
+})
+
+describe('the currency exchange hint', () => {
+  const INCOME: ReviewItem = {
+    ...TRANSFER,
+    kind: 'unusual_income',
+    fingerprint: 'income',
+    day: '2026-02-12',
+    merchant: 'DEPOSITO CAMBIO',
+    amount_cents: 6_370_000,
+    currency: 'DOP',
+    reason: 'new counterpart',
+    exchange_with: {
+      fingerprint: 'a/b c',
+      day: '2026-02-13',
+      merchant: 'TRANSFERENCIA A PERSONA',
+      account_label: 'FICTICIO Cuenta corriente 777-0', // spanish-data
+      amount_cents: 100_000,
+      currency: 'USD',
+    },
+    exchange_rate: '63.7000',
+  }
+
+  it('names the outgoing leg, its day, its account and the rate', () => {
+    expect(exchangeHint(INCOME)).toBe(
+      t('review.why.exchangeHint', {
+        day: shortDay('2026-02-13'),
+        amount: 'US$ 1,000.00',
+        account: shortAccountLabel('FICTICIO Cuenta corriente 777-0'), // spanish-data
+        rate: '63.70',
+      }),
+    )
+  })
+
+  it('says nothing without a pair, without a rate or on another kind', () => {
+    expect(exchangeHint({ ...INCOME, exchange_with: null })).toBeNull()
+    expect(exchangeHint({ ...INCOME, exchange_with: undefined, exchange_rate: undefined })).toBeNull()
+    expect(exchangeHint({ ...INCOME, exchange_rate: null })).toBeNull()
+    expect(exchangeHint({ ...INCOME, kind: 'large_third_party' })).toBeNull()
+  })
+})
+
+describe('the calm review screen', () => {
+  const PRICE_UP: ReviewItem = {
+    ...TRANSFER,
+    kind: 'price_up',
+    day: '2026-02-05',
+    merchant: 'STREAMING',
+    amount_cents: 1199,
+    amount_dop_cents: 76_376,
+    reason: 'went up',
+  }
+  const SERIES = {
+    merchant: 'STREAMING',
+    members: ['STREAMING'],
+    cadence: 'monthly',
+    currency: 'USD',
+    price_change: { before_cents: 999, after_cents: 1199, day: '2026-02-05' },
+  } as unknown as RecurringItem
+
+  it('turns the server reason into a whole sentence', () => {
+    expect(asSentence('categoría poco usada · comercio nuevo')).toBe('Categoría poco usada, comercio nuevo.') // spanish-data
+    expect(asSentence('¿Es otro aporte?')).toBe('¿Es otro aporte?') // spanish-data
+    expect(asSentence('  ')).toBe('')
+  })
+
+  it('a one-off says what saying yes does', () => {
+    const item = { ...TRANSFER, kind: 'one_off' as const, reason: 'comercio nuevo' } // spanish-data
+    expect(whySentence(item)).toBe(`Comercio nuevo. ${t('review.why.oneOffTail')}`) // spanish-data
+  })
+
+  it('a price rise says what it costs a year at the month rate', () => {
+    expect(findPriceChange(PRICE_UP, [SERIES])).toBe(SERIES)
+    expect(findPriceChange({ ...PRICE_UP, day: '2026-02-06' }, [SERIES])).toBeNull()
+    expect(findPriceChange(TRANSFER, [SERIES])).toBeNull()
+    // 2.00 × 12 × (763.76 / 11.99) = RD$ 1,529
+    expect(whySentence(PRICE_UP, SERIES)).toBe(
+      t('review.why.priceUpMonthly', { before: 'US$ 9.99', after: 'US$ 11.99', yearly: formatDop(152_880) }),
+    )
+  })
+
+  it('a yearly price rise, or one without a rate, keeps to what is known', () => {
+    const yearly = { ...SERIES, cadence: 'yearly', currency: 'DOP' } as RecurringItem
+    const dop = { ...PRICE_UP, currency: 'DOP', amount_cents: 1199, amount_dop_cents: 1199 }
+    expect(whySentence(dop, yearly)).toBe(
+      t('review.why.priceUpYearly', { before: formatDop(999), after: formatDop(1199), yearly: formatDop(200) }),
+    )
+    const noRate = { ...PRICE_UP, amount_dop_cents: null }
+    expect(whySentence(noRate, SERIES)).toContain('US$ 24.00')
+    expect(whySentence(PRICE_UP, null)).toBe('Went up.')
+  })
+
+  it('headline and its sub-line, with and without items', () => {
+    expect(headlineText(4, '2026-02')).toBe('4 cosas esperan tu visto bueno.') // spanish-ui
+    expect(headlineText(1, '2026-02')).toBe('Una cosa espera tu visto bueno.') // spanish-ui
+    expect(headlineText(0, '2026-02')).toBe('Nada que revisar en febrero.') // spanish-ui
+    expect(headlineSub(2, '2026-02')).toContain('febrero') // spanish-ui
+    expect(headlineSub(0, '2026-02')).toBe(t('review.headline.emptySub'))
+  })
+
+  it('tones and special answers', () => {
+    expect(KIND_TONES.one_off).toBe('watch')
+    expect(KIND_TONES.large_third_party).toBe('watch')
+    expect(KIND_TONES.unusual_income).toBe('new')
+    expect(KIND_TONES.price_up).toBe('neutral')
+    expect(hasSpecialActions(TRANSFER)).toBe(false)
+    expect(hasSpecialActions({ ...TRANSFER, kind: 'unconfirmed' })).toBe(true)
+    expect(hasSpecialActions({ ...TRANSFER, kind: 'reversal' })).toBe(false)
+    expect(hasSpecialActions({ ...TRANSFER, kind: 'reversal', provisional: true })).toBe(true)
+    expect(hasSpecialActions({ ...TRANSFER, kind: 'possible_rule', category_id: 3 })).toBe(true)
+    expect(hasSpecialActions({ ...TRANSFER, kind: 'possible_contribution' })).toBe(false)
   })
 })

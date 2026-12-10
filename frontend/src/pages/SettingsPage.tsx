@@ -25,6 +25,7 @@ import {
   signOut,
   signOutEverywhere,
 } from '@/lib/hosted'
+import { PAGE_TITLE, SECTION_TITLE } from '@/components/ui/surfaces'
 
 const DAY = new Intl.DateTimeFormat(LOCALE, {
   day: 'numeric',
@@ -71,9 +72,9 @@ export function SettingsPage() {
 
   return (
     <div className="flex max-w-2xl flex-col gap-6">
-      <h1 className="text-3xl font-bold tracking-tight">{t('auth.settings.title')}</h1>
+      <h1 className={PAGE_TITLE}>{t('auth.settings.title')}</h1>
       <section aria-labelledby="settings-account" className="flex flex-col gap-2">
-        <h2 id="settings-account" className="text-lg font-semibold">
+        <h2 id="settings-account" className={SECTION_TITLE}>
           {t('auth.settings.account')}
         </h2>
         {me.data && (
@@ -95,7 +96,7 @@ export function SettingsPage() {
         </div>
       </Disclosure>
       <section aria-labelledby="settings-devices" className="flex flex-col gap-3">
-        <h2 id="settings-devices" className="text-lg font-semibold">
+        <h2 id="settings-devices" className={SECTION_TITLE}>
           {t('auth.devices.title')}
         </h2>
         <p className="text-sm text-muted-foreground">{t('auth.devices.lead')}</p>
@@ -114,7 +115,7 @@ export function SettingsPage() {
           </p>
         )}
         <div className="flex flex-col gap-2 sm:flex-row">
-          <Button variant="outline" className="h-11 px-4" onClick={() => void thisOne()}>
+          <Button variant="secondary" className="h-11 px-4" onClick={() => void thisOne()}>
             {t('auth.devices.signOut')}
           </Button>
           <Button variant="destructive" className="h-11 px-4" onClick={() => void everywhere()}>

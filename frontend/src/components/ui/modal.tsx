@@ -4,6 +4,7 @@ import { FOCUS } from '@/components/summary/styles'
 import { t } from '@/i18n'
 import { currentOpener } from '@/lib/opener'
 import { cn } from '@/lib/utils'
+import { POPOVER_SHADOW, TITLE } from './surfaces'
 
 interface ModalProps {
   title: string
@@ -38,11 +39,14 @@ export function Modal({ title, onClose, children }: ModalProps) {
         event.preventDefault()
         onClose()
       }}
-      className="m-auto w-[min(440px,calc(100vw-32px))] max-w-none rounded-2xl border border-border bg-card p-0 text-foreground shadow-xl backdrop:bg-black/30"
+      className={cn(
+        'm-auto w-[min(440px,calc(100vw-32px))] max-w-none rounded-card border-0 bg-card p-0 text-ink backdrop:bg-black/30',
+        POPOVER_SHADOW,
+      )}
     >
       <div className="flex flex-col gap-4 p-5">
         <div className="flex items-start justify-between gap-3">
-          <h2 id={titleId} className="text-[17px] font-[650] tracking-tight">
+          <h2 id={titleId} className={TITLE}>
             {title}
           </h2>
           <button
@@ -50,7 +54,7 @@ export function Modal({ title, onClose, children }: ModalProps) {
             aria-label={t('common.close')}
             onClick={onClose}
             className={cn(
-              '-mt-2 -mr-2 flex size-11 shrink-0 items-center justify-center rounded-[10px] text-muted-foreground hover:bg-muted',
+              '-mt-2 -mr-2 flex size-11 shrink-0 items-center justify-center rounded-full text-ink-soft hover:bg-chip',
               FOCUS,
             )}
           >

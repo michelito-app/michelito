@@ -20,8 +20,8 @@ import {
 import { useRedo, useSaveReason, useUndo } from '@/lib/logQueries'
 import { cn } from '@/lib/utils'
 
-const SMALL = 'h-11 rounded-xl px-4 text-sm font-semibold'
-const OUTLINE = cn(SMALL, 'border-input bg-card text-ink-2')
+const SMALL = 'h-11 rounded-full px-4 text-sm font-semibold'
+const OUTLINE = SMALL
 
 interface LogEntryRowProps {
   entry: LogEntry
@@ -56,7 +56,7 @@ export function LogEntryRow({ entry, showLink = true }: LogEntryRowProps) {
           </>
         )}
         {entry.author === 'claude' && (
-          <Badge className="border border-primary/30 bg-secondary text-secondary-foreground">
+          <Badge className="bg-new-soft text-new-ink">
             {t('log.row.claude')}
           </Badge>
         )}
@@ -69,7 +69,7 @@ export function LogEntryRow({ entry, showLink = true }: LogEntryRowProps) {
           <Link
             to={href}
             className={cn(
-              '-mx-2 flex min-h-11 items-center rounded-md px-2 text-[13px] font-semibold text-primary no-underline hover:bg-muted/60',
+              '-mx-2 flex min-h-11 items-center rounded-full px-2 text-[13px] font-semibold text-primary no-underline hover:bg-chip',
               FOCUS,
             )}
           >
@@ -78,7 +78,7 @@ export function LogEntryRow({ entry, showLink = true }: LogEntryRowProps) {
         )}
         {entry.undone && entry.can_redo && (
           <Button
-            variant="outline"
+            variant="secondary"
             className={OUTLINE}
             aria-label={t('log.row.redoNamed', { name })}
             disabled={redo.isPending}
@@ -89,7 +89,7 @@ export function LogEntryRow({ entry, showLink = true }: LogEntryRowProps) {
         )}
         {!entry.undone && entry.can_undo && (
           <Button
-            variant="outline"
+            variant="secondary"
             className={OUTLINE}
             aria-label={t('log.row.undoNamed', { name })}
             disabled={undo.isPending}
@@ -101,12 +101,12 @@ export function LogEntryRow({ entry, showLink = true }: LogEntryRowProps) {
       </div>
       {note && <p className="text-[13px] text-muted-foreground">{note}</p>}
       {undo.isError && (
-        <p role="alert" className="text-[13px] text-up-ink">
+        <p role="alert" className="text-[13px] text-over-ink">
           {t('log.row.undoFailed', { message: undo.error.message })}
         </p>
       )}
       {redo.isError && (
-        <p role="alert" className="text-[13px] text-up-ink">
+        <p role="alert" className="text-[13px] text-over-ink">
           {t('log.row.redoFailed', { message: redo.error.message })}
         </p>
       )}
@@ -135,7 +135,7 @@ function Reason({ entry, line }: { entry: LogEntry; line: string }) {
             setEditing(true)
           }}
           className={cn(
-            '-mx-2 flex min-h-11 items-center rounded-md px-2 font-semibold text-primary hover:bg-muted/60',
+            '-mx-2 flex min-h-11 items-center rounded-full px-2 font-semibold text-primary hover:bg-chip',
             FOCUS,
           )}
         >
@@ -153,7 +153,7 @@ function Reason({ entry, line }: { entry: LogEntry; line: string }) {
         rows={2}
         placeholder={t('log.reason.placeholder')}
         onChange={(event) => setText(event.target.value)}
-        className="min-h-11 w-full resize-y rounded-xl border border-input bg-card px-3 py-2.5 text-base md:text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/30"
+        className="min-h-11 w-full resize-y rounded-tile border border-border bg-card px-3 py-2.5 text-base md:text-sm text-foreground outline-none focus-visible:border-teal focus-visible:ring-3 focus-visible:ring-ring/50"
       />
       <div className="flex flex-wrap items-center gap-2">
         <Button
@@ -165,7 +165,7 @@ function Reason({ entry, line }: { entry: LogEntry; line: string }) {
         >
           {t('log.reason.save')}
         </Button>
-        <Button variant="outline" className={OUTLINE} onClick={() => setEditing(false)}>
+        <Button variant="secondary" className={OUTLINE} onClick={() => setEditing(false)}>
           {t('log.reason.cancel')}
         </Button>
         <span className="text-xs text-muted-foreground">
@@ -173,7 +173,7 @@ function Reason({ entry, line }: { entry: LogEntry; line: string }) {
         </span>
       </div>
       {save.isError && (
-        <p role="alert" className="text-[13px] text-up-ink">
+        <p role="alert" className="text-[13px] text-over-ink">
           {t('log.reason.saveFailed', { message: save.error.message })}
         </p>
       )}

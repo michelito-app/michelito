@@ -11,6 +11,7 @@ import { ApiError } from '@/lib/api'
 import { decide, fetchRequest } from '@/lib/connector'
 import { fetchMe } from '@/lib/hosted'
 import { cn } from '@/lib/utils'
+import { PAGE_TITLE } from '@/components/ui/surfaces'
 
 /** The consent screen (`/connect?request=…`, hosted): an MCP client (Claude) asks to connect to
  * the signed-in account. It says who asks, where the person goes back to and what the connection
@@ -44,11 +45,11 @@ export function ConnectPage() {
       ) : asked.error ? (
         <LoadError what={t('connector.consent.what')} error={asked.error} onRetry={() => void asked.refetch()} />
       ) : !asked.data ? (
-        <Skeleton className="h-[360px] rounded-2xl" />
+        <Skeleton className="h-[360px] rounded-card" />
       ) : (
         <section aria-labelledby="connect-title" className={cn(PANEL, 'flex flex-col gap-4 px-5 py-6 sm:px-6')}>
           <div className="flex flex-col gap-1">
-            <h1 id="connect-title" className="text-xl font-semibold tracking-tight">
+            <h1 id="connect-title" className={PAGE_TITLE}>
               {t('connector.consent.title', { client: asked.data.client_name })}
             </h1>
             <p className="text-sm text-muted-foreground" data-testid="connect-host">
@@ -69,9 +70,9 @@ export function ConnectPage() {
               {t('connector.consent.account', { email: me.data.email })}
             </p>
           )}
-          <p className="rounded-xl bg-muted px-4 py-3 text-sm text-ink-2">{t('connector.consent.onlyIf')}</p>
+          <p className="rounded-tile bg-ground px-4 py-3 text-sm text-ink-2">{t('connector.consent.onlyIf')}</p>
           {failure && (
-            <p role="alert" className="rounded-xl bg-destructive/10 px-4 py-3 text-sm text-destructive">
+            <p role="alert" className="rounded-tile bg-over-soft px-4 py-3 text-sm text-destructive">
               {failure}
             </p>
           )}

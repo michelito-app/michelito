@@ -6,8 +6,9 @@ import { AccountPicker } from '@/components/filters/AccountPicker'
 import { InvestmentRow } from '@/components/investments/InvestmentRow'
 import { LoadError } from '@/components/LoadError'
 import { FOCUS, PANEL } from '@/components/summary/styles'
-import { FIELD } from '@/components/transactions/linkParts'
 import { Skeleton } from '@/components/ui/skeleton'
+import { INPUT, PAGE_SUB, PAGE_TITLE } from '@/components/ui/surfaces'
+import { BUTTON_QUIET, FIGURE } from '@/components/calm/styles'
 import { t } from '@/i18n'
 import type { InvestmentList } from '@/lib/api'
 import {
@@ -66,12 +67,12 @@ function Header({ children }: { children?: ReactNode }) {
   return (
     <header className="flex flex-col gap-1.5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-[26px] font-bold tracking-[-0.02em] sm:text-[30px]">
+        <h1 className={PAGE_TITLE}>
           {t('investments.title')}
         </h1>
         {children}
       </div>
-      <p className="text-[13px] text-muted-foreground">
+      <p className={PAGE_SUB}>
         {t('investments.subtitle')}
       </p>
     </header>
@@ -105,7 +106,7 @@ function Content({ data }: { data: InvestmentList }) {
       <Figures data={data} />
       <section
         aria-label={t('investments.title')}
-        className={cn(PANEL, 'flex min-w-0 flex-col gap-3 px-5 pt-4 pb-2 sm:px-6')}
+        className={cn(PANEL, 'flex min-w-0 flex-col gap-3 px-4 pt-4 pb-2 sm:px-5')}
       >
         <input
           type="search"
@@ -113,7 +114,7 @@ function Content({ data }: { data: InvestmentList }) {
           placeholder={t('investments.searchPlaceholder')}
           value={query}
           onChange={(event) => update({ query: event.target.value })}
-          className={FIELD}
+          className={INPUT}
         />
         <div role="group" aria-label={t('investments.chipsLabel')} className="flex flex-wrap gap-2">
           {CHIPS.map((c) => (
@@ -127,7 +128,7 @@ function Content({ data }: { data: InvestmentList }) {
           ))}
         </div>
         {shown.length === 0 ? (
-          <p className="py-3 text-sm text-muted-foreground">{noneText(chip, query)}</p>
+          <p className="py-3 text-[15px] text-ink-soft">{noneText(chip, query)}</p>
         ) : (
           <ul aria-label={t('investments.listLabel')} className="flex flex-col">
             {shown.map((investment) => (
@@ -162,15 +163,13 @@ function ChipButton({ label, count, pressed, onClick }: ChipButtonProps) {
       aria-pressed={pressed}
       onClick={onClick}
       className={cn(
-        'inline-flex min-h-11 items-center gap-1.5 rounded-full border px-4 text-sm font-semibold',
-        pressed
-          ? 'border-transparent bg-secondary text-secondary-foreground'
-          : 'border-input bg-card text-ink-2 hover:bg-muted',
+        'inline-flex min-h-11 items-center gap-1.5 rounded-full px-4 text-sm font-bold transition-colors',
+        pressed ? 'bg-teal text-on-teal' : 'bg-chip text-chip-ink hover:bg-track',
         FOCUS,
       )}
     >
       {label}
-      <span className="font-medium text-muted-foreground tabular-nums">{count}</span>
+      <span className={cn('font-medium tabular-nums', pressed ? 'opacity-80' : 'text-ink-soft')}>{count}</span>
     </button>
   )
 }
@@ -179,16 +178,16 @@ function Figures({ data }: { data: InvestmentList }) {
   return (
     <section aria-label={t('investments.totalsLabel')} className="grid grid-cols-1 gap-3 sm:grid-cols-3">
       {investmentFigures(data).map((figure) => (
-        <div key={figure.key} className={cn(PANEL, 'flex flex-col gap-1 px-5 py-4 max-md:px-4 max-md:py-3')}>
-          <span className="text-[13px] font-medium text-ink-2">{figure.label}</span>
+        <div key={figure.key} className={cn(PANEL, 'flex flex-col gap-1 p-4')}>
+          <span className="text-[13px] text-ink-soft">{figure.label}</span>
           <strong
             data-testid={`investments-${figure.key}`}
-            className="text-[24px] leading-tight font-bold tracking-[-0.01em] whitespace-nowrap tabular-nums max-md:text-[20px]"
+            className={cn(FIGURE, 'text-ink sm:text-[24px]')}
           >
             {figure.value}
           </strong>
           {figure.extra && (
-            <span className="text-[13px] text-muted-foreground">{figure.extra}</span>
+            <span className="text-[13px] text-ink-soft">{figure.extra}</span>
           )}
         </div>
       ))}
@@ -202,16 +201,13 @@ function Empty({ text }: { text: string }) {
     <div
       className={cn(PANEL, 'flex max-w-[960px] flex-col items-center gap-2 px-6 py-10 text-center')}
     >
-      <p className="text-[15px] font-semibold">{text}</p>
-      <p className="text-[13px] text-muted-foreground">
+      <p className="text-[16px] font-extrabold text-ink">{text}</p>
+      <p className="text-[13px] text-ink-soft">
         {t('investments.emptyHelp')}
       </p>
       <Link
         to="/transactions"
-        className={cn(
-          'inline-flex min-h-11 items-center rounded-xl border border-input bg-card px-4 text-sm font-semibold text-ink-2 no-underline hover:bg-muted',
-          FOCUS,
-        )}
+        className={BUTTON_QUIET}
       >
         {t('investments.goToTransactions')}
       </Link>
@@ -222,13 +218,13 @@ function Empty({ text }: { text: string }) {
 function PageSkeleton() {
   return (
     <div aria-busy="true" aria-label={t('investments.loading')} className="flex flex-col gap-6">
-      <Skeleton className="h-9 w-56 rounded-[10px]" />
+      <Skeleton className="h-10 w-56 rounded-tile" />
       <div className="grid max-w-[960px] grid-cols-1 gap-3 sm:grid-cols-3">
         {[0, 1, 2].map((i) => (
-          <Skeleton key={i} className="h-24 rounded-2xl" />
+          <Skeleton key={i} className="h-24 rounded-card" />
         ))}
       </div>
-      <Skeleton className="h-64 max-w-[960px] rounded-2xl" />
+      <Skeleton className="h-64 max-w-[960px] rounded-card" />
     </div>
   )
 }

@@ -78,7 +78,7 @@ export function CreateForm({ draft, people, preferred, onCreated }: CreateFormPr
       {create.isError && (
         <FormAlert>{t('installments.form.saveError', { message: create.error.message })}</FormAlert>
       )}
-      <Button type="submit" className="h-11 rounded-xl text-sm font-semibold" disabled={create.isPending}>
+      <Button type="submit" className="h-11 rounded-full text-sm font-semibold" disabled={create.isPending}>
         {create.isPending ? t('installments.form.saving') : t('installments.form.submit')}
       </Button>
     </form>
@@ -107,7 +107,7 @@ function NumberLine({ ask, deduced, form, onChange }: NumberLineProps) {
       : t('installments.form.numberOver', { count: form.count.trim(), number: deduced })
   return (
     <div className="flex flex-col gap-1.5">
-      <p data-testid="installment-number-why" className="text-[13px] text-up-ink">
+      <p data-testid="installment-number-why" className="text-[13px] text-over-ink">
         {why}
       </p>
       <div className="max-w-[12rem]">

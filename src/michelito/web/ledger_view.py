@@ -3,7 +3,7 @@ built from `ledger.group_state` with the user's transactions next to what they r
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal
@@ -30,6 +30,7 @@ from michelito.web.ledger_schemas import (
     GroupRowOut,
     MemberOut,
     PaymentOut,
+    PaymentSuggestionOut,
     PersonGroupOut,
     PersonOut,
     RateOut,
@@ -109,6 +110,38 @@ def contacts(book: Book) -> ContactsOut:
     )
 
 
+@dataclass(frozen=True)
+class DebtAge:
+    """Where a person's balance started: the day of the oldest claim still open in the
+    direction of their balance, and the group it is in."""
+
+    since: date
+    group_id: int
+    group_name: str
+
+
+def debt_age(book: Book, total: ledger.PersonTotal) -> DebtAge | None:
+    """The oldest unsettled part of a person's balance across their groups (`ledger` rule 6:
+    payments settle the oldest claims first). The direction is that of the balance's first
+    currency, as the person's pill reads it: what they owe the user, or what the user owes them.
+    Across groups nothing is netted: a claim the other way in another group does not make it
+    younger. None when the balance is settled."""
+    first = next(iter(total.net.values()), None)
+    if first is None:
+        return None
+    owed = first > 0
+    found: DebtAge | None = None
+    for group in book.ledger.groups:
+        state = book.states.get(group.id)
+        balance = None if state is None else state.person(total.contact.id)
+        if balance is None:
+            continue
+        since = balance.owes_me_since if owed else balance.i_owe_since
+        if since is not None and (found is None or since < found.since):
+            found = DebtAge(since, group.id, group.name)
+    return found
+
+
 def person(book: Book, total: ledger.PersonTotal) -> PersonOut:
     groups = {g.id: g for g in book.ledger.groups}
     rows = []
@@ -127,6 +160,7 @@ def person(book: Book, total: ledger.PersonTotal) -> PersonOut:
                 leftover=[] if balance is None else money(dict(balance.leftover)),
             )
         )
+    age = debt_age(book, total)
     return PersonOut(
         id=total.contact.id,
         name=total.contact.name,
@@ -135,10 +169,54 @@ def person(book: Book, total: ledger.PersonTotal) -> PersonOut:
         group_count=len(total.groups),
         groups=rows,
         total=approx_net(book, total.net),
+        debt_since=None if age is None else age.since.isoformat(),
+        debt_group_id=None if age is None else age.group_id,
+        debt_group=None if age is None else age.group_name,
     )
 
 
-def home(book: Book, today: date) -> SharedHomeOut:
+# The Shared home's "To confirm" shows at most this many deposits (the rest wait in To review),
+# from the last PAYMENT_DAYS days.
+PAYMENT_SUGGESTIONS = 3
+PAYMENT_DAYS = ledger_suggest.PICK_WINDOW_DAYS
+POSSIBLE_PAYMENT = "possible_payment"  # the To review kind a "No" is stored under
+
+
+def payment_suggestions(
+    book: Book, today: date, reviewed: Collection[tuple[str, str]] = ()
+) -> list[PaymentSuggestionOut]:
+    """Recent credits that look like a payment from someone who owes the user, the same ones
+    To review asks about; those answered "No" there stay out."""
+    if not book.ledger.groups:
+        return []
+    found = ledger_suggest.reverse_suggestions(book.movements, book.links, book.ledger, book.states)
+    groups = {g.id: g.name for g in book.ledger.groups}
+    chosen = sorted(
+        (
+            s
+            for fp, s in found.items()
+            if s.contact_id is not None
+            and (fp, POSSIBLE_PAYMENT) not in reviewed
+            and 0 <= (today - s.move.day).days <= PAYMENT_DAYS
+        ),
+        key=lambda s: (s.move.day, s.move.fingerprint),
+        reverse=True,
+    )[:PAYMENT_SUGGESTIONS]
+    return [
+        PaymentSuggestionOut(
+            **LinkedTxOut.of(links_view.linked_tx(s.move, book.labels)).model_dump(),
+            contact_id=s.contact_id,
+            contact_name=book.name(s.contact_id),
+            group_id=s.group_id,
+            group_name=groups.get(s.group_id, ""),
+            payment_id=s.payment_id,
+        )
+        for s in chosen
+        if s.contact_id is not None
+    ]
+
+
+def home(book: Book, today: date, reviewed: Collection[tuple[str, str]] = ()) -> SharedHomeOut:
     people = ledger.people(book.ledger, book.states)
     groups = sorted(
         book.ledger.groups,
@@ -176,6 +254,7 @@ def home(book: Book, today: date) -> SharedHomeOut:
         groups=rows,
         review_people=book.ledger.review_people,
         suggestions=suggestions,
+        payments=payment_suggestions(book, today, reviewed),
     )
 
 

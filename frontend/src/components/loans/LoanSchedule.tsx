@@ -22,7 +22,7 @@ export function LoanSchedule({ loan }: { loan: Loan }) {
         </Action>
       </div>
       {open && (
-        <div id={id} className="max-h-96 overflow-auto rounded-xl border border-border">
+        <div id={id} className="max-h-96 overflow-auto rounded-tile bg-ground">
           <table className="w-full text-[13px]">
             <caption className="sr-only">{t('loans.schedule.title')}</caption>
             <thead className="sticky top-0 bg-card text-muted-foreground">
@@ -35,7 +35,7 @@ export function LoanSchedule({ loan }: { loan: Loan }) {
                 <th scope="col" className={CELL}>{t('loans.schedule.balance')}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-border">
+            <tbody className="divide-y divide-line">
               {loan.schedule.map((row) => (
                 <tr key={row.number} data-source={row.source}>
                   <td className={cn(CELL, 'text-left')}>{row.number}</td>

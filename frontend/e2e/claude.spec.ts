@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 import { escapeRegExp, literal, t } from './text'
 
 // "Copy for Claude" over the made-up data of tests/e2e_server.py. What is saved here is deleted

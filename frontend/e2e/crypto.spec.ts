@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 import { chooseFilter } from './phone'
 import { literal, t } from './text'
 
@@ -26,9 +26,11 @@ function counter(count: number, money?: string): string {
 
 /** The start of a row checkbox's name: "Seleccionar <day> <merchant>". */
 function pick(day: string, merchant: string): RegExp {
-  return literal(t('transactions.list.pick', { day, merchant, amount: '' }).trimEnd(), {
+  // The list shows the bank's capitals in title case: the name is matched ignoring case.
+  const exact = literal(t('transactions.list.pick', { day, merchant, amount: '' }).trimEnd(), {
     start: true,
   })
+  return new RegExp(exact.source, 'i')
 }
 
 const JAN_8 = '8 ene' // spanish-ui: short day built with Intl

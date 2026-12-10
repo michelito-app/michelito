@@ -20,25 +20,25 @@ export function CrashScreen({ error, standalone = false }: CrashScreenProps) {
     >
       <span
         aria-hidden="true"
-        className="flex size-11 items-center justify-center rounded-xl bg-secondary text-primary"
+        className="flex size-11 items-center justify-center rounded-tile bg-chip text-primary"
       >
         <TriangleAlert size={22} strokeWidth={2} />
       </span>
       <div className="flex flex-col gap-1.5">
-        <h1 className="text-[22px] font-bold tracking-[-0.02em]">{t('shell.crash.title')}</h1>
+        <h1 className="text-[26px] font-black leading-[1.1] tracking-[-0.02em] text-ink">{t('shell.crash.title')}</h1>
         <p className="text-sm text-muted-foreground">{t('shell.crash.body')}</p>
       </div>
       <Button
-        className="h-11 rounded-xl px-5 text-sm font-semibold"
+        className="h-11 rounded-full px-5 text-sm font-semibold"
         onClick={() => window.location.reload()}
       >
         {t('shell.crash.reload')}
       </Button>
       <details className="w-full text-[13px] text-muted-foreground">
-        <summary className={cn('inline-flex min-h-11 cursor-pointer items-center rounded-md', FOCUS)}>
+        <summary className={cn('inline-flex min-h-11 cursor-pointer items-center rounded-full', FOCUS)}>
           {t('shell.crash.detail')}
         </summary>
-        <p className="rounded-lg bg-muted px-3 py-2 font-mono text-xs break-words">
+        <p className="rounded-tile bg-ground px-3 py-2 font-mono text-xs break-words">
           {error.name}: {error.message}
         </p>
       </details>

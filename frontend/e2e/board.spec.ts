@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
+import { displayName } from '../src/lib/displayName'
 import { message } from '../src/i18n'
 import { logMark, undoSince } from './ledger'
 import { escapeRegExp, literal, t } from './text'
@@ -40,11 +41,29 @@ const CINEMA = 'Cine y teatro' // spanish-data
 const DINNER_NOTE = 'Cena con Ana y Luis' // spanish-data
 // Alert text the backend writes for a price increase (src/michelito/i18n/es_web.py).
 const PRICE_UP = 'Subió de US$ 9.99 a US$ 11.99' // spanish-data
+// The Review card says it as a sentence, with what it costs a year.
+const PRICE_RISE = 'Pasó de US$ 9.99 a US$ 11.99 al mes' // spanish-data
 // The word every atypical-month text has (legend and note).
 const ATYPICAL = 'atípico' // spanish-ui
 
 const LIST = t('transactions.list.label')
-const KPIS = t('summary.kpi.sectionLabel')
+// Reports' Breakdown: the flow card (three bars), «Where the spending comes from», the
+// categories and the cards.
+const FLOW = t('reports.flow.title')
+const SOURCES = t('reports.sources.title')
+const CATEGORIES = t('reports.categories.title')
+const CARDS = t('reports.cards.title')
+const TREND = t('reports.trends.chartTitle', { count: 6 })
+
+/** One of the Breakdown's flow bars: income, out, left (or short) and, for cards only, spent. */
+function flowBar(page: Page, key: 'income' | 'out' | 'left' | 'spent') {
+  return page.getByRole('region', { name: FLOW }).locator(`[data-flow="${key}"]`)
+}
+
+/** One row of «Where the spending comes from». */
+function source(page: Page, key: 'regular' | 'one-offs' | 'third-party' | 'dollars') {
+  return page.getByRole('region', { name: SOURCES }).locator(`[data-source="${key}"]`)
+}
 
 /** A catalog template as a RegExp source: literal text, and each `{name}` replaced by the
  * RegExp source in `values`. */
@@ -57,20 +76,23 @@ function before(text: string, name: string): string {
   return text.slice(0, text.indexOf(`{${name}}`))
 }
 
-/** A KPI label followed by its value (`value` is a RegExp source). */
-function kpi(label: string, value: string): RegExp {
-  return new RegExp(`${escapeRegExp(label)}\\s*${value}`)
-}
 
 test('summary: the first category opens the filtered transactions', async ({ page }) => {
+  // The calm Summary's h1 is a sentence: the month shows, and is announced, on the header's chip.
+  // The Summary names a month of the current year without the year.
+  const chip = (month: string) =>
+    page.locator('[data-app-header]').getByRole('button', { name: t('months.chipLabel', { month }) })
   await page.goto(`/?month=${MONTH}`)
-  await expect(page.getByRole('heading', { level: 1, name: JANUARY_TITLE })).toBeVisible()
+  await expect(chip(JANUARY_TITLE.split(' ')[0])).toBeVisible()
 
   await page.locator('[data-card="categories"]').getByRole('listitem').first().getByRole('link').click()
 
   await expect(page).toHaveURL(/category=/)
+  await expect(page).toHaveURL(new RegExp(`month=${MONTH}`))
   const category = new URL(page.url()).searchParams.get('category')!
   await expect(page.getByRole('heading', { level: 1, name: t('transactions.title') })).toBeVisible()
+  // Transactions lands on January too, not on the newest month.
+  await expect(chip(JANUARY_TITLE).or(chip(JANUARY_TITLE.split(' ')[0]))).toBeVisible()
   const rows = page.getByRole('region', { name: LIST }).getByRole('button')
   await expect(rows.first()).toBeVisible()
   for (const row of await rows.all()) await expect(row).toContainText(category)
@@ -83,28 +105,34 @@ test("summary: the month's flow shows income, spending and what was left", async
   // payment (AUT PAGO, RD$ 2,000, spending) and a transfer to third parties (MB a, RD$ 3,000,
   // which only subtracts from what was left).
   await page.goto(`/reports?tab=breakdown&month=${MONTH}`)
-  const scope = t('months.headerScope', {
-    last: 31,
-    month: JANUARY,
-    scope: t('common.allYourAccounts'),
-  })
-  await expect(page.getByText(literal(scope, { start: true }))).toBeVisible()
-  const kpis = page.getByRole('region', { name: KPIS })
-  await expect(kpis).toContainText(kpi(t('summary.kpi.income'), 'RD\\$\\s*102,001'))
-  await expect(kpis).toContainText(kpi(t('summary.kpi.spending'), 'RD\\$\\s*18,573'))
-  await expect(kpis).toContainText(kpi(t('summary.kpi.net'), 'RD\\$\\s*80,428'))
-  await expect(kpis).toContainText(kpi(t('summary.kpi.savings'), '79 %'))
+  // The coverage pill's sheet says which days and accounts the figures cover.
+  await page.getByTestId('coverage-pill').click()
+  await expect(page.getByTestId('coverage-scope')).toHaveText(
+    t('months.headerScope', { last: 31, month: JANUARY, scope: t('common.allYourAccounts') }),
+  )
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    t('reports.breakdown.headline.left', { month: JANUARY, amount: 'RD$ 80,428' }),
+  )
+  // What went out is the spending (18,573) plus the transfer to third parties (3,000).
+  await expect(flowBar(page, 'income')).toContainText('RD$ 102,001')
+  await expect(flowBar(page, 'out')).toContainText('RD$ 21,573')
+  await expect(flowBar(page, 'left')).toContainText('RD$ 80,428')
+  await expect(page.getByTestId('flow-saved')).toHaveText(t('reports.flow.saved', { percent: '79 %' }))
+  await expect(source(page, 'regular')).toContainText('RD$ 18,573')
   // What was there before is still in view.
-  await expect(kpis).toContainText(t('summary.kpi.oneOffs'))
-  await expect(kpis).toContainText(t('summary.kpi.dollars'))
+  await expect(source(page, 'one-offs')).toBeVisible()
+  await expect(source(page, 'dollars')).toBeVisible()
 })
 
 test('summary: the spending link opens the month\'s spending grouped by category', async ({
   page,
 }) => {
   await page.goto(`/reports?tab=breakdown&month=${MONTH}`)
-  const kpis = page.getByRole('region', { name: KPIS })
-  await kpis.getByRole('link', { name: t('summary.kpi.spendingLink'), exact: true }).click()
+  await page
+    .getByRole('region', { name: FLOW })
+    .getByRole('link', { name: t('reports.flow.spendingLink'), exact: true })
+    .click()
 
   await expect(page).toHaveURL(/month=2026-01/)
   await expect(page).toHaveURL(/kind=expense/)
@@ -122,21 +150,20 @@ test('summary: transfers to third parties subtract from what was left and open t
   page,
 }) => {
   await page.goto(`/reports?tab=breakdown&month=${MONTH}`)
-  const kpis = page.getByRole('region', { name: KPIS })
-  await expect(kpis).toContainText(kpi(t('summary.kpi.thirdParty'), 'RD\\$\\s*3,000'))
-  await expect(kpis).toContainText(t('summary.net.lessThirdParty'))
+  await expect(source(page, 'third-party')).toContainText('RD$ 3,000')
+  await expect(source(page, 'third-party')).toContainText(t('reports.sources.thirdPartyNote'))
   // It is not a spending category.
   await expect(
-    page
-      .getByRole('region', { name: t('summary.categories.title') })
-      .getByRole('link', { name: literal(THIRD_PARTY) }),
+    page.getByRole('region', { name: CATEGORIES }).getByRole('link', { name: literal(THIRD_PARTY) }),
   ).toHaveCount(0)
 
-  await kpis.getByRole('link', { name: t('summary.kpi.thirdPartyLinkLabel'), exact: true }).click()
+  await source(page, 'third-party')
+    .getByRole('link', { name: t('reports.sources.thirdPartyLabel'), exact: true })
+    .click()
   await expect(page).toHaveURL(literal(new URLSearchParams({ category: THIRD_PARTY }).toString()))
   await expect(page).toHaveURL(/month=2026-01/)
   const list = page.getByRole('region', { name: LIST })
-  await expect(list.getByRole('button', { name: /^MB A .*RD\$ 3,000$/ })).toBeVisible()
+  await expect(list.getByRole('button', { name: /^MB A .*RD\$ 3,000$/i })).toBeVisible()
   for (const row of await list.getByRole('button').all()) {
     await expect(row).toContainText(THIRD_PARTY)
   }
@@ -146,7 +173,7 @@ test('transactions: the category picker lists the new categories in their group'
   page,
 }) => {
   await page.goto(`/transactions?month=${MONTH}`)
-  await page.getByRole('button', { name: /AUT PAGO/ }).click()
+  await page.getByRole('button', { name: /AUT PAGO/i }).click()
   const select = page.getByRole('complementary').getByLabel(t('transactions.filters.category'))
   await expect(select).toHaveValue(LOANS)
   await expect(
@@ -166,16 +193,10 @@ test('summary: if a bank account ends earlier, the income says through when', as
     await route.fulfill({ response, json: { ...body, income_through: '2026-01-15', savings_rate: null } })
   })
   await page.goto(`/reports?tab=breakdown&month=${MONTH}`)
-  const kpis = page.getByRole('region', { name: KPIS })
-  // The cut-off note keeps its words together (non-breaking spaces).
-  const through = escapeRegExp(t('summary.income.through', { day: JAN_15 })).replace(/ /g, ' ')
-  await expect(kpis).toContainText(kpi(t('summary.kpi.income'), `RD\\$\\s*102,001\\s*${through}`))
-  await expect(kpis).toContainText(
-    kpi(
-      t('summary.kpi.savings'),
-      `—\\s*${escapeRegExp(t('summary.savings.incomeThrough', { day: JAN_15 }))}`,
-    ),
-  )
+  await expect(flowBar(page, 'income')).toContainText('RD$ 102,001')
+  await expect(page.getByTestId('income-through')).toHaveText(t('reports.flow.through', { day: JAN_15 }))
+  // No share saved while the income is cut short.
+  await expect(page.getByTestId('flow-saved')).toHaveCount(0)
 })
 
 test('summary: an atypical month is flagged and «What happened» links its transactions', async ({
@@ -208,19 +229,12 @@ test('summary: an atypical month is flagged and «What happened» links its tran
     await route.fulfill({ response, json: { ...body, trend, what_happened } })
   })
   await page.goto('/reports?tab=trends&month=2025-12')
-  const chart = page.getByRole('region', { name: t('summary.trendBars.title') })
-  await expect(chart).toContainText(
-    `▲▼ ${t('summary.atypical.legend', { percent: 30, floor: 'RD$ 10,000' })}`,
-  )
-  const deviation = t('summary.flag.deviation.vs', {
-    what: t('summary.flag.deviation.spent', { amount: 'RD$ 19,883' }),
-    percent: '+298%',
-  })
+  const chart = page.getByRole('region', { name: TREND })
+  await expect(chart).toContainText(ATYPICAL)
+  // December's column says it was atypical and why.
   await expect(
     chart.getByRole('button', {
-      name: new RegExp(
-        `^${DECEMBER_PHRASE}.*${escapeRegExp(`${t('summary.flag.spentHigh')}: ${deviation}`)}`,
-      ),
+      name: new RegExp(`^${DECEMBER_PHRASE}.*${escapeRegExp(t('summary.flag.spentHigh'))}`, 'i'),
     }),
   ).toBeVisible()
   // The month's reading lives in the breakdown.
@@ -242,10 +256,8 @@ test('summary: an atypical month is flagged and «What happened» links its tran
 
 test('summary: a normal month has no «What happened»', async ({ page }) => {
   await page.goto('/reports?tab=trends&month=2025-12')
-  await expect(page.getByRole('heading', { level: 2, name: DECEMBER_TITLE })).toBeVisible()
-  await expect(page.getByRole('region', { name: t('summary.trendBars.title') })).not.toContainText(
-    ATYPICAL,
-  )
+  await expect(page.getByRole('button', { name: t('months.chipLabel', { month: DECEMBER_TITLE }) })).toBeVisible()
+  await expect(page.getByRole('region', { name: TREND })).not.toContainText(ATYPICAL)
   await page.getByRole('tab', { name: t('reports.tabs.breakdown') }).click()
   await expect(page.getByRole('region', { name: t('summary.reading.title') })).toBeVisible()
   await expect(page.getByRole('tab', { name: t('summary.reading.tab.whatHappened') })).toHaveCount(0)
@@ -253,20 +265,16 @@ test('summary: a normal month has no «What happened»', async ({ page }) => {
 
 test('summary: clicking a bar of the last 12 months opens that month', async ({ page }) => {
   await page.goto(`/reports?tab=trends&month=${MONTH}`)
-  await expect(page.getByRole('heading', { level: 2, name: JANUARY_TITLE })).toBeVisible()
+  await expect(page.getByRole('button', { name: t('months.chipLabel', { month: JANUARY_TITLE }) })).toBeVisible()
   const months = page
-    .getByRole('region', { name: t('summary.trendBars.title') })
-    .getByRole('list', { name: t('summary.trendBars.monthsLabel') })
-
-  // Hovering shows the month's detail.
-  await months.getByRole('button').first().hover()
-  await expect(page.getByTestId('trend-tip')).toContainText(new RegExp(`^${DECEMBER_PHRASE}`, 'i'))
+    .getByRole('region', { name: TREND })
+    .getByRole('list', { name: t('reports.trends.monthsLabel') })
 
   // The first column is the chart's oldest month (December 2025 in the made-up data).
   await months.getByRole('button').first().click()
 
   await expect(page).toHaveURL(/month=2025-12/)
-  await expect(page.getByRole('heading', { level: 2, name: DECEMBER_TITLE })).toBeVisible()
+  await expect(page.getByRole('button', { name: t('months.chipLabel', { month: DECEMBER_TITLE }) })).toBeVisible()
   await expect(months.getByRole('button', { name: new RegExp(`^${DECEMBER_PHRASE}`) })).toHaveAttribute(
     'aria-current',
     'true',
@@ -279,26 +287,29 @@ test('summary: clicking a bar of the last 12 months opens that month', async ({ 
   await expect(months.getByRole('button', { name: new RegExp(`^${DECEMBER_PHRASE}`) })).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/month=2025-12/)
-  await expect(page.getByRole('heading', { level: 2, name: DECEMBER_TITLE })).toBeVisible()
+  await expect(page.getByRole('button', { name: t('months.chipLabel', { month: DECEMBER_TITLE }) })).toBeVisible()
 })
 
-test('summary: «Back to» returns to the current month and goes away', async ({ page }) => {
+test('summary: the month chip moves to another month and back, with no «Back to»', async ({ page }) => {
   // The Summary opens the newest month, in progress (February 2026 in the made-up data).
-  const backTo = literal(t('months.backTo', { month: '' }))
+  const chip = (title: string) =>
+    page.getByRole('button', { name: t('months.chipLabel', { month: title.split(' ')[0] }) })
+  const grid = page.getByRole('dialog', { name: t('months.pick') })
   await page.goto('/')
-  await expect(page.getByRole('heading', { level: 1, name: FEBRUARY_TITLE })).toBeVisible()
-  await expect(page.getByRole('button', { name: backTo })).toHaveCount(0)
+  await expect(chip(FEBRUARY_TITLE)).toBeVisible()
+  await expect(page.getByRole('button', { name: literal(t('months.backTo', { month: '' })) })).toHaveCount(0)
 
-  await page.getByRole('button', { name: t('months.previous') }).click()
-  await expect(page.getByRole('heading', { level: 1, name: JANUARY_TITLE })).toBeVisible()
+  await chip(FEBRUARY_TITLE).click()
+  await grid.getByRole('button', { name: new RegExp(`^${JANUARY_TITLE}`) }).click()
+  await expect(page).toHaveURL(/month=2026-01/)
+  await expect(chip(JANUARY_TITLE)).toBeVisible()
 
-  await page.getByRole('button', { name: t('months.backTo', { month: FEBRUARY_TITLE }) }).click()
-  await expect(page.getByRole('heading', { level: 1, name: FEBRUARY_TITLE })).toBeVisible()
-  await expect(page).not.toHaveURL(/month=/)
-  await expect(page.getByRole('button', { name: backTo })).toHaveCount(0)
+  await chip(JANUARY_TITLE).click()
+  await grid.getByRole('button', { name: new RegExp(`^${FEBRUARY_TITLE}`) }).click()
+  await expect(chip(FEBRUARY_TITLE)).toBeVisible()
 })
 
-test('summary: the KPI figures never break across two lines', async ({ page }) => {
+test('reports: the breakdown figures never break across two lines', async ({ page }) => {
   // Large amounts (millions) to force the case that used to split "RD$ / 1,274,490".
   await page.route('**/api/summary?**', async (route) => {
     const response = await route.fetch()
@@ -319,7 +330,7 @@ test('summary: the KPI figures never break across two lines', async ({ page }) =
   for (const width of [1440, 1232, 1000, 768, 390]) {
     await page.setViewportSize({ width, height: 900 })
     await page.goto(`/reports?tab=breakdown&month=${MONTH}`)
-    const values = page.getByText(/^(RD|US)\$ [\d,.]+$/)
+    const values = page.getByRole('main').getByText(/^(RD|US)\$[\s\u00a0][\d,.]+$/)
     await expect(values.first()).toBeVisible()
     const lines = await values.evaluateAll((els) =>
       els.map((el) => {
@@ -340,19 +351,21 @@ test.describe('corrections', () => {
 
   test('correcting a transaction moves the amount to another category', async ({ page }) => {
     await page.goto(`/transactions?month=${MONTH}`)
-    await page.getByRole('button', { name: /CAFE FICTICIO/ }).click()
+    await page.getByRole('button', { name: /CAFE FICTICIO/i }).click()
     const detail = page.getByRole('complementary')
     await detail.getByLabel(t('transactions.filters.category')).selectOption(HEALTH)
     await detail.getByLabel(t('transactions.detail.onlyThis')).check()
     await detail.getByRole('button', { name: t('transactions.save') }).click()
 
     await expect(page.getByRole('status').filter({ hasText: t('transactions.saved') })).toBeVisible()
-    await expect(page.getByRole('button', { name: /CAFE FICTICIO/ })).toContainText(
+    await expect(page.getByRole('button', { name: /CAFE FICTICIO/i })).toContainText(
       t('transactions.badge.corrected'),
     )
 
     await page.goto(`/reports?tab=breakdown&month=${MONTH}`)
-    const categories = page.getByRole('region', { name: t('summary.categories.title') })
+    const categories = page.getByRole('region', { name: CATEGORIES })
+    // Health is past the first four: «See all» shows it.
+    await categories.getByRole('button', { name: literal(before(message('reports.categories.seeAll'), 'count'), { start: true }) }).click()
     await expect(categories.getByRole('link', { name: literal(HEALTH) })).toContainText('300')
     // Restaurants went down from 2,150 to 1,850.
     await expect(categories.getByRole('link', { name: literal(RESTAURANTS) })).toContainText('1,850')
@@ -363,12 +376,12 @@ test.describe('corrections', () => {
   }) => {
     await page.goto(`/transactions?month=${MONTH}&kind=income`)
     await expect(page.getByRole('main')).toContainText(
-      t('transactions.totals.income', { amount: 'RD$ 102,001' }),
+      t('transactions.sentence.income', { income: 'RD$ 102,001' }),
     )
-    await expect(page.getByRole('button', { name: /DEPOSITO CLIENTE/ })).toContainText(
+    await expect(page.getByRole('button', { name: /DEPOSITO CLIENTE/i })).toContainText(
       '+RD$ 12,000',
     )
-    await page.getByRole('button', { name: /DEPOSITO CLIENTE/ }).click()
+    await page.getByRole('button', { name: /DEPOSITO CLIENTE/i }).click()
     const detail = page.getByRole('complementary')
     await detail.getByLabel(t('transactions.filters.category')).selectOption(OWN_TRANSFER)
     await detail.getByLabel(t('transactions.detail.onlyThis')).check()
@@ -377,29 +390,25 @@ test.describe('corrections', () => {
     await expect(page.getByRole('status').filter({ hasText: t('transactions.saved') })).toBeVisible()
     await expect(detail).toContainText(t('transactions.detail.notInList'))
     const list = page.getByRole('region', { name: LIST })
-    await expect(list.getByRole('button', { name: /DEPOSITO CLIENTE/ })).toHaveCount(0)
+    await expect(list.getByRole('button', { name: /DEPOSITO CLIENTE/i })).toHaveCount(0)
     await expect(page.getByRole('main')).toContainText(
-      t('transactions.totals.income', { amount: 'RD$ 90,001' }),
+      t('transactions.sentence.income', { income: 'RD$ 90,001' }),
     )
 
     await page.goto(`/reports?tab=breakdown&month=${MONTH}`)
-    await expect(page.getByRole('region', { name: KPIS })).toContainText(
-      kpi(t('summary.kpi.income'), 'RD\\$\\s*90,001'),
-    )
+    await expect(flowBar(page, 'income')).toContainText('RD$ 90,001')
   })
 
   test('marking a one-off expense adds it to the one-offs figure', async ({ page }) => {
     await page.goto(`/transactions?month=${MONTH}`)
-    await page.getByRole('button', { name: /GASOLINERA FICTICIA/ }).click()
+    await page.getByRole('button', { name: /GASOLINERA FICTICIA/i }).click()
     const detail = page.getByRole('complementary')
     await detail.getByLabel(t('transactions.detail.oneOff')).check()
     await detail.getByRole('button', { name: t('transactions.save') }).click()
     await expect(page.getByRole('status').filter({ hasText: t('transactions.saved') })).toBeVisible()
 
     await page.goto(`/reports?tab=breakdown&month=${MONTH}`)
-    await expect(page.getByRole('region', { name: KPIS })).toContainText(
-      kpi(t('summary.kpi.oneOffs'), 'RD\\$\\s*2,400'),
-    )
+    await expect(source(page, 'one-offs')).toContainText('RD$ 2,400')
   })
 })
 
@@ -413,8 +422,8 @@ test('transactions: the Kind = Neutral filter leaves only what is neither spendi
 
   await expect(page).toHaveURL(/kind=neutral/)
   const list = page.getByRole('region', { name: LIST })
-  await expect(list.getByRole('button', { name: /SU PAGO/ }).first()).toBeVisible()
-  await expect(list.getByRole('button', { name: /DEPOSITO NOMINA|CAFE FICTICIO/ })).toHaveCount(0)
+  await expect(list.getByRole('button', { name: /SU PAGO/i }).first()).toBeVisible()
+  await expect(list.getByRole('button', { name: /DEPOSITO NOMINA|CAFE FICTICIO/i })).toHaveCount(0)
 })
 
 test('transactions: the Kind = Income filter leaves only the credits that are income', async ({
@@ -427,20 +436,20 @@ test('transactions: the Kind = Income filter leaves only the credits that are in
 
   await expect(page).toHaveURL(/kind=income/)
   const list = page.getByRole('region', { name: LIST })
-  await expect(list.getByRole('button', { name: /DEPOSITO NOMINA/ })).toBeVisible()
-  await expect(list.getByRole('button', { name: /CAFE FICTICIO|RETIRO CAJERO|SU PAGO/ })).toHaveCount(
+  await expect(list.getByRole('button', { name: /DEPOSITO NOMINA/i })).toBeVisible()
+  await expect(list.getByRole('button', { name: /CAFE FICTICIO|RETIRO CAJERO|SU PAGO/i })).toHaveCount(
     0,
   )
   const rows = await list.getByRole('button').all()
   expect(rows.length).toBeGreaterThan(0)
   for (const row of rows) await expect(row).toContainText(t('transactions.badge.income'))
   // Income goes with "+" and positive, not as a refund.
-  await expect(list.getByRole('button', { name: /DEPOSITO NOMINA/ })).toContainText('+RD$ 85,000')
+  await expect(list.getByRole('button', { name: /DEPOSITO NOMINA/i })).toContainText('+RD$ 85,000')
   // No spending in the list: the header shows no spending total, only the income.
-  const header = page.getByRole('main').locator('header')
-  const count = templateSource(message('transactions.count').other, { count: '\\d+' })
-  const income = templateSource(message('transactions.totals.income'), { amount: 'RD\\$ [\\d,]+' })
-  await expect(header).toContainText(new RegExp(`${count} · ${income}$`))
+  const header = page.getByRole('main').locator('header [aria-live="polite"]')
+  const count = templateSource(message('transactions.sentence.count').other, { count: '\\d+' })
+  const income = templateSource(message('transactions.sentence.income'), { income: 'RD\\$ [\\d,]+' })
+  await expect(header).toContainText(new RegExp(`${count} ${income}$`))
   await expect(header).not.toContainText('RD$ 0')
 })
 
@@ -449,8 +458,8 @@ test('transactions: rows that are not spending show their kind', async ({ page }
   const list = page.getByRole('region', { name: LIST })
   const income = t('transactions.badge.income')
   const transfer = t('transactions.badge.transfer')
-  await expect(list.getByRole('button', { name: /PAGO TARJETA/ })).toContainText(transfer)
-  await expect(list.getByRole('button', { name: /RETIRO CAJERO/ })).not.toContainText(
+  await expect(list.getByRole('button', { name: /PAGO TARJETA/i })).toContainText(transfer)
+  await expect(list.getByRole('button', { name: /RETIRO CAJERO/i })).not.toContainText(
     new RegExp(`${escapeRegExp(income)}|${escapeRegExp(transfer)}`),
   )
 })
@@ -469,7 +478,7 @@ test.describe('compact list', () => {
     expect(heights.length).toBe(22)
     for (const height of heights) expect(height).toBeLessThanOrEqual(52)
     // The original in US$ goes next to the amount in RD$, on the same line.
-    const row = list(page).getByRole('button', { name: /TIENDA ONLINE/ })
+    const row = list(page).getByRole('button', { name: /TIENDA ONLINE/i })
     await expect(row).toContainText(/US\$ 30\.00\s*RD\$ 1,902/)
   })
 
@@ -486,9 +495,9 @@ test.describe('compact list', () => {
     expect(Math.abs(header!.y)).toBeLessThanOrEqual(1)
 
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
-    await list(page).getByRole('button', { name: /CAFE FICTICIO/ }).click()
+    await list(page).getByRole('button', { name: /CAFE FICTICIO/i }).click()
     const detail = page.getByRole('complementary')
-    await expect(detail.getByRole('heading', { name: /CAFE FICTICIO/ })).toBeInViewport()
+    await expect(detail.getByRole('heading', { name: /CAFE FICTICIO/i })).toBeInViewport()
     const box = await detail.boundingBox()
     expect(box!.y).toBeGreaterThanOrEqual(0)
     expect(box!.y).toBeLessThan(700)
@@ -530,12 +539,16 @@ test.describe('compact list', () => {
     )
     await expect(page).toHaveURL(/sort=amount/)
     const day = list(page).getByRole('group', { name: MONDAY_JAN_5 })
+    // The sorted list in place (not the one before it) before reading it.
+    await expect(list(page)).toHaveAttribute('aria-busy', 'false')
+    await expect(day.locator('button[data-fingerprint]').first()).toBeVisible()
     const names = await day.locator('button[data-fingerprint]').allInnerTexts()
+    // The names the bank printed in capitals read in title case (display only).
     expect(names.map((n) => n.split('\n')[0])).toEqual([
-      'SU PAGO',
-      'TRANSFERENCIA RECIBIDA',
-      'TIENDA ONLINE',
-      'STREAMING FICTICIO',
+      'Su Pago', // spanish-data
+      'Transferencia Recibida', // spanish-data
+      'Tienda Online',
+      'Streaming Ficticio', // spanish-data
     ])
   })
 
@@ -547,7 +560,7 @@ test.describe('compact list', () => {
     await expect(page.getByRole('search').getByLabel(t('transactions.filters.sort'))).toHaveValue(
       'amount',
     )
-    const payments = list(page).getByRole('button', { name: /^SU PAGO/ })
+    const payments = list(page).getByRole('button', { name: /^SU PAGO/i })
     await expect(payments).toHaveAttribute('aria-expanded', 'false')
     await payments.click()
     await expect(rows(page)).toHaveCount(2)
@@ -568,7 +581,9 @@ test.describe('compact list', () => {
       for (const height of await rows(page).evaluateAll((els) =>
         els.map((el) => el.getBoundingClientRect().height),
       ))
-        expect(height, route).toBeLessThanOrEqual(64)
+        // Two lines in the calm row (15 px name, 13 px caption, roomier padding); a row with a
+        // question carries a third line, and January has none.
+        expect(height, route).toBeLessThanOrEqual(66)
     }
   })
 })
@@ -579,10 +594,10 @@ test('accounts: net worth on top; a row opens its account and the back link retu
   await page.goto('/accounts')
   await expect(page.getByTestId('net-worth-total')).toContainText('RD$')
   const groups = page.getByTestId('account-groups')
-  await groups.getByRole('link', { name: /VISA DEMO/ }).click()
+  await groups.getByRole('link', { name: /VISA DEMO/i }).click()
 
   await expect(page).toHaveURL(/account=/)
-  await expect(page.getByRole('heading', { level: 1, name: /VISA DEMO/ })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: /VISA DEMO/i })).toBeVisible()
   await page.getByRole('link', { name: t('accounts.backLabel') }).click()
   await expect(page.getByTestId('account-groups')).toBeVisible()
 })
@@ -619,10 +634,11 @@ test.describe('interest', () => {
     await expect(table.getByRole('row').filter({ hasText: '28 nov' })).toContainText(
       t('summary.interest.paidFull'),
     )
+    // The list says it with a pill from /api/today (the server's today, 20 Feb: due Sunday 22).
     await page.goto('/accounts')
-    await expect(page.getByRole('link', { name: /MASTERCARD FICTICIA/ })).toContainText(
-      t('summary.interest.noteOverdue', { amounts: 'RD$ 7,637', day: FEB_22 }),
-    )
+    await expect(
+      page.getByTestId('account-groups').getByRole('listitem').filter({ hasText: /MASTERCARD FICTICIA/i }),
+    ).toContainText(t('accounts.calm.due.weekday', { weekday: 'domingo', day: 22 })) // spanish-ui
   })
 
   test('accounts: before the due date the strip says "before"', async ({ page }) => {
@@ -656,8 +672,8 @@ test.describe('interest', () => {
       })
     })
     await page.goto(`/reports?tab=breakdown&month=${MONTH}`)
-    const card = page.getByRole('region', { name: t('summary.interestCard.title') })
-    await expect(card).toContainText(t('summary.interestCard.yearTitle', { year: 2026 }))
+    const card = page.getByRole('region', { name: CARDS })
+    await expect(card).toContainText(t('reports.cards.interest', { year: 2026 }))
     await expect(card).toContainText('RD$ 287')
     await expect(card).toContainText('MASTERCARD FICTICIA ···5151')
 
@@ -668,17 +684,22 @@ test.describe('interest', () => {
       .click()
     await expect(page).toHaveURL(/\/accounts\?account=ficticio%3Acredit_card$/)
     await expect(
-      page.getByRole('heading', { level: 1, name: /MASTERCARD FICTICIA/ }),
+      page.getByRole('heading', { level: 1, name: /MASTERCARD FICTICIA/i }),
     ).toBeVisible()
   })
 
   test('summary: a year without interest says so', async ({ page }) => {
     await page.goto('/reports?tab=breakdown&month=2025-12')
-    const card = page.getByRole('region', { name: t('summary.interestCard.title') })
-    await expect(card).toContainText(t('summary.interestCard.yearTitle', { year: 2025 }))
-    await expect(card).toContainText(t('summary.interestCard.noInterest'))
+    const card = page.getByRole('region', { name: CARDS })
+    await expect(card).toContainText(t('reports.cards.interest', { year: 2025 }))
+    await expect(card).toContainText(t('reports.cards.noInterest'))
   })
 })
+
+// The Recurring screen's sentence ("You pay RD$ … a month in fixed charges."), any amount.
+const RECURRING_HEADLINE = new RegExp(
+  `^${escapeRegExp(t('recurring.headline', { amount: '\u0000' })).replace('\u0000', '.+')}$`,
+)
 
 test.describe('recurring', () => {
   test.describe.configure({ mode: 'serial' })
@@ -688,9 +709,11 @@ test.describe('recurring', () => {
   }) => {
     const GYM = 'GIMNASIO FICTICIO'
     await page.goto('/recurring')
-    await expect(page.getByRole('heading', { level: 1, name: t('recurring.title') })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: RECURRING_HEADLINE })).toBeVisible()
     const streaming = page.getByRole('listitem').filter({ hasText: 'STREAMING FICTICIO' })
-    await expect(streaming).toContainText(t('recurring.badge.rose'))
+    await expect(streaming).toContainText(
+      t('recurring.pill.rose', { before: 'US$ 9.99', after: 'US$ 11.99' }),
+    )
     await expect(page.getByRole('listitem').filter({ hasText: GYM })).toBeVisible()
 
     const mark = t('recurring.row.markNamed', { name: GYM })
@@ -702,7 +725,8 @@ test.describe('recurring', () => {
 
     const dismissed = page.getByRole('region', { name: t('recurring.dismissed.label') })
     await dismissed.getByRole('button', { name: t('recurring.dismissed.title', { count: 1 }) }).click()
-    await expect(dismissed).toContainText(GYM)
+    // Shown in title case (displayName); the undo button keeps the merchant's name.
+    await expect(dismissed).toContainText(GYM, { ignoreCase: true })
     await expect(page.getByRole('button', { name: mark })).toHaveCount(0)
 
     await dismissed.getByRole('button', { name: t('recurring.dismissed.undoNamed', { name: GYM }) }).click()
@@ -716,9 +740,9 @@ test.describe('recurring', () => {
     await page.goto('/?month=2026-02')
     const card = page.locator('[data-card="upcoming"]')
     await expect(card).toContainText(PRICE_UP)
-    await card.getByRole('link', { name: t('home.upcoming.title') }).click()
+    await card.getByTestId('upcoming-alerts').click()
     await expect(page).toHaveURL(/\/recurring$/)
-    await expect(page.getByRole('heading', { level: 1, name: t('recurring.title') })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: RECURRING_HEADLINE })).toBeVisible()
   })
 })
 
@@ -735,14 +759,14 @@ test.describe('suggested one-off expenses (in «To review»)', () => {
   }) => {
     await page.goto(`/transactions?month=${FEBRUARY}`)
     const list = page.getByRole('region', { name: LIST })
-    await expect(list.getByRole('button', { name: /AGENCIA FICTICIA/ })).toContainText(
-      t('transactions.badge.suggestedOneOff'),
+    await expect(list.getByRole('button', { name: /AGENCIA FICTICIA/i })).toContainText(
+      t('transactions.question.oneOff'),
     )
-    await expect(list.getByRole('button', { name: /CINE INVENTADO/ })).not.toContainText(
+    await expect(list.getByRole('button', { name: /CINE INVENTADO/i })).not.toContainText(
       t('transactions.badge.oneOff'),
     )
 
-    await list.getByRole('button', { name: /AGENCIA FICTICIA/ }).click()
+    await list.getByRole('button', { name: /AGENCIA FICTICIA/i }).click()
     const detail = page.getByRole('complementary')
     await expect(detail).toContainText(NEW_MERCHANT)
     await expect(detail.getByRole('button', { name: t('transactions.oneOff.dismiss') })).toBeVisible()
@@ -765,7 +789,7 @@ test.describe('suggested one-off expenses (in «To review»)', () => {
     await page.goto(`/review?month=${FEBRUARY}`)
     const link = card(page).getByRole('link', { name: openLabel('AGENCIA FICTICIA') })
     await expect(card(page)).toContainText('6 feb · VISA DEMO ···4242')
-    const name = link.getByTitle(/AGENCIA FICTICIA/)
+    const name = link.getByTitle(/AGENCIA FICTICIA/i)
     const lines = await name.evaluate((el) => {
       const style = getComputedStyle(el)
       return Math.round(el.getBoundingClientRect().height / parseFloat(style.lineHeight))
@@ -780,51 +804,50 @@ test.describe('suggested one-off expenses (in «To review»)', () => {
     await card(page).getByRole('link', { name: openLabel('AGENCIA FICTICIA') }).click()
     await expect(page).toHaveURL(new RegExp(`/transactions\\?month=${FEBRUARY}&tx=`))
     const detail = page.getByRole('complementary')
-    await expect(detail.getByRole('heading', { name: /AGENCIA FICTICIA/ })).toBeVisible()
+    await expect(detail.getByRole('heading', { name: /AGENCIA FICTICIA/i })).toBeVisible()
     await expect(detail).toContainText(NEW_MERCHANT)
 
     await page.goBack()
     await expect(page).toHaveURL(new RegExp(`/review\\?month=${FEBRUARY}$`))
-    await expect(card(page)).toContainText('AGENCIA FICTICIA')
+    await expect(card(page)).toContainText(displayName('AGENCIA FICTICIA'))
   })
 
   test('summary: «Not a one-off» removes it; «Suggest again» brings it back', async ({ page }) => {
     await page.goto(`/review?month=${FEBRUARY}`)
-    await expect(card(page)).toContainText('AGENCIA FICTICIA')
+    await expect(card(page)).toContainText(displayName('AGENCIA FICTICIA'))
     await card(page)
-      .getByRole('button', { name: t('summary.oneOffs.dismissLabel', { merchant: 'AGENCIA FICTICIA' }) })
+      .getByRole('button', { name: t('review.card.normalLabel', { merchant: 'AGENCIA FICTICIA' }) })
       .click()
-    await expect(card(page)).not.toContainText('AGENCIA FICTICIA')
+    await expect(card(page)).not.toContainText(displayName('AGENCIA FICTICIA'))
     // The button is not part of the link: it does not leave the Summary.
     await expect(page).toHaveURL(new RegExp(`/review\\?month=${FEBRUARY}$`))
 
     await page.goto(`/transactions?month=${FEBRUARY}`)
     const list = page.getByRole('region', { name: LIST })
-    const row = list.getByRole('button', { name: /AGENCIA FICTICIA/ })
+    const row = list.getByRole('button', { name: /AGENCIA FICTICIA/i })
     await expect(row).not.toContainText(t('transactions.badge.oneOff'))
     await row.click()
     const detail = page.getByRole('complementary')
     await detail.getByRole('button', { name: t('transactions.oneOff.restore') }).click()
-    await expect(row).toContainText(t('transactions.badge.suggestedOneOff'))
+    await expect(row).toContainText(t('transactions.question.oneOff'))
     await expect(detail.getByRole('button', { name: t('transactions.oneOff.dismiss') })).toBeVisible()
   })
 
   test('summary: «It is a one-off» moves it to the one-offs figure', async ({ page }) => {
     await page.goto(`/reports?tab=breakdown&month=${FEBRUARY}`)
-    const kpis = page.getByRole('region', { name: KPIS })
-    await expect(kpis).toContainText(kpi(t('summary.kpi.oneOffs'), 'RD\\$\\s*0'))
+    await expect(source(page, 'one-offs')).toContainText('RD$ 0')
     await page.goto(`/review?month=${FEBRUARY}`)
     await card(page)
       .getByRole('button', {
-        name: t('summary.oneOffs.confirmLabel', { merchant: 'AGENCIA FICTICIA' }),
+        name: t('review.card.oneOffLabel', { merchant: 'AGENCIA FICTICIA' }),
         exact: true,
       })
       .click()
-    await expect(card(page)).not.toContainText('AGENCIA FICTICIA')
+    await expect(card(page)).not.toContainText(displayName('AGENCIA FICTICIA'))
     await expect(page).toHaveURL(new RegExp(`/review\\?month=${FEBRUARY}$`))
-    await expect(card(page)).toContainText('DEPOSITO CAMBIO FICTICIO')
+    await expect(card(page)).toContainText(displayName('DEPOSITO CAMBIO FICTICIO'))
     await page.goto(`/reports?tab=breakdown&month=${FEBRUARY}`)
-    await expect(kpis).toContainText(kpi(t('summary.kpi.oneOffs'), 'RD\\$\\s*45,000'))
+    await expect(source(page, 'one-offs')).toContainText('RD$ 45,000')
   })
 })
 
@@ -836,13 +859,11 @@ test.describe('to review', () => {
   test('summary: gathers unusual income, large transfers and price increases', async ({ page }) => {
     await page.goto(`/review?month=${FEBRUARY}`)
     await expect(card(page)).toContainText(t('review.kind.unusualIncome'))
-    await expect(card(page)).toContainText('DEPOSITO CAMBIO FICTICIO')
+    await expect(card(page)).toContainText(displayName('DEPOSITO CAMBIO FICTICIO'))
     await expect(card(page)).toContainText(t('review.kind.largeThirdParty'))
     await expect(card(page)).toContainText('RD$ 63,700')
     await expect(card(page)).toContainText('US$ 1,000.00')
-    await expect(card(page)).toContainText(
-      PRICE_UP,
-    )
+    await expect(card(page)).toContainText(PRICE_RISE)
     // The separate one-off suggestions card is not there.
     await expect(card(page)).not.toContainText(
       before(message('summary.oneOffs.cardTitle'), 'count').replace(/\s*\($/, ''),
@@ -851,19 +872,19 @@ test.describe('to review', () => {
 
   test('summary: with only the VISA, the card ones remain', async ({ page }) => {
     await page.goto(`/review?month=${FEBRUARY}&accounts=demo%3Acredit_card`)
-    await expect(card(page)).toContainText('STREAMING FICTICIO')
-    await expect(card(page)).not.toContainText('DEPOSITO CAMBIO FICTICIO')
+    await expect(card(page)).toContainText(displayName('STREAMING FICTICIO'))
+    await expect(card(page)).not.toContainText(displayName('DEPOSITO CAMBIO FICTICIO'))
   })
 
   test('summary: «✓ Reviewed» removes it and it does not come back on reload', async ({ page }) => {
     await page.goto(`/review?month=${FEBRUARY}`)
     await card(page)
-      .getByRole('button', { name: t('summary.review.reviewedLabel', { merchant: 'STREAMING FICTICIO' }) })
+      .getByRole('button', { name: t('review.card.gotItLabel', { merchant: 'STREAMING FICTICIO' }) })
       .click()
-    await expect(card(page)).not.toContainText('STREAMING FICTICIO')
+    await expect(card(page)).not.toContainText(displayName('STREAMING FICTICIO'))
     await page.reload()
-    await expect(card(page)).toContainText('DEPOSITO CAMBIO FICTICIO')
-    await expect(card(page)).not.toContainText('STREAMING FICTICIO')
+    await expect(card(page)).toContainText(displayName('DEPOSITO CAMBIO FICTICIO'))
+    await expect(card(page)).not.toContainText(displayName('STREAMING FICTICIO'))
   })
 
   test('summary: the transaction opens its detail in Transactions', async ({ page }) => {
@@ -871,7 +892,7 @@ test.describe('to review', () => {
     const label = `${before(message('review.openLabel'), 'merchant')}DEPOSITO CAMBIO FICTICIO`
     await card(page).getByRole('link', { name: literal(label) }).click()
     await expect(page).toHaveURL(new RegExp(`/transactions\\?month=${FEBRUARY}&tx=`))
-    await expect(page.getByRole('complementary').getByRole('heading', { name: /DEPOSITO CAMBIO/ })).toBeVisible()
+    await expect(page.getByRole('complementary').getByRole('heading', { name: /DEPOSITO CAMBIO/i })).toBeVisible()
   })
 })
 
@@ -882,13 +903,13 @@ test('bank accounts with a short name in Transactions and in «By account»', as
   await page.goto('/transactions?month=2026-01')
   const row = page
     .getByRole('region', { name: LIST })
-    .getByRole('button', { name: /RETIRO CAJERO/ })
+    .getByRole('button', { name: /RETIRO CAJERO/i })
   await expect(row).toContainText(new RegExp(`${escapeRegExp(checking)}\\s*···7770`))
   await expect(row).not.toContainText(FULL)
   await expect(row.getByTitle(FULL).first()).toBeAttached()
 
   await page.goto('/reports?tab=breakdown&month=2026-01')
-  const byAccount = page.getByRole('region', { name: t('summary.byAccount.title') })
+  const byAccount = page.getByRole('region', { name: CARDS })
   await expect(byAccount.getByRole('link', { name: literal(`${checking} ···7770`) })).toHaveAttribute(
     'title',
     FULL,
@@ -943,9 +964,8 @@ test.describe('chosen accounts', () => {
 
   test('one card: the KPIs change and Transactions shows only that card', async ({ page }) => {
     await page.goto(`/reports?tab=breakdown&month=${MONTH}`)
-    const kpis = page.getByRole('region', { name: KPIS })
-    const spending = kpi(t('summary.kpi.spending'), 'RD\\$\\s*18,573')
-    await expect(kpis).toContainText(spending)
+    // Spending 18,573 plus the transfer of 3,000 to third parties.
+    await expect(flowBar(page, 'out')).toContainText('RD$ 21,573')
 
     // From "All", leave only the VISA DEMO: the others get unchecked.
     const dialog = await openPicker(page)
@@ -964,17 +984,24 @@ test.describe('chosen accounts', () => {
 
     await expect(page).toHaveURL(/accounts=demo%3Acredit_card/)
     await expect(page.getByRole('button', { name: PICKER })).toContainText(VISA)
-    await expect(
-      page.getByText(t('months.headerScope', { last: 31, month: JANUARY, scope: VISA })),
-    ).toBeVisible()
-    await expect(kpis).not.toContainText(spending)
-    await expect(kpis).toContainText(kpi(t('summary.kpi.net'), '—'))
-    await expect(kpis).toContainText(t('summary.noFlow'))
-    const byAccount = page.getByRole('region', { name: t('summary.byAccount.title') }).getByRole('link')
+    await page.getByTestId('coverage-pill').click()
+    await expect(page.getByTestId('coverage-scope')).toHaveText(
+      t('months.headerScope', { last: 31, month: JANUARY, scope: VISA }),
+    )
+    await page.keyboard.press('Escape')
+    await expect(flowBar(page, 'out')).toHaveCount(0)
+    // A card alone has no income: the flow shows only what was spent.
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      new RegExp(templateSource(message('reports.breakdown.headline.spent'), { month: JANUARY, amount: 'RD\\$\\s*[\\d,]+' })),
+    )
+    await expect(flowBar(page, 'spent')).toBeVisible()
+    await expect(flowBar(page, 'income')).toHaveCount(0)
+    await expect(page.getByRole('region', { name: FLOW })).toContainText(t('reports.flow.noIncome'))
+    const byAccount = page.getByTestId('breakdown-accounts').getByRole('link')
     await expect(byAccount).toHaveCount(1)
     await expect(byAccount).toContainText(VISA)
 
-    await page.getByRole('region', { name: t('summary.categories.title') }).getByRole('link').first().click()
+    await page.getByRole('region', { name: CATEGORIES }).getByRole('link').first().click()
     await expect(page).toHaveURL(/accounts=demo%3Acredit_card/)
     const rows = page.getByRole('region', { name: LIST }).getByRole('button')
     await expect(rows.first()).toBeVisible()
@@ -998,7 +1025,7 @@ test.describe('chosen accounts', () => {
     page,
   }) => {
     await page.goto(`/reports?tab=breakdown&month=${MONTH}`)
-    await expect(page.getByRole('region', { name: t('summary.interestCard.title') })).toBeVisible()
+    await expect(page.getByTestId('cards-interest')).toBeVisible()
     await page.getByRole('button', { name: PICKER }).click()
     await page.getByRole('dialog').getByRole('button', { name: t('shell.accounts.banksOnly') }).click()
     await page.keyboard.press('Escape')
@@ -1008,14 +1035,13 @@ test.describe('chosen accounts', () => {
     await expect(page.getByRole('button', { name: PICKER })).toContainText(
       t('shell.accounts.buttonSome', { count: 3, total: 8 }),
     )
-    const kpis = page.getByRole('region', { name: KPIS })
-    await expect(kpis).toContainText(
+    await expect(page.getByRole('region', { name: FLOW })).toContainText(
       new RegExp(templateSource(message('summary.ownMoves.toCards'), { amount: 'RD\\$\\s*11,000' })),
     )
-    await expect(page.getByRole('region', { name: t('summary.interestCard.title') })).toHaveCount(0)
+    await expect(page.getByTestId('cards-interest')).toHaveCount(0)
     // ATM and loan of the checking account; the card payment is not spending. (Income is not
     // looked at: another test corrects a deposit in the same database.)
-    await expect(kpis).toContainText(kpi(t('summary.kpi.spending'), 'RD\\$\\s*7,000'))
+    await expect(source(page, 'regular')).toContainText('RD$ 7,000')
   })
 
   test('an old link with ?account= still filters Transactions', async ({ page }) => {
@@ -1061,11 +1087,9 @@ test.describe('chosen accounts', () => {
   }) => {
     await page.goto('/recurring')
     const all = await page.locator('main header').first().innerText()
-    await page.goto(`/?month=${MONTH}&accounts=demo%3Acredit_card`)
-    await page
-      .locator('[data-card="upcoming"]')
-      .getByRole('link', { name: t('home.upcoming.title') })
-      .click()
+    // «What is coming» is the month in progress's.
+    await page.goto('/?month=2026-02&accounts=demo%3Acredit_card')
+    await page.locator('[data-card="upcoming"]').getByTestId('upcoming-alerts').click()
     await expect(page).toHaveURL(/\/recurring\?accounts=demo%3Acredit_card/)
     await expect(page.getByRole('button', { name: PICKER })).toContainText(VISA)
     await expect(page.getByText('STREAMING FICTICIO').first()).toBeVisible()
@@ -1081,7 +1105,7 @@ test.describe('editable categories', () => {
     page,
   }) => {
     await page.goto(`/transactions?month=${FEBRUARY}`)
-    await expect(page.getByRole('button', { name: /TALLER FICTICIO/ })).toContainText(OTHERS)
+    await expect(page.getByRole('button', { name: /TALLER FICTICIO/i })).toContainText(OTHERS)
 
     await page.getByRole('link', { name: t('shell.nav.categories') }).click()
     await page.getByRole('button', { name: t('categories.new') }).click()
@@ -1106,12 +1130,12 @@ test.describe('editable categories', () => {
     await expect(row).toContainText(t('categories.keywordsLine', { words: 'TALLER' }))
 
     await page.goto(`/transactions?month=${FEBRUARY}`)
-    await expect(page.getByRole('button', { name: /TALLER FICTICIO/ })).toContainText(CAR_CARE)
+    await expect(page.getByRole('button', { name: /TALLER FICTICIO/i })).toContainText(CAR_CARE)
   })
 
   test('«+ New category…» in the detail creates it and leaves it chosen', async ({ page }) => {
     await page.goto(`/transactions?month=${FEBRUARY}`)
-    await page.getByRole('button', { name: /CINE INVENTADO/ }).click()
+    await page.getByRole('button', { name: /CINE INVENTADO/i }).click()
     const detail = page.getByRole('complementary')
     await detail.getByLabel(t('transactions.filters.category')).selectOption(
       t('transactions.filters.newCategory'),
@@ -1125,7 +1149,7 @@ test.describe('editable categories', () => {
     await expect(detail.getByLabel(t('transactions.filters.category'))).toHaveValue(CINEMA)
     await detail.getByRole('button', { name: t('transactions.save') }).click()
     await expect(page.getByRole('status').filter({ hasText: t('transactions.saved') })).toBeVisible()
-    await expect(page.getByRole('button', { name: /CINE INVENTADO/ })).toContainText(CINEMA)
+    await expect(page.getByRole('button', { name: /CINE INVENTADO/i })).toContainText(CINEMA)
   })
 
   test('a hidden category is not offered when correcting', async ({ page }) => {
@@ -1138,7 +1162,7 @@ test.describe('editable categories', () => {
     ).toBeVisible()
 
     await page.goto(`/transactions?month=${FEBRUARY}`)
-    await page.getByRole('button', { name: /TALLER FICTICIO/ }).click()
+    await page.getByRole('button', { name: /TALLER FICTICIO/i }).click()
     const select = page.getByRole('complementary').getByLabel(t('transactions.filters.category'))
     await expect(select.locator(`option[value="${CINEMA}"]`)).toHaveCount(0)
     await expect(select.locator(`option[value="${CAR_CARE}"]`)).toHaveCount(1)
@@ -1168,7 +1192,7 @@ test.describe('shared expenses from a transaction, and notes', () => {
   }) => {
     await page.goto(`/transactions?month=${FEBRUARY}`)
     const list = page.getByRole('region', { name: LIST })
-    const dinner = list.getByRole('button', { name: new RegExp(DINNER) })
+    const dinner = list.getByRole('button', { name: new RegExp(DINNER, 'i') })
     await dinner.click()
     const detail = page.getByRole('complementary')
     await detail
@@ -1224,7 +1248,7 @@ test.describe('shared expenses from a transaction, and notes', () => {
     await page.goto(`/transactions?month=${FEBRUARY}&shared=pending`)
     const rows = page.getByRole('region', { name: LIST }).getByRole('button')
     await expect(rows).toHaveCount(1)
-    await expect(rows.first()).toContainText(DINNER)
+    await expect(rows.first()).toContainText(DINNER, { ignoreCase: true })
     await page.getByRole('button', { name: t('transactions.filters.removeShared') }).click()
     await expect(page).not.toHaveURL(/shared=/)
   })
@@ -1232,28 +1256,29 @@ test.describe('shared expenses from a transaction, and notes', () => {
   test('removing it from the group leaves the detail with the offer again', async ({ page }) => {
     await page.goto(`/transactions?month=${FEBRUARY}`)
     const list = page.getByRole('region', { name: LIST })
-    const dinner = list.getByRole('button', { name: new RegExp(DINNER) })
+    const dinner = list.getByRole('button', { name: new RegExp(DINNER, 'i') })
     await dinner.click()
     const detail = page.getByRole('complementary')
     await detail.getByRole('button', { name: t('shared.tx.remove') }).click()
     await expect(detail.getByTestId('link-summary-shared')).toHaveText(t('shared.tx.offer'))
-    await expect(dinner).not.toContainText(t('links.badge.shared'))
+    // The pill, not the name: the dinner's name carries the same word.
+    await expect(dinner.getByText(t('links.badge.shared'), { exact: true })).toHaveCount(0)
   })
 
   test('a note is saved, marked on the row and found by the search', async ({ page }) => {
     await page.goto(`/transactions?month=${FEBRUARY}`)
     const list = page.getByRole('region', { name: LIST })
-    await list.getByRole('button', { name: new RegExp(DINNER) }).click()
+    await list.getByRole('button', { name: new RegExp(DINNER, 'i') }).click()
     const detail = page.getByRole('complementary')
     await detail.getByLabel(t('transactions.detail.note')).fill(DINNER_NOTE)
     await detail.getByRole('button', { name: t('transactions.save'), exact: true }).click()
     await expect(page.getByRole('status').filter({ hasText: t('transactions.saved') })).toBeVisible()
-    const dinner = list.getByRole('button', { name: new RegExp(DINNER) })
+    const dinner = list.getByRole('button', { name: new RegExp(DINNER, 'i') })
     await expect(dinner.getByRole('img', { name: t('transactions.list.hasNote') })).toBeVisible()
 
     await page.goto(`/transactions?month=${FEBRUARY}&q=luis`)
     await expect(list.getByRole('button')).toHaveCount(1)
-    await expect(list.getByRole('button').first()).toContainText(DINNER)
+    await expect(list.getByRole('button').first()).toContainText(DINNER, { ignoreCase: true })
   })
 })
 
@@ -1270,7 +1295,7 @@ test.describe('currency exchanges', () => {
 
   async function openDeposit(page: Page) {
     await page.goto(`/transactions?month=${FEBRUARY}`)
-    await page.getByRole('button', { name: /DEPOSITO CAMBIO/ }).click()
+    await page.getByRole('button', { name: /DEPOSITO CAMBIO/i }).click()
     await page
       .getByRole('complementary')
       .getByRole('region', { name: t('links.summary.exchangeTitle') })
@@ -1284,8 +1309,8 @@ test.describe('currency exchanges', () => {
   }) => {
     await page.goto(`/transactions?month=${FEBRUARY}`)
     const list = page.getByRole('region', { name: LIST })
-    const deposit = list.getByRole('button', { name: /DEPOSITO CAMBIO/ })
-    await expect(deposit).toContainText(t('links.badge.suggestedExchange'))
+    const deposit = list.getByRole('button', { name: /DEPOSITO CAMBIO/i })
+    await expect(deposit).toContainText(t('transactions.question.exchange'))
     await deposit.click()
     const detail = page.getByRole('complementary')
     await expect(detail).toContainText(
@@ -1304,7 +1329,7 @@ test.describe('currency exchanges', () => {
     await expect(detail).toContainText(t('transactions.detail.locked'))
     // The row now shows the system category of a linked exchange.
     await expect(deposit).toContainText(CURRENCY_EXCHANGE)
-    await expect(list.getByRole('button', { name: /TRANSFERENCIA A PERSONA/ })).toContainText(
+    await expect(list.getByRole('button', { name: /TRANSFERENCIA A PERSONA/i })).toContainText(
       t('links.badge.exchange'),
     )
 
@@ -1326,7 +1351,7 @@ test.describe('currency exchanges', () => {
     // You were paid first: you owe it, at the agreed rate.
     await page.goto('/pending')
     const owed = page.getByRole('region', { name: t('pending.figure.owe') }).getByRole('link', {
-      name: /DEPOSITO CAMBIO/,
+      name: /DEPOSITO CAMBIO/i,
     })
     await expect(owed).toContainText('US$ 61.67')
     await expect(owed).toContainText(
@@ -1339,7 +1364,7 @@ test.describe('currency exchanges', () => {
     const legs = page.getByRole('group', { name: t('links.exchange.candidates') })
     // US$ 61.67 is left to send: neither the TOKE DE in RD$ nor anything larger is offered.
     await expect(legs.getByRole('checkbox')).toHaveCount(1)
-    await legs.getByRole('checkbox', { name: /TRANSFERENCIA SALDO PERSONA/ }).check()
+    await legs.getByRole('checkbox', { name: /TRANSFERENCIA SALDO PERSONA/i }).check()
     await page.getByRole('button', { name: t('links.exchange.pair') }).click()
     await expect(page.getByTestId('exchange-line')).toHaveText(
       exchangeLine('RD$ 63,700 ↔ US$ 1,061.67', '60.00', t('links.exchange.noPending')),
@@ -1352,7 +1377,7 @@ test.describe('currency exchanges', () => {
     await expect(page).toHaveURL(new RegExp(`/transactions\\?month=${FEBRUARY}&tx=`))
     const deposit = page
       .getByRole('region', { name: LIST })
-      .getByRole('button', { name: /DEPOSITO CAMBIO/ })
+      .getByRole('button', { name: /DEPOSITO CAMBIO/i })
     await expect(deposit).toHaveAttribute('aria-pressed', 'true')
     await expect(deposit).toBeInViewport()
   })

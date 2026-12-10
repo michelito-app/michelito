@@ -1,5 +1,5 @@
 import { createECDH, randomBytes } from 'node:crypto'
-import { expect, test, type Page, type TestInfo } from '@playwright/test'
+import { expect, test, type Page, type TestInfo } from './fixtures'
 import { codeIn, emailsTo, invite, syntheticPdfs } from './hostedServer'
 import { t } from './text'
 

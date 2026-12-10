@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 import { literal, t } from './text'
 
 // Made-up data from tests/e2e_server.py: GIMNASIO FICTICIO charges RD$ 2,500 in December,
@@ -20,7 +20,7 @@ const RULE_KIND = t('review.kind.possibleRule')
 async function openGym(page: Page, month: string) {
   await page.goto(`/transactions?month=${month}`)
   const list = page.getByRole('region', { name: t('transactions.list.label') })
-  await list.getByRole('button', { name: new RegExp(GYM) }).click()
+  await list.getByRole('button', { name: new RegExp(GYM, 'i') }).click()
   return page.getByRole('complementary')
 }
 

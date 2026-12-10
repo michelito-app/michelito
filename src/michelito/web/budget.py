@@ -9,7 +9,8 @@ the warnings) from all of them, because caps are for the whole household.
 
 from __future__ import annotations
 
-from collections import defaultdict
+import calendar
+from collections import Counter, defaultdict
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
@@ -44,6 +45,7 @@ class Inputs:
     marks: Mapping[tuple[str, str], Mark] = field(default_factory=dict)
     unions: Mapping[str, str] = field(default_factory=dict)
     dismissed: Collection[str] = ()
+    planned: Collection[str] = ()  # fingerprints in an installment plan (not a recurring series)
 
     @property
     def current(self) -> str:
@@ -114,6 +116,47 @@ class BudgetView:
     reference_months: list[str]
     filtered: bool  # with an account filter: caps of all, spending of the chosen ones
     missing: list[str]  # accounts that don't have the month's complete statement yet
+    days_left: int | None = None  # days of the month after today; None: not the month in progress
+    charges: Mapping[int, int] = field(default_factory=dict)  # recurring charges still expected
+
+    def per_day(self, line: budget.Line) -> Decimal | None:
+        """What is left of the line's cap for each day after today; None without a cap, when
+        nothing is left, on the month's last day or in a month not in progress."""
+        if line.cap is None or not self.days_left:
+            return None
+        left = line.cap - line.spent
+        return left / self.days_left if left > 0 else None
+
+
+def days_left(month: str, today: date) -> int | None:
+    """Days of `month` after `today` (as the Summary's room counts them); None when `month` is
+    not the month in progress."""
+    if month != today.strftime("%Y-%m"):
+        return None
+    return calendar.monthrange(today.year, today.month)[1] - today.day
+
+
+def charges_to_go(inputs: Inputs, month: str) -> dict[int, int]:
+    """By category: how many active recurring series have their next charge still to come in
+    `month`, with the same estimate `/api/recurring` shows as `next_day`
+    (`recurring.with_next_days`, never before today). Installment plans are left out as there
+    (a plan forecasts its own installments). Empty outside the month in progress."""
+    if month != inputs.current:
+        return {}
+    chosen = [m for m in inputs.mine() if m.fingerprint not in inputs.planned]
+    overview = _overview_of(inputs, chosen)
+    if overview is None:
+        return {}
+    found: Counter[int] = Counter()
+    for view in recurring_view.with_next_days(overview, inputs.today).items:
+        if view.next_day is None or view.next_day.strftime("%Y-%m") != month:
+            continue
+        # By its stable reference first, as the budget's lines match movements: a renamed
+        # category keeps its charges.
+        category = inputs.known.by_ref(view.category_ref) or inputs.known.by_name(view.category)
+        if category is not None:
+            found[category.id] += 1
+    return dict(found)
 
 
 def missing_statements(inputs: Inputs, month: str) -> list[str]:
@@ -122,7 +165,9 @@ def missing_statements(inputs: Inputs, month: str) -> list[str]:
     return [c.label for c in found if not c.complete]
 
 
-def budget_view(inputs: Inputs, month: str) -> BudgetView:
+def budget_view(inputs: Inputs, month: str, *, upcoming: bool = False) -> BudgetView:
+    """`upcoming`: also count each category's recurring charges still to come (it detects the
+    recurring series, so only the Budget screen asks for it)."""
     usual = usual_amounts(inputs)
     wanted = {c.id for c in expense_categories(inputs.known)} | set(inputs.caps)
     found = budget.lines(items(inputs, inputs.mine()), month, inputs.caps, usual, wanted)
@@ -135,6 +180,8 @@ def budget_view(inputs: Inputs, month: str) -> BudgetView:
         reference_months=budget.reference_months(complete_months(inputs)),
         filtered=summary.selection(inputs.accounts, inputs.selected) is not None,
         missing=missing_statements(inputs, month),
+        days_left=days_left(month, inputs.today),
+        charges=charges_to_go(inputs, month) if upcoming else {},
     )
 
 
@@ -281,7 +328,9 @@ def _recurring(inputs: Inputs, mine: Sequence[Movement]) -> list[suggest.Suggest
     for view in overview.items:
         if view.cadence != "yearly" or view.status != "active" or view.yearly_dop is None:
             continue
-        category = inputs.known.by_name(view.category)
+        # By its stable reference first, as the budget's lines match movements: a renamed
+        # category keeps its charges.
+        category = inputs.known.by_ref(view.category_ref) or inputs.known.by_name(view.category)
         if category is None or category.kind != "expense":
             continue
         sources.append(

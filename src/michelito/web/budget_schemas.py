@@ -37,9 +37,20 @@ class LineOut(BaseModel):
     habitual_cents: int | None
     warning: WarningOut | None
     active: bool  # on top (cap, something this month or a warning) or in "Other categories"
+    # What is left of the cap for each day after today; None without a cap, when over, on the
+    # last day or outside the month in progress.
+    per_day_cents: int | None = None
+    # Recurring charges of the category still expected this month (`/api/recurring` `next_day`).
+    charges_to_go: int = 0
 
     @classmethod
-    def of(cls, line: budget.Line, name: str) -> LineOut:
+    def of(
+        cls,
+        line: budget.Line,
+        name: str,
+        per_day: Decimal | None = None,
+        charges_to_go: int = 0,
+    ) -> LineOut:
         found = line.warning
         return cls(
             category_id=line.category_id,
@@ -62,6 +73,8 @@ class LineOut(BaseModel):
                 up=found.up,
             ),
             active=line.active,
+            per_day_cents=_cents(per_day),
+            charges_to_go=charges_to_go,
         )
 
 
@@ -82,7 +95,15 @@ class BudgetOut(BaseModel):
         return cls(
             active=view.active,
             month=view.month,
-            lines=[LineOut.of(line, view.names.get(line.category_id, "")) for line in view.lines],
+            lines=[
+                LineOut.of(
+                    line,
+                    view.names.get(line.category_id, ""),
+                    view.per_day(line),
+                    view.charges.get(line.category_id, 0),
+                )
+                for line in view.lines
+            ],
             cap_cents=to_cents(view.totals.cap),
             spent_cents=to_cents(view.totals.spent),
             over_count=view.totals.over_count,

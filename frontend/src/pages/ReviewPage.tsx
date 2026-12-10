@@ -1,12 +1,12 @@
 import { useSearchParams } from 'react-router'
+import { HeaderControls } from '@/components/calm/HeaderControls'
+import { MonthChip } from '@/components/calm/MonthChip'
 import { ProposalsPanel } from '@/components/connector/ProposalsPanel'
+import { useAnsweredProposals } from '@/lib/proposals'
 import { AccountPicker } from '@/components/filters/AccountPicker'
 import { LoadError } from '@/components/LoadError'
-import { MonthHeader } from '@/components/MonthHeader'
 import { NoMonths } from '@/components/cards/NoMonths'
-import { ReviewHistory } from '@/components/reports/ReviewHistory'
-import { ReviewCard } from '@/components/summary/ReviewCard'
-import { Disclosure } from '@/components/ui/disclosure'
+import { ReviewScreen } from '@/components/review/ReviewScreen'
 import { Skeleton } from '@/components/ui/skeleton'
 import { t } from '@/i18n'
 import { ACCOUNTS_PARAM } from '@/lib/accountFilter'
@@ -15,12 +15,15 @@ import { usePublishNavMonth } from '@/lib/navMonth'
 import { useMonths } from '@/lib/queries'
 import { useAccountSelection } from '@/lib/useAccountSelection'
 
-/** The review list (`/review?month=…`), where the Summary's «To review» card leads: every item of
- * the month with its actions. Same month and accounts as the Summary. Above it, the AI's open
- * proposals (`?proposal=…` is the one its link named); below it, folded, the history of the last
- * twelve months (pending and reviewed), where an item can be reviewed again. */
+/** The review list (`/review?month=…`), where the Summary's «To review» card leads: a sentence
+ * that says how many items wait, then every item of the month as its own card with its actions.
+ * Same month and accounts as the Summary; the month chip in the header (and the sideways swipe)
+ * moves between months. Under the sentence, the AI's open proposals (`?proposal=…` is the one
+ * its link named); at the end, folded, what was reviewed this month and the last 12 months. */
 export function ReviewPage() {
   const [params, setParams] = useSearchParams()
+  // Above the month-keyed screen, so an answered proposal keeps its outcome when the month changes.
+  const answers = useAnsweredProposals()
   const { selection, accounts, ready, select } = useAccountSelection()
   const months = useMonths(selection, ready)
   const month = months.data ? resolveMonth(months.data, params.get('month')) : null
@@ -36,33 +39,29 @@ export function ReviewPage() {
   if (months.isError) {
     return <LoadError what={t('summary.page.months')} error={months.error} onRetry={() => months.refetch()} />
   }
-  if (!ready || months.isPending) return <Skeleton className="h-[320px] rounded-2xl" />
+  if (!ready || months.isPending) return <Skeleton className="h-[320px] rounded-card" />
   if (month === null) return <NoMonths />
   const option = months.data.find((o) => o.month === month) ?? months.data[0]
   const proposal = Number(params.get('proposal')) || null
   return (
     <>
-      <MonthHeader
-        month={month}
-        label={option.label}
-        months={months.data}
-        neighbors={neighbors(months.data, month)}
-        onNavigate={goTo}
-        home={returnTarget(months.data, month)}
-        onReturn={() => goTo(null)}
-        scope={null}
-        title={t('home.reviewPage.title')}
-        picker={
-          accounts.length > 1 && (
+      <HeaderControls>
+        <MonthChip
+          month={month}
+          label={option.label}
+          months={months.data}
+          neighbors={neighbors(months.data, month)}
+          onNavigate={goTo}
+        />
+      </HeaderControls>
+      <ReviewScreen key={`${month}-${selection?.join(',') ?? 'all'}`} month={month} selection={selection}>
+        {accounts.length > 1 && (
+          <div className="flex px-1">
             <AccountPicker selection={selection} accounts={accounts} onChange={select} />
-          )
-        }
-      />
-      <ProposalsPanel chosen={proposal} />
-      <ReviewCard key={`${month}-${selection?.join(',') ?? 'all'}`} month={month} selection={selection} expanded />
-      <Disclosure summary={t('reports.history.show')}>
-        <ReviewHistory selection={selection} />
-      </Disclosure>
+          </div>
+        )}
+        <ProposalsPanel chosen={proposal} answers={answers} />
+      </ReviewScreen>
     </>
   )
 }

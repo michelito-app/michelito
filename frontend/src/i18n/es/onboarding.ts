@@ -25,7 +25,6 @@ export const onboarding = {
   'onboarding.upload.notPdf': '{name} no es un PDF.',
   'onboarding.upload.tooMany': 'Elige hasta {count} archivos a la vez.',
   'onboarding.upload.tooLarge': '{name} pasa de {megabytes} MB.',
-  'onboarding.upload.more': 'Subir otros estados',
   'onboarding.share.title': {
     one: '¿Importar 1 archivo compartido?',
     other: '¿Importar {count} archivos compartidos?',
@@ -47,7 +46,6 @@ export const onboarding = {
   'onboarding.file.unreadable': 'No pudimos leerlo: ¿es el PDF que manda el banco?',
   'onboarding.file.tooComplex':
     'Es demasiado largo o pesado para leerlo con seguridad (más de 50 páginas o demasiado contenido).',
-  'onboarding.file.statements': { one: '1 estado', other: '{count} estados' },
   'onboarding.file.payments': { one: '1 pago', other: '{count} pagos' },
   'onboarding.file.noLoan':
     'Es el historial de un préstamo que no has agregado: agrégalo con su número y súbelo otra vez.',

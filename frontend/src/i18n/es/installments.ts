@@ -68,10 +68,7 @@ export const installments = {
   'installments.plan.edit': 'Editar',
   'installments.plan.editLabel': 'Editar el plan {name}',
   'installments.plans.title': 'Planes de cuotas',
-  'installments.page.title': 'Cuotas',
-  'installments.page.subtitle': 'Compras que pagas en cuotas con la tarjeta: cuántas van y cuánto falta.',
   'installments.page.new': 'Nuevo plan',
-  'installments.page.loading': 'Cargando los planes de cuotas',
   'installments.page.empty.title': 'Todavía no tienes planes de cuotas',
   'installments.page.empty.hint':
     'Crea uno con «Nuevo plan» o desde una transacción con «Es una cuota…».',

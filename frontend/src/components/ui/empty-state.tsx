@@ -4,6 +4,8 @@ import { FOCUS, PANEL } from '@/components/summary/styles'
 import { Button } from '@/components/ui/button'
 import { t } from '@/i18n'
 import { cn } from '@/lib/utils'
+import { BODY } from '@/components/calm/styles'
+import { TITLE } from './surfaces'
 
 /** The one primary action: an in-app path (`to`, a router link) or a handler (`onClick`). */
 export type EmptyAction = { label: string; to: string } | { label: string; onClick: () => void }
@@ -21,7 +23,7 @@ interface EmptyStateProps {
   className?: string
 }
 
-const ACTION = 'mt-1 h-11 rounded-xl px-5 text-sm font-semibold'
+const ACTION = 'mt-1 h-11 rounded-full px-5 text-sm font-bold'
 
 /** A designed empty view (never a bare "No data"): an icon, one sentence on what the view does
  * and one primary action, plus an optional look at the same view with sample data. */
@@ -35,8 +37,8 @@ export function EmptyState({ icon, title, text, action, preview, className }: Em
       <div aria-hidden="true" className="text-primary">
         {icon}
       </div>
-      <h2 className="text-[17px] font-[650] tracking-tight">{title}</h2>
-      <p className="max-w-sm text-sm text-muted-foreground">{text}</p>
+      <h2 className={TITLE}>{title}</h2>
+      <p className={cn(BODY, 'max-w-sm')}>{text}</p>
       <div className="flex flex-wrap items-center justify-center gap-2">
         {'to' in action ? (
           <Link
@@ -58,7 +60,7 @@ export function EmptyState({ icon, title, text, action, preview, className }: Em
           <a
             href={preview}
             className={cn(
-              'mt-1 inline-flex min-h-11 items-center rounded-xl px-4 text-sm font-semibold text-primary no-underline hover:bg-muted',
+              'mt-1 inline-flex min-h-11 items-center rounded-full px-4 text-sm font-bold text-teal no-underline hover:bg-chip',
               FOCUS,
             )}
           >

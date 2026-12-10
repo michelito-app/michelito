@@ -8,7 +8,7 @@ from michelito.analysis.rates import Rate
 from michelito.analysis.recurring import GROUPS
 from michelito.analysis.recurring_marks import Mark
 from michelito.i18n import t
-from michelito.web.recurring import build_overview
+from michelito.web.recurring import build_overview, with_next_days
 from tests.test_recurring import charge
 
 RATE = {"2026-04": Rate(Decimal("60.0000"), "2026-04", "manual")}
@@ -237,3 +237,48 @@ def test_cancelled_item_gets_no_new_or_price_alert():
     marks = {("STREAMING INVENTADO", "DOP"): mark("cancelled", status_on="2026-03-20")}
     view = build_overview(movements, marks, {}, "2026-04")
     assert [a.kind for a in view.alerts] == ["charged_after_cancel"]
+
+
+def test_next_day_only_for_active_series_and_never_before_today():
+    movements = (
+        monthly("STREAMING INVENTADO", "500", [2, 3, 4, 5])  # every 5th, last one in May
+        + monthly("OLD MADE-UP", "300", [1, 2, 3])  # inactive
+        + monthly("DISMISSED MADE-UP", "200", [2, 3, 4, 5], day="12")
+        + [charge("2026-05-20", "1", cat.GROCERIES, "ANOTHER")]
+    )
+    marks = {("DISMISSED MADE-UP", "DOP"): mark("dismissed", status_on="2026-05-13")}
+    plain = build_overview(movements, marks, {}, None)
+    assert {i.next_day for i in plain.items} == {None}  # not estimated until asked
+    view = with_next_days(plain, date(2026, 5, 20))
+    assert {i.merchant: i.next_day for i in view.items} == {
+        "STREAMING INVENTADO": date(2026, 6, 5),
+        "OLD MADE-UP": None,
+    }
+    assert [i.next_day for i in view.dismissed] == [None]
+    assert view.groups == plain.groups and view.monthly_dop == plain.monthly_dop
+    # Statements that run late: the charge expected in June is taken as made, the next is July's.
+    late = with_next_days(plain, date(2026, 6, 6))
+    assert {i.merchant: i.next_day for i in late.items}["STREAMING INVENTADO"] == date(2026, 7, 5)
+    on_the_day = with_next_days(plain, date(2026, 6, 5))
+    assert on_the_day.items[0].next_day == date(2026, 6, 5)
+
+
+def test_next_day_of_a_yearly_series_is_a_year_later():
+    movements = [
+        charge("2025-03-10", "4800", cat.OTHER, "CLUB INVENTADO"),
+        charge("2026-03-10", "4800", cat.OTHER, "CLUB INVENTADO"),
+        charge("2026-04-01", "1", cat.GROCERIES, "FILLER"),
+    ]
+    view = with_next_days(build_overview(movements, {}, {}, None), date(2026, 4, 2))
+    [item] = [i for i in view.items if i.merchant == "CLUB INVENTADO"]
+    assert (item.cadence, item.status, item.next_day) == ("yearly", "active", date(2027, 3, 10))
+
+
+def test_next_day_returns_to_the_usual_day_after_a_short_month():
+    movements = [
+        charge("2025-12-31", "900", cat.SUBSCRIPTIONS, "GYM INVENTADO"),
+        charge("2026-01-31", "900", cat.SUBSCRIPTIONS, "GYM INVENTADO"),
+        charge("2026-02-28", "900", cat.SUBSCRIPTIONS, "GYM INVENTADO"),
+    ]
+    view = with_next_days(build_overview(movements, {}, {}, None), date(2026, 3, 1))
+    assert [i.next_day for i in view.items] == [date(2026, 3, 31)]

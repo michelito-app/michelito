@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 import { t } from './text'
 
 // The local board (tests/e2e_server.py) knows nothing about hosted mode: no settings, no

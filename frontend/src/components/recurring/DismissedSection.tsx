@@ -1,6 +1,7 @@
 import { ChevronDown } from 'lucide-react'
 import { useId, useState } from 'react'
-import { FOCUS, PANEL } from '@/components/summary/styles'
+import { BUTTON_QUIET, CARD, FOCUS, NOTE, ROW_NAME } from '@/components/calm/styles'
+import { displayName } from '@/lib/displayName'
 import { t } from '@/i18n'
 import type { RecurringItem } from '@/lib/api'
 import { useMarkRecurring } from '@/lib/queries'
@@ -11,39 +12,40 @@ interface DismissedSectionProps {
   items: RecurringItem[]
 }
 
-/** The items the user marked as not recurring, collapsed; each one can be undone. */
+/** The items the user marked as not recurring, a collapsed line at the end; each one can be
+ * undone. */
 export function DismissedSection({ items }: DismissedSectionProps) {
   const listId = useId()
   const [open, setOpen] = useState(false)
   return (
-    <section aria-label={t('recurring.dismissed.label')} className={cn(PANEL, 'overflow-hidden')}>
+    <section aria-label={t('recurring.dismissed.label')} className="flex max-w-[960px] flex-col">
       <button
         type="button"
         aria-expanded={open}
         aria-controls={listId}
         onClick={() => setOpen((value) => !value)}
         className={cn(
-          'flex min-h-14 w-full cursor-pointer items-center justify-between gap-3 px-4 text-left transition-colors hover:bg-surface-sunken sm:px-5',
+          'flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-tile px-1 text-left text-ink-soft transition-colors hover:text-ink',
           FOCUS,
-          'focus-visible:ring-inset',
         )}
       >
         <span className="flex flex-col">
-          <span className="text-[15px] font-semibold">
+          <span className="text-[14.5px] font-bold">
             {t('recurring.dismissed.title', { count: items.length })}
           </span>
-          <span className="text-xs text-muted-foreground">
+          <span className={NOTE}>
             {t('recurring.dismissed.hint')}
           </span>
         </span>
         <ChevronDown
           size={18}
           aria-hidden="true"
-          className={cn('shrink-0 text-muted-foreground transition-transform', open && 'rotate-180')}
+          strokeWidth={2.2}
+          className={cn('shrink-0 transition-transform', open && 'rotate-180')}
         />
       </button>
       {open && (
-        <ul id={listId} className="border-t border-border">
+        <ul id={listId} className={cn(CARD, 'mt-1 px-4')}>
           {items.map((item) => (
             <DismissedRow key={`${item.merchant}|${item.currency}`} item={item} />
           ))}
@@ -56,13 +58,13 @@ export function DismissedSection({ items }: DismissedSectionProps) {
 function DismissedRow({ item }: { item: RecurringItem }) {
   const mark = useMarkRecurring()
   return (
-    <li className="flex flex-col gap-2 border-b border-divider px-4 py-3 last:border-b-0 sm:px-5">
+    <li className="flex flex-col gap-2 border-line py-3 [&+&]:border-t">
       <div className="flex items-center justify-between gap-3">
         <span className="flex min-w-0 flex-col gap-0.5">
-          <span className="text-sm font-semibold text-ink-2 [overflow-wrap:anywhere]">
-            {item.name}
+          <span className={cn(ROW_NAME, 'text-ink-soft [overflow-wrap:anywhere]')}>
+            {displayName(item.name)}
           </span>
-          <span className="text-xs text-muted-foreground">
+          <span className={NOTE}>
             {costLines(item).main} · {cadenceText(item)} · {lastChargeText(item)}
           </span>
         </span>
@@ -71,10 +73,7 @@ function DismissedRow({ item }: { item: RecurringItem }) {
           aria-label={t('recurring.dismissed.undoNamed', { name: item.name })}
           disabled={mark.isPending}
           onClick={() => mark.mutate(statusBody(item, null))}
-          className={cn(
-            'inline-flex min-h-11 shrink-0 cursor-pointer items-center rounded-xl border border-input bg-card px-3.5 text-sm font-semibold text-ink-2 transition-colors hover:bg-muted disabled:cursor-default disabled:opacity-60',
-            FOCUS,
-          )}
+          className={cn(BUTTON_QUIET, 'cursor-pointer')}
         >
           {mark.isPending ? t('recurring.saving') : t('recurring.undo')}
         </button>
@@ -82,7 +81,7 @@ function DismissedRow({ item }: { item: RecurringItem }) {
       {mark.isError && (
         <p
           role="alert"
-          className="rounded-[10px] border border-up/30 bg-up-soft px-3 py-2.5 text-[13px] text-up-ink"
+          className="rounded-tile bg-over-soft px-3 py-2.5 text-[13px] text-over-ink"
         >
           {t('recurring.undoFailed', { message: mark.error.message })}
         </p>

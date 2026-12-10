@@ -27,7 +27,7 @@ export function ChargePicker({ planId = null, empty, disabled, onPick }: ChargeP
     return (
       <div aria-busy="true" className="flex flex-col gap-2">
         {[0, 1, 2].map((i) => (
-          <Skeleton key={i} className="h-14 w-full rounded-xl" />
+          <Skeleton key={i} className="h-14 w-full rounded-card" />
         ))}
       </div>
     )
@@ -67,7 +67,7 @@ function ChargeButton({
       disabled={disabled}
       onClick={onPick}
       className={cn(
-        'flex min-h-14 w-full items-center gap-3 rounded-xl border border-border bg-card px-3 py-2.5 text-left transition-colors hover:border-primary/40 hover:bg-down-soft active:bg-down-soft disabled:cursor-not-allowed disabled:opacity-60',
+        'flex min-h-14 w-full items-center gap-3 rounded-tile bg-ground px-3 py-2.5 text-left transition-colors hover:bg-chip active:bg-chip disabled:cursor-not-allowed disabled:opacity-60',
         FOCUS,
       )}
     >

@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
+import { displayName } from '../src/lib/displayName'
 import { escapeRegExp, literal, t } from './text'
 
 // Public demo (tests/e2e_demo_server.py): data from the generator, one copy per visitor (each
@@ -35,8 +36,9 @@ test('entering: notice, name, repo link and made-up data', async ({ page }) => {
     'https://example.com/michelito',
   )
   // The previous month: the current one is still almost empty on its first days.
-  await page.goto('/transactions')
-  await page.getByRole('button', { name: t('months.previous') }).click()
+  // (Transactions has no month arrows: its chip opens the grid, so the month goes in the URL.)
+  const months = (await (await page.request.get('/api/months')).json()) as { month: string }[]
+  await page.goto(`/transactions?month=${months[1].month}`)
   await expect(page.getByRole('main')).toContainText('FICTICI')
 })
 
@@ -77,7 +79,7 @@ test('trying a sample statement', async ({ page }) => {
   await expect(outcome).toContainText('VISA FICTICIA ···4242')
   await outcome.getByRole('link', { name: t('import.outcome.review') }).click()
   await expect(page.getByRole('region', { name: literal(t('summary.review.title')) })).toContainText(
-    'PIZZERIA FICTICIA',
+    displayName('PIZZERIA FICTICIA'),
   )
 })
 
@@ -131,8 +133,8 @@ test('at 360 px: the short notice, with the 24 h, fits whole on one line; the wo
   await expect(banner.getByRole('button', { name: FEEDBACK })).toBeInViewport()
   await expect(page.getByTestId('phone-wordmark')).toContainText('Michelito')
   await expect(page.getByTestId('phone-wordmark')).toBeInViewport()
-  // The wordmark does not push the verdict below the first screen.
-  await expect(page.getByTestId('verdict-band')).toBeInViewport()
+  // The wordmark does not push the Summary's sentence below the first screen.
+  await expect(page.getByTestId('summary-lead')).toBeInViewport()
 })
 
 test("copying for Claude over the visitor's copy and pasting the answer", async ({ page, context }) => {

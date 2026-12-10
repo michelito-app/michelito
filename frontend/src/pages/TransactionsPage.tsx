@@ -6,16 +6,20 @@ import { createPortal } from 'react-dom'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { AccountPicker } from '@/components/filters/AccountPicker'
 import { LoadError } from '@/components/LoadError'
-import { MonthHeader } from '@/components/MonthHeader'
-import { PANEL } from '@/components/summary/styles'
+import { QuickCashDialog } from '@/components/cashBox/QuickCash'
+import { AddButton } from '@/components/calm/AddButton'
+import { HeaderControls } from '@/components/calm/HeaderControls'
+import { MonthChip } from '@/components/calm/MonthChip'
+import { BUTTON_PRIMARY, BUTTON_QUIET, CARD, FOCUS, NOTE } from '@/components/calm/styles'
 import { Filters } from '@/components/transactions/Filters'
-import { HistoryHeader, HistoryTotals } from '@/components/transactions/HistoryHeader'
+import { HistoryTotals } from '@/components/transactions/HistoryTotals'
 import { MobileDetail } from '@/components/transactions/MobileDetail'
+import { type QuickChoice, QuickChips } from '@/components/transactions/QuickChips'
 import { BatchNotice, SelectionBar } from '@/components/transactions/SelectionBar'
-import { FabSpace, QuickCashButton } from '@/components/cashBox/QuickCash'
+import { MonthSentence, TxHeadline } from '@/components/transactions/TxHeadline'
+import { useQuickSets } from '@/components/transactions/useQuickSets'
 import { DETAIL_TITLE_ID, TransactionDetail } from '@/components/transactions/TransactionDetail'
 import { TransactionList } from '@/components/transactions/TransactionList'
-import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { t } from '@/i18n'
 import { tn } from '@/i18n/nodes'
@@ -24,11 +28,10 @@ import {
   normalize,
   readStored,
   resolveSelection,
-  scopeText,
   type Selection,
   writeStored,
 } from '@/lib/accountFilter'
-import type { Transactions, Tx } from '@/lib/api'
+import type { Tx } from '@/lib/api'
 import { neighbors, resolveMonth, returnTarget } from '@/lib/months'
 import { usePublishNavMonth } from '@/lib/navMonth'
 import {
@@ -48,9 +51,9 @@ import {
   type SearchScope,
   searchesHistory,
   toParams,
-  totalsParts,
   type TxFilters,
 } from '@/lib/transactions'
+import { chipLabel, headlineTitle, inSet, quickRows } from '@/lib/transactionsCalm'
 import { visibleChosen } from '@/lib/selection'
 import { useTxSelection } from '@/lib/useTxSelection'
 import { useIsMobile } from '@/lib/useMobile'
@@ -96,6 +99,11 @@ export function TransactionsPage() {
   const picking = chosen !== null
   const home = months.data && month ? returnTarget(months.data, month) : null
   usePublishNavMonth(home ? month : null)
+  // The quick chips' sets (new since the last visit, to review) and the server's today.
+  const view = history ? null : filters.view
+  const quick = useQuickSets(month, selection, view)
+  // The header's «+»: the cash sheet the floating button used to open.
+  const [adding, setAdding] = useState(false)
 
   const location = useLocation()
   const routerNavigate = useNavigate()
@@ -129,7 +137,10 @@ export function TransactionsPage() {
   const option = months.data.find((o) => o.month === month)!
   // "All" without text: nothing is asked for, the list asks what to search.
   const needsText = history && !searchesHistory(filters)
-  const items = needsText ? [] : (list.data?.items ?? [])
+  const monthItems = needsText ? [] : (list.data?.items ?? [])
+  const items = quickRows(monthItems, view, { new: quick.fresh, review: quick.review })
+  const reviewCount = history ? 0 : inSet(monthItems, quick.review).length
+  const newCount = history ? 0 : inSet(monthItems, quick.fresh).length
   const selected = filters.tx
     ? (items.find((t) => t.fingerprint === filters.tx) ??
       (pinned?.fingerprint === filters.tx ? pinned : null))
@@ -186,7 +197,19 @@ export function TransactionsPage() {
   function setScope(scope: SearchScope) {
     setPinned(null)
     picker.cancel()
-    navigate((current) => ({ ...current, month, scope, tx: null }))
+    navigate((current) => ({ ...current, month, scope, view: null, tx: null }))
+  }
+
+  // A quick chip: the month, a quick view inside it (to review, new) or the whole history.
+  function pickQuick(choice: QuickChoice) {
+    if (choice === 'all' || (choice === 'month' && history)) {
+      setScope(choice === 'all' ? 'all' : 'month')
+      return
+    }
+    setPinned(null)
+    picker.cancel()
+    const next = choice === 'month' ? null : choice
+    navigate((current) => ({ ...current, month, scope: 'month', view: next, tx: null }))
   }
 
   // «See in its month»: the row's month, with the same search and the row still chosen. On a phone
@@ -231,83 +254,91 @@ export function TransactionsPage() {
   // focusable while the next rows load (aria-disabled), so the keyboard keeps its place.
   const capped = (list.data?.items.length ?? 0) >= HISTORY_MAX_ROWS
   const more = history && list.data?.next_offset != null && (
-    <div className="flex justify-center border-t border-divider p-3">
+    <div className="flex justify-center p-1">
       {capped ? (
-        <p className="text-sm text-muted-foreground">
-          {t('transactions.all.capped', { shown: HISTORY_MAX_ROWS })}
-        </p>
+        <p className={NOTE}>{t('transactions.all.capped', { shown: HISTORY_MAX_ROWS })}</p>
       ) : (
-        <Button
-          variant="outline"
-          className="h-11 rounded-xl bg-card px-5 text-sm font-semibold aria-disabled:opacity-60"
+        <button
+          type="button"
+          className={cn(BUTTON_QUIET, 'px-5 aria-disabled:opacity-60')}
           aria-disabled={list.isFetching}
           onClick={() => {
             if (!list.isFetching) setPaged({ key: pageKey, pages: pages + 1 })
           }}
         >
           {list.isFetching ? t('transactions.all.loadingMore') : t('transactions.all.more')}
-        </Button>
+        </button>
       )}
     </div>
   )
+  const back = history
+    ? { label: t('months.backTo', { month: option.label }), onClick: () => setScope('month') }
+    : home && { label: t('months.backTo', { month: home.label }), onClick: () => goTo(null) }
   return (
     <>
-      {history ? (
-        <HistoryHeader
-          title={t('transactions.title')}
-          monthLabel={option.label}
-          onBack={() => setScope('month')}
-          scope={scopeText(filters.accounts, accountList)}
-          picker={accountPicker}
-        >
-          {list.data && !needsText && <HistoryTotals data={list.data} />}
-        </HistoryHeader>
-      ) : (
-        <MonthHeader
-          title={t('transactions.title')}
-          month={month}
-          label={option.label}
-          months={months.data}
-          neighbors={neighbors(months.data, month)}
-          onNavigate={goTo}
-          home={home}
-          onReturn={() => goTo(null)}
-          scope={scopeText(filters.accounts, accountList)}
-          picker={accountPicker}
-        >
-          {list.data && <Totals data={list.data} />}
-        </MonthHeader>
-      )}
-      {/* While choosing rows, the selection bar takes the bottom of a phone. */}
-      {!chosen && (
-        <div className="flex justify-end">
-          <QuickCashButton />
-        </div>
-      )}
-
-      <Filters
-        filters={filters}
-        categories={categories.data ?? []}
-        onChange={changeFilters}
-        onSearch={onSearch}
-        onScope={setScope}
-        mobile={mobile}
-        hasProvisional={(summary.data?.provisional_cents ?? 0) > 0}
-      >
-        {!picking && items.length > 0 && (
-          <button
-            type="button"
-            onClick={startPicking}
-            aria-label={mobile ? t('transactions.select') : undefined}
-            className={cn(
-              'flex h-11 shrink-0 items-center rounded-xl border border-border bg-card text-sm font-semibold text-foreground hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/30 focus-visible:outline-none',
-              mobile ? 'w-11 justify-center' : 'px-3.5',
-            )}
-          >
-            {mobile ? <ListChecks size={18} aria-hidden="true" /> : t('transactions.select')}
-          </button>
+      <HeaderControls>
+        {!history && (
+          <MonthChip
+            month={month}
+            label={chipLabel(month, quick.today)}
+            months={months.data}
+            neighbors={neighbors(months.data, month)}
+            onNavigate={goTo}
+          />
         )}
-      </Filters>
+        <AddButton label={t('cashBox.quick.label')} onClick={() => setAdding(true)} />
+      </HeaderControls>
+      {adding && <QuickCashDialog onClose={() => setAdding(false)} />}
+
+      <div className="flex min-w-0 flex-col gap-4">
+        <TxHeadline
+          title={history ? t('transactions.all.title') : headlineTitle(month, quick.today)}
+          sub={
+            // null keeps the sentence's place while the list loads; false leaves no line.
+            needsText
+              ? false
+              : !list.data
+                ? null
+                : history
+                  ? <HistoryTotals data={list.data} />
+                  : <MonthSentence data={list.data} />
+          }
+          picker={accountPicker}
+          back={back}
+        />
+
+        <Filters
+          filters={filters}
+          categories={categories.data ?? []}
+          onChange={changeFilters}
+          onSearch={onSearch}
+          mobile={mobile}
+          hasProvisional={(summary.data?.provisional_cents ?? 0) > 0}
+          chips={
+            <QuickChips
+              active={history ? 'all' : (view ?? 'month')}
+              reviewCount={reviewCount}
+              newCount={newCount}
+              onPick={pickQuick}
+            />
+          }
+        >
+          {!picking && items.length > 0 && (
+            <button
+              type="button"
+              onClick={startPicking}
+              aria-label={mobile ? t('transactions.select') : undefined}
+              className={cn(
+                'flex h-11 shrink-0 items-center justify-center rounded-full bg-card text-[14px] font-bold text-ink shadow-control transition-colors hover:bg-chip',
+                FOCUS,
+                mobile ? 'w-11' : 'px-3.5',
+              )}
+            >
+              {mobile ? <ListChecks size={18} aria-hidden="true" /> : t('transactions.select')}
+            </button>
+          )}
+        </Filters>
+      </div>
 
       {picker.note && <BatchNotice note={picker.note} onClose={picker.dismissNote} />}
 
@@ -326,6 +357,13 @@ export function TransactionsPage() {
           <ListSkeleton />
         ) : items.length === 0 ? (
           <EmptyList
+            message={
+              view === 'new'
+                ? t('transactions.quick.emptyNew')
+                : view === 'review'
+                  ? t('transactions.quick.emptyReview')
+                  : t('transactions.empty')
+            }
             onClear={hasNarrowing(filters) ? clearAll : null}
             onSearchAll={!history && filters.q.trim() !== '' ? () => setScope('all') : null}
           />
@@ -343,6 +381,8 @@ export function TransactionsPage() {
             }
             onLongPress={mobile && !picking ? pickFrom : null}
             compact={mobile}
+            today={quick.today}
+            fresh={quick.fresh}
             wholeHistory={history}
             footer={more}
           />
@@ -376,9 +416,7 @@ export function TransactionsPage() {
               onShowMonth={history ? showMonth : null}
             />
           ) : (
-            <p className="text-sm text-muted-foreground">
-              {t('transactions.detail.empty')}
-            </p>
+            <p className={NOTE}>{t('transactions.detail.empty')}</p>
           )}
         </DetailPanel>
       </div>
@@ -393,7 +431,6 @@ export function TransactionsPage() {
           onDone={picker.done}
         />
       )}
-      {!chosen && <FabSpace />}
     </>
   )
 }
@@ -420,30 +457,6 @@ function listKey(filters: ListFilters): string {
     filters.shared,
     filters.provisional,
   ])
-}
-
-function Totals({ data }: { data: Transactions }) {
-  const parts = totalsParts(data)
-  return (
-    <span className="text-sm text-ink-2 tabular-nums" aria-live="polite">
-      {parts.count}
-      {parts.total && (
-        <>
-          {' · '}
-          <strong className="font-semibold text-foreground">{parts.total}</strong>
-        </>
-      )}
-      {parts.income && (
-        <>
-          {' · '}
-          <span className="whitespace-nowrap">{parts.income}</span>
-        </>
-      )}
-      {parts.unconverted && (
-        <span className="text-muted-foreground"> · {parts.unconverted}</span>
-      )}
-    </span>
-  )
 }
 
 interface DetailPanelProps {
@@ -508,11 +521,11 @@ function DetailPanel({ open, mobile, chosen, onClose, children }: DetailPanelPro
         aria-labelledby={open ? DETAIL_TITLE_ID : undefined}
         aria-label={open ? undefined : t('transactions.detail.label')}
         className={cn(
-          'border border-border bg-card p-5 sm:p-6',
+          'bg-card p-5 text-ink sm:p-6',
           // Phone and tablet: bottom sheet.
-          'fixed inset-x-0 bottom-0 z-50 max-h-[88dvh] overflow-y-auto rounded-t-2xl shadow-[0_-8px_32px_rgba(27,29,33,0.16)] animate-in slide-in-from-bottom-8 fade-in-0 duration-200',
-          // Desktop: sticky column next to the list.
-          'xl:sticky xl:top-6 xl:z-auto xl:max-h-[calc(100dvh-48px)] xl:min-w-0 xl:flex-[2_1_340px] xl:rounded-2xl xl:shadow-none xl:animate-none',
+          'fixed inset-x-0 bottom-0 z-50 max-h-[88dvh] overflow-y-auto rounded-t-card shadow-[0_-8px_32px_rgba(18,48,45,0.18)] animate-in slide-in-from-bottom-8 fade-in-0 duration-200',
+          // Desktop: sticky card next to the list.
+          'xl:sticky xl:top-6 xl:z-auto xl:max-h-[calc(100dvh-48px)] xl:min-w-0 xl:flex-[2_1_340px] xl:rounded-card xl:shadow-card xl:animate-none',
           !open && 'hidden xl:block',
         )}
       >
@@ -523,34 +536,27 @@ function DetailPanel({ open, mobile, chosen, onClose, children }: DetailPanelPro
 }
 
 interface EmptyListProps {
+  /** What is missing: no match for the filters, or nothing new left to see. */
+  message: string
   onClear: (() => void) | null
   /** A month search with no match: offers the same search in the whole history. */
   onSearchAll: (() => void) | null
 }
 
 /** Empty list; each button only appears when it has something to do. */
-function EmptyList({ onClear, onSearchAll }: EmptyListProps) {
+function EmptyList({ message, onClear, onSearchAll }: EmptyListProps) {
   return (
-    <div
-      className={cn(
-        PANEL,
-        'flex min-w-0 flex-[3_1_560px] flex-col items-center gap-3 px-6 py-14 text-center',
-      )}
-    >
-      <p className="text-[15px] font-semibold">{t('transactions.empty')}</p>
+    <div className={cn(CARD, 'flex min-w-0 flex-[3_1_560px] flex-col items-center gap-3 px-6 py-12 text-center')}>
+      <p className="text-[15px] font-bold">{message}</p>
       {onSearchAll && (
-        <Button className="h-11 rounded-xl px-4 text-sm font-semibold" onClick={onSearchAll}>
+        <button type="button" className={BUTTON_PRIMARY} onClick={onSearchAll}>
           {t('transactions.all.searchAll')}
-        </Button>
+        </button>
       )}
       {onClear && (
-        <Button
-          variant="outline"
-          className="h-11 rounded-xl bg-card px-4 text-sm font-semibold"
-          onClick={onClear}
-        >
+        <button type="button" className={BUTTON_QUIET} onClick={onClear}>
           {t('transactions.clearFilters')}
-        </Button>
+        </button>
       )}
     </div>
   )
@@ -559,14 +565,9 @@ function EmptyList({ onClear, onSearchAll }: EmptyListProps) {
 /** "All" with no text yet: what to type (the whole history is never listed in full). */
 function HistoryHint() {
   return (
-    <div
-      className={cn(
-        PANEL,
-        'flex min-w-0 flex-[3_1_560px] flex-col items-center gap-2 px-6 py-14 text-center',
-      )}
-    >
-      <p className="text-[15px] font-semibold">{t('transactions.all.title')}</p>
-      <p className="text-sm text-muted-foreground">{t('transactions.all.hint')}</p>
+    <div className={cn(CARD, 'flex min-w-0 flex-[3_1_560px] flex-col items-center gap-2 px-6 py-12 text-center')}>
+      <p className="text-[15px] font-bold">{t('transactions.all.title')}</p>
+      <p className={NOTE}>{t('transactions.all.hint')}</p>
     </div>
   )
 }
@@ -574,12 +575,12 @@ function HistoryHint() {
 function NoStatements() {
   if (isHosted(useMode())) return <HostedEmpty view="transactions" />
   return (
-    <div className={cn(PANEL, 'flex flex-col gap-2 px-6 py-10 text-center')}>
-      <h1 className="text-xl font-bold tracking-tight">{t('transactions.title')}</h1>
-      <p className="text-sm text-muted-foreground">
+    <div className={cn(CARD, 'flex flex-col gap-2 px-6 py-10 text-center')}>
+      <h1 className="text-[22px] font-black text-ink">{t('transactions.title')}</h1>
+      <p className={NOTE}>
         {tn('transactions.noStatements', {
           command: (
-            <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-[13px] text-foreground">
+            <code className="rounded bg-chip px-1.5 py-0.5 font-mono text-[13px] text-ink">
               uv run michelito sync
             </code>
           ),
@@ -591,10 +592,9 @@ function NoStatements() {
 
 function ListSkeleton() {
   return (
-    <div aria-busy="true" className={cn(PANEL, 'min-w-0 flex-[3_1_560px] overflow-hidden')}>
-      <Skeleton className="h-9 rounded-none" />
+    <div aria-busy="true" className={cn(CARD, 'min-w-0 flex-[3_1_560px] overflow-hidden')}>
       {[0, 1, 2, 3, 4, 5].map((i) => (
-        <div key={i} className="flex h-11 items-center gap-3 border-b border-divider px-5">
+        <div key={i} className="flex h-14 items-center gap-3 border-b border-line px-4 last:border-b-0">
           <Skeleton className="h-4 flex-1" />
           <Skeleton className="h-4 w-20" />
         </div>
@@ -603,14 +603,24 @@ function ListSkeleton() {
   )
 }
 
+/** The screen's frame while the months load, line for line: the sentence (two lines on a phone),
+ * the accounts, the search row, the quick chips and the list, so nothing moves when it arrives. */
 function PageSkeleton() {
   return (
     <div aria-busy="true" aria-label={t('transactions.loading')} className="flex flex-col gap-6">
-      <div className="flex flex-col gap-2">
-        <Skeleton className="h-9 w-64 rounded-[10px]" />
-        <Skeleton className="h-4 w-80 max-w-full" />
+      <div className="flex min-w-0 flex-col gap-4">
+        <div className="flex flex-col gap-3 px-1">
+          <div className="flex flex-col">
+            <Skeleton className="h-[36px] w-64 max-w-full rounded-tile sm:h-[43px]" />
+            <Skeleton className="mt-2.5 h-[43px] w-80 max-w-full rounded-tile sm:h-[22px]" />
+          </div>
+          <Skeleton className="h-11 w-40 rounded-full" />
+        </div>
+        <div className="flex flex-col gap-3">
+          <Skeleton className="h-11 rounded-full" />
+          <Skeleton className="h-11 w-72 max-w-full rounded-full" />
+        </div>
       </div>
-      <Skeleton className="h-11 rounded-xl" />
       <ListSkeleton />
     </div>
   )

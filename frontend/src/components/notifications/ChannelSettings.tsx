@@ -42,7 +42,7 @@ export function ChannelSettings() {
         <LoadError what={t('notifications.what')} error={info.error} onRetry={() => void info.refetch()} />
       ) : (
         info.data && (
-          <ul className={cn(PANEL, 'flex flex-col divide-y divide-border')}>
+          <ul className={cn(PANEL, 'flex flex-col divide-y divide-line')}>
             <EmailRow info={info.data} />
             <DeviceRow publicKey={info.data.public_key} />
             <InstallRow />
@@ -167,7 +167,7 @@ function DeviceRow({ publicKey }: { publicKey: string }) {
                   return 'on'
                 }, t('notifications.channels.device.enabled'))
               }
-              className="h-11 rounded-xl px-4"
+              className="h-11 rounded-full px-4"
             >
               {t('notifications.channels.device.enable')}
             </Button>
@@ -183,13 +183,13 @@ function DeviceRow({ publicKey }: { publicKey: string }) {
                     await sendTest(found.endpoint)
                   }, t('notifications.channels.device.testSent'))
                 }
-                className="h-11 rounded-xl px-4"
+                className="h-11 rounded-full px-4"
               >
                 {t('notifications.channels.device.test')}
               </Button>
               <Button
                 type="button"
-                variant="outline"
+                variant="secondary"
                 disabled={busy}
                 onClick={() =>
                   void act(async () => {
@@ -197,7 +197,7 @@ function DeviceRow({ publicKey }: { publicKey: string }) {
                     return 'off'
                   }, t('notifications.channels.device.disabled'))
                 }
-                className="h-11 rounded-xl px-4"
+                className="h-11 rounded-full px-4"
               >
                 {t('notifications.channels.device.disable')}
               </Button>
@@ -255,9 +255,9 @@ function InstallRow() {
         <div className="flex flex-wrap gap-2">
           <Button
             type="button"
-            variant="outline"
+            variant="secondary"
             onClick={() => void install().then(setAccepted)}
-            className="h-11 rounded-xl px-4"
+            className="h-11 rounded-full px-4"
           >
             {t('notifications.channels.install.action')}
           </Button>

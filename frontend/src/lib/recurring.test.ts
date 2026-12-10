@@ -8,6 +8,14 @@ import {
   cardNote,
   cadenceText,
   chargeText,
+  comingUp,
+  activeSections,
+  pillsOf,
+  riseCount,
+  rowCaption,
+  shortName,
+  switchedOff,
+  yearlyTotal,
   costLines,
   extrasText,
   GROUP_OPTIONS,
@@ -22,7 +30,6 @@ import {
   separableMembers,
   sinceText,
   statusBody,
-  totalLine,
   txRecurringBody,
   typicalDay,
   upcomingCharges,
@@ -52,6 +59,7 @@ function item(overrides: Partial<RecurringItem> = {}): RecurringItem {
     provider: false,
     extras_year_cents: 0,
     group_key: 'subscriptions',
+    next_day: null,
     ...overrides,
   }
 }
@@ -185,11 +193,8 @@ describe('row texts', () => {
 })
 
 describe('costLines', () => {
-  it('a monthly US$ charge shows RD$ and the original', () => {
-    expect(costLines(item())).toEqual({
-      main: 'RD$ 764',
-      detail: t('recurring.cost.perMonthAmount', { amount: 'US$ 11.99' }),
-    })
+  it('a monthly US$ charge shows RD$ and, under it, the original', () => {
+    expect(costLines(item())).toEqual({ main: 'RD$ 764', detail: 'US$ 11.99' })
   })
 
   it('a monthly RD$ charge only says "per month"', () => {
@@ -231,12 +236,6 @@ describe('costLines', () => {
       main: 'RD$ 3,100',
       detail: t('recurring.cost.averagePerMonth'),
     })
-  })
-})
-
-describe('totalLine', () => {
-  it('joins the monthly and the yearly total', () => {
-    expect(totalLine(326376, 3916516)).toBe('RD$ 3,264 al mes · RD$ 39,165 al año') // spanish-ui
   })
 })
 
@@ -466,5 +465,89 @@ describe('group by hand and separate', () => {
     expect(separableMembers(joined)).toEqual(['AGUA C'])
     const phone = item({ merchant: 'provider:telfic', members: ['TELFIC PAGO', 'TELFIC WB'] })
     expect(separableMembers(phone)).toEqual(['TELFIC PAGO', 'TELFIC WB'])
+  })
+})
+
+describe('calm screen', () => {
+  const up = { before_cents: 999, after_cents: 1199, day: '2026-02-05' }
+
+  it('a price rise is a watch pill that says from what to what', () => {
+    const pills = pillsOf(item({ price_change: up }), '2026-02')
+    expect(pills).toEqual([
+      { text: t('recurring.pill.rose', { before: 'US$ 9.99', after: 'US$ 11.99' }), tone: 'watch' },
+    ])
+    expect(pills[0].text).toBe('Subió de US$ 9.99 a US$ 11.99') // spanish-ui
+  })
+
+  it('gives every other badge its calm tone', () => {
+    const tones = (overrides: Partial<RecurringItem>, month: string | null = null) =>
+      pillsOf(item(overrides), month).map((p) => p.tone)
+    expect(tones({ first_day: '2026-02-03' }, '2026-02')).toEqual(['new'])
+    expect(tones({ status: 'cancelled', charged_after_cancel: true })).toEqual(['over', 'neutral'])
+    expect(tones({ variable: true })).toEqual(['neutral'])
+    expect(tones({ installments_left: 3 })).toEqual(['good'])
+    expect(tones({ status: 'inactive' })).toEqual(['neutral'])
+  })
+
+  it('cards hold only active items; groups without one have no card', () => {
+    const off = item({ merchant: 'OLD', status: 'inactive' })
+    const on = item({ merchant: 'NEW' })
+    const gone = item({ merchant: 'GONE', group: 'Fees', status: 'cancelled' })
+    const data = overview([off, on, gone], [total('Subscriptions', 76376)])
+    expect(activeSections(data).map((s) => [s.group, s.items.map((i) => i.merchant)])).toEqual([
+      ['Subscriptions', ['NEW']],
+    ])
+    expect(switchedOff(data).map((i) => i.merchant)).toEqual(['OLD', 'GONE'])
+  })
+
+  it('coming up: the three nearest next charges from the API, nearest first', () => {
+    const items = [
+      item({ merchant: 'D', next_day: '2026-03-20' }),
+      item({ merchant: 'A', next_day: '2026-03-08' }),
+      item({ merchant: 'X', next_day: null, status: 'cancelled' }),
+      item({ merchant: 'B', next_day: '2026-03-10' }),
+      item({ merchant: 'C', next_day: '2026-03-10' }),
+    ]
+    expect(comingUp(items).map((c) => `${c.item.merchant} ${c.day}`)).toEqual([
+      'A 2026-03-08',
+      'B 2026-03-10',
+      'C 2026-03-10',
+    ])
+  })
+
+  it('the caption says the cadence and when it charges next', () => {
+    const TODAY = '2026-02-20'
+    const caption = (overrides: Partial<RecurringItem>) => rowCaption(item(overrides), TODAY)
+    const monthly = t('recurring.cadence.monthly')
+    expect(caption({ next_day: '2026-03-05' })).toBe(
+      `${monthly} · ${t('recurring.next.onDay', { day: '5\u00a0mar' })}`, // spanish-ui
+    )
+    expect(caption({ next_day: '2026-03-05' })).toBe('mensual · cobra el 5\u00a0mar') // spanish-ui
+    expect(caption({ next_day: '2026-02-20' })).toBe(`${monthly} · ${t('recurring.next.today')}`)
+    expect(caption({ next_day: '2026-02-21' })).toBe(`${monthly} · ${t('recurring.next.tomorrow')}`)
+    expect(caption({ next_day: '2026-02-22' })).toBe('mensual · cobra el domingo') // spanish-ui
+    expect(caption({ cadence: 'yearly', next_day: '2026-08-14' })).toBe(
+      'anual · cobra en agosto', // spanish-ui
+    )
+    expect(caption({ status: 'inactive', next_day: null })).toBe(
+      `${monthly} · ${t('recurring.lastCharge', { day: '5 feb' })}`, // spanish-ui
+    )
+  })
+
+  it('a tile keeps the first word of a long name', () => {
+    expect(shortName('Internet Ficticio')).toBe('Internet') // spanish-data
+    expect(shortName('STREAMING FICTICIO')).toBe('Streaming')
+    expect(shortName('AUT PAGO 0000000088')).toBe('Aut Pago 0000000088') // spanish-data
+    expect(shortName('Netflix')).toBe('Netflix')
+  })
+
+  it('counts the rises of the month and adds the yearly totals', () => {
+    const data = overview(
+      [item({ price_change: up }), item({ merchant: 'B' }), item({ merchant: 'C', price_change: up, status: 'cancelled' })],
+      [total('Subscriptions', 1000), total('Other', 500)],
+    )
+    expect(riseCount(data, '2026-02')).toBe(1)
+    expect(riseCount(data, '2026-03')).toBe(0)
+    expect(yearlyTotal(data)).toBe(18000)
   })
 })

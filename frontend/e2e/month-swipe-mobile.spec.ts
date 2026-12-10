@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from './fixtures'
 
 // A sideways swipe anywhere on a screen with a month header changes the month (src/lib/monthSwipe):
 // to the right the previous month, to the left the next one. The demo's newest month is 2026-02.
@@ -32,6 +32,9 @@ async function openList(page: Page, url: string): Promise<Locator> {
   await page.goto(url)
   const list = page.locator('main').getByRole('heading').first()
   await expect(list).toBeVisible()
+  // Transactions: its rows, so the last group is a day of the list (not the quick chips, which
+  // keep the finger to themselves).
+  if (url.startsWith('/transactions')) await expect(page.locator('[data-fingerprint]').first()).toBeVisible()
   return page.locator('main [role="group"], main section').last()
 }
 
@@ -96,7 +99,7 @@ test('a second finger puts the page back and changes nothing', async ({ page }) 
 
 test('swiping inside the open month grid does not change the month behind it', async ({ page }) => {
   await openList(page, '/transactions?month=2026-02')
-  await page.locator('main h1, main h2').filter({ hasText: /febrero/i }).first().click()
+  await page.locator('[data-month-chip] button').click()
   const grid = page.getByRole('dialog')
   await expect(grid).toBeVisible()
   await swipe(grid, 100, 300)

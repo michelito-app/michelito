@@ -21,7 +21,7 @@ import { useAccounts, useClaudeInstruction, useDossier, useInsight, useSavePaste
 import { cn } from '@/lib/utils'
 
 const AREA = cn(
-  'w-full rounded-lg border border-input bg-transparent px-2.5 py-2 text-base font-normal md:text-sm',
+  'w-full rounded-tile border border-border bg-transparent px-2.5 py-2 text-base font-normal md:text-sm',
   FOCUS,
 )
 const BUTTON = 'h-11 px-4 text-sm font-semibold'
@@ -104,7 +104,7 @@ export function ClaudeDialog(props: ClaudeDialogProps) {
           />
         </label>
         <Button
-          variant="outline"
+          variant="secondary"
           className={cn(BUTTON, 'self-start')}
           disabled={draft.instruction === null || draft.instruction === original}
           onClick={() => onDraft({ ...draft, instruction: null })}
@@ -180,7 +180,7 @@ export function ClaudeDialog(props: ClaudeDialogProps) {
             <Button className={BUTTON} disabled={save.isPending} onClick={submit}>
               {t('claude.dialog.yesReplace')}
             </Button>
-            <Button variant="outline" className={BUTTON} onClick={() => setConfirming(false)}>
+            <Button variant="secondary" className={BUTTON} onClick={() => setConfirming(false)}>
               {t('claude.dialog.no')}
             </Button>
           </div>

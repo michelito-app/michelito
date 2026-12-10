@@ -1,22 +1,47 @@
 // The hosted-mode e2e server (tests/e2e_hosted_server.py) and its outbox: emails are JSON files
 // in <dir>/outbox, read here to get the codes. Synthetic addresses only; nothing is sent.
+import { test } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { readFileSync, readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { SIBLING_STRIDE } from './ports'
 
+/** The hosted project's server; hosted-mobile's and hosted-iphone's are SIBLING_STRIDE apart. */
 export const HOSTED_PORT = Number(process.env.E2E_HOSTED_PORT ?? 8636)
-export const HOSTED_DIR = join(tmpdir(), `michelito-hosted-e2e-${HOSTED_PORT}`)
-/** The demo the gate links to ("see sample data"), with its way back to this server. */
-export const HOSTED_DEMO_PORT = HOSTED_PORT + 1
-export const HOSTED_DEMO_URL = `http://127.0.0.1:${HOSTED_DEMO_PORT}`
-/** Synthetic statement PDFs (tests/synthetic_pdf.py), written once per run. */
-export const PDF_DIR = `${HOSTED_DIR}-pdfs`
+/** One hosted server per project (playwright.config.ts): invitations are listed for every owner,
+ * so a project's pending ones would show in another's Settings. */
+export const HOSTED_PORTS = [HOSTED_PORT, HOSTED_PORT + SIBLING_STRIDE, HOSTED_PORT + 2 * SIBLING_STRIDE]
+/** The folder (accounts, outbox) of the hosted server on `port`. */
+export function hostedDir(port: number): string {
+  return join(tmpdir(), `michelito-hosted-e2e-${port}`)
+}
+/** The demo the gate links to ("see sample data") from the hosted server on `port`. */
+export function hostedDemoPort(port: number): number {
+  return port + 1
+}
+/** Synthetic statement PDFs (tests/synthetic_pdf.py), written when a spec file loads: one folder
+ * per worker running at the same time, so two never write the same file. */
+const PDF_DIR = join(tmpdir(), `michelito-hosted-e2e-${HOSTED_PORT}-pdfs-${process.env.TEST_PARALLEL_INDEX ?? 0}`)
 /** The made-up password of the locked synthetic statement. */
 export const PDF_PASSWORD = 'made-up-password-123'
 const REPO = resolve(import.meta.dirname, '..', '..')
+
+/** The hosted server of the running test's project, and its folder. */
+function server(): { port: number; dir: string } {
+  const port = Number(new URL(test.info().project.use.baseURL!).port)
+  return { port, dir: hostedDir(port) }
+}
+
+/** The running test's demo (with its way back to its hosted server). */
+export function hostedDemoUrl(): string {
+  return `http://127.0.0.1:${hostedDemoPort(server().port)}`
+}
+
 // The CLI runs with its own throwaway data folder setting: it never looks at a real one.
-const ENV = { ...process.env, MICHELITO_DATA_DIR: `${HOSTED_DIR}-no-local-data` }
+function env(): NodeJS.ProcessEnv {
+  return { ...process.env, MICHELITO_DATA_DIR: `${server().dir}-no-local-data` }
+}
 
 interface Sent {
   to: string
@@ -26,7 +51,7 @@ interface Sent {
 
 /** The emails sent to `to`, oldest first. */
 export function emailsTo(to: string): Sent[] {
-  const folder = join(HOSTED_DIR, 'outbox')
+  const folder = join(server().dir, 'outbox')
   let names: string[]
   try {
     names = readdirSync(folder).filter((name) => name.endsWith('.json'))
@@ -63,25 +88,25 @@ export function invite(email: string): void {
       'invite',
       email,
       '--data',
-      HOSTED_DIR,
+      server().dir,
       '--mailer',
       'outbox',
       '--public-url',
-      `http://127.0.0.1:${HOSTED_PORT}`,
+      `http://127.0.0.1:${server().port}`,
       // As tests/e2e_hosted_server.py: a full run sends more than the real 100 emails a day.
       '--daily-mail-limit',
       '10000',
     ],
-    { cwd: REPO, env: ENV, stdio: 'pipe' },
+    { cwd: REPO, env: env(), stdio: 'pipe' },
   )
 }
 
 /** `michelito owner EMAIL` against the e2e server's folder: that (made-up) email invites from the
  * app, as on a server. */
 export function markOwner(email: string): void {
-  execFileSync('uv', ['run', 'michelito', 'owner', email, '--data', HOSTED_DIR], {
+  execFileSync('uv', ['run', 'michelito', 'owner', email, '--data', server().dir], {
     cwd: REPO,
-    env: ENV,
+    env: env(),
     stdio: 'pipe',
   })
 }
@@ -97,11 +122,11 @@ export function expireStepUp(email: string): void {
       'tests.e2e_hosted_server',
       'expire-step-up',
       '--dir',
-      HOSTED_DIR,
+      server().dir,
       '--email',
       email,
     ],
-    { cwd: REPO, env: ENV, stdio: 'pipe' },
+    { cwd: REPO, env: env(), stdio: 'pipe' },
   )
 }
 
@@ -117,15 +142,15 @@ export function deliverEmail(to: string, kind: 'confirmation' | 'locked' | 'stra
       'tests.e2e_hosted_server',
       'deliver',
       '--dir',
-      HOSTED_DIR,
+      server().dir,
       '--port',
-      String(HOSTED_PORT),
+      String(server().port),
       '--to',
       to,
       '--kind',
       kind,
     ],
-    { cwd: REPO, env: ENV, stdio: 'pipe' },
+    { cwd: REPO, env: env(), stdio: 'pipe' },
   )
 }
 
@@ -133,7 +158,7 @@ export function deliverEmail(to: string, kind: 'confirmation' | 'locked' | 'stra
 export function syntheticPdfs(): Record<string, string> {
   execFileSync('uv', ['run', 'python', '-m', 'tests.synthetic_pdf', '--out', PDF_DIR], {
     cwd: REPO,
-    env: ENV,
+    env: { ...process.env, MICHELITO_DATA_DIR: `${PDF_DIR}-no-local-data` },
     stdio: 'pipe',
   })
   const names = ['popular-card', 'bhd-card', 'bhd-savings', 'wrong-total', 'other-bank']
@@ -150,9 +175,9 @@ export function runDigest(today: string): void {
       'michelito',
       'notify-digest',
       '--data',
-      HOSTED_DIR,
+      server().dir,
       '--master-key',
-      `${HOSTED_DIR}.master.key`,
+      `${server().dir}.master.key`,
       '--mailer',
       'outbox',
       // The made-up devices of the push specs sit on real push hosts: nothing is sent to them.
@@ -162,10 +187,10 @@ export function runDigest(today: string): void {
       '--daily-mail-limit',
       '10000',
       '--public-url',
-      `http://127.0.0.1:${HOSTED_PORT}`,
+      `http://127.0.0.1:${server().port}`,
       '--today',
       today,
     ],
-    { cwd: REPO, env: ENV, stdio: 'pipe' },
+    { cwd: REPO, env: env(), stdio: 'pipe' },
   )
 }

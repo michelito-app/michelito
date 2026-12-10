@@ -27,7 +27,7 @@ export function LoanPayments({ loan }: { loan: Loan }) {
       {loan.payments.length === 0 ? (
         <p className="text-[13px] text-muted-foreground">{t('loans.payments.empty')}</p>
       ) : (
-        <ul className="flex flex-col divide-y divide-border rounded-xl border border-border">
+        <ul className="flex flex-col divide-y divide-line rounded-tile bg-ground">
           {shown.map((p) => (
             <li key={p.fingerprint} className="flex flex-col px-3 py-2">
               <div className="flex items-center justify-between gap-2">
@@ -49,7 +49,7 @@ export function LoanPayments({ loan }: { loan: Loan }) {
                   })}
                   onClick={() => setMenu(menu === p.fingerprint ? null : p.fingerprint)}
                   className={cn(
-                    'inline-flex size-11 flex-none cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground',
+                    'inline-flex size-11 flex-none cursor-pointer items-center justify-center rounded-full text-muted-foreground hover:bg-chip hover:text-foreground',
                     FOCUS,
                   )}
                 >

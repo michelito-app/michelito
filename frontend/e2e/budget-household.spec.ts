@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 import { escapeRegExp, t } from './text'
 
 // The `--household` server of tests/e2e_server.py (made-up data): December 2025 is the last
@@ -52,15 +52,15 @@ test('activating the budget, editing a cap and seeing a category over it', async
   await activate(page)
   const rent = page.getByRole('listitem', { name: RENT, exact: true })
   // It starts with the rounded usual amount (December's rent).
-  const spent = t('budget.spent.ofCap', { spent: 'RD$ 25,000', cap: 'RD$ 25,000' })
+  const spent = t('budget.line.ofCap', { spent: 'RD$ 25,000', cap: 'RD$ 25,000' })
   await expect(rent).toContainText(spent)
+  const categories = page.getByRole('region', { name: t('budget.categories.title') })
+  await categories.getByRole('button', { name: t('budget.categories.edit') }).click()
   await rent.getByRole('button', { name: t('budget.line.editLabel', { category: RENT }) }).click()
   await rent.getByRole('textbox', { name: t('budget.cap.inputLabel', { category: RENT }) }).fill('20000')
   await rent.getByRole('button', { name: t('budget.cap.save') }).click()
-  await expect(rent).toContainText(
-    t('budget.spent.ofCap', { spent: 'RD$ 25,000', cap: 'RD$ 20,000' }) +
-      t('budget.line.overBy', { amount: 'RD$ 5,000' }),
-  )
+  await expect(rent).toContainText(t('budget.line.ofCap', { spent: 'RD$ 25,000', cap: 'RD$ 20,000' }))
+  await expect(rent).toContainText(t('budget.pill.over', { amount: 'RD$ 5,000' }))
   await expect(rent).toContainText(t('budget.line.manual'))
   // The one that goes over the most comes first.
   const lines = page
@@ -68,16 +68,7 @@ test('activating the budget, editing a cap and seeing a category over it', async
     .getByTestId('budget-line')
   await expect(lines.first()).toHaveAccessibleName(RENT)
 
-  // The Summary card shows the categories closest to their cap (past it, in terracotta) and leads
-  // to Budget.
-  await page.goto('/?month=2025-12')
-  const card = page.locator('[data-card="budget"]')
-  const rentLine = card.locator('li', { hasText: RENT })
-  await expect(rentLine.locator('.text-up')).toContainText(
-    t('home.budget.over', { amount: 'RD$ 5,000' }).replace('RD$ ', 'RD$\u00a0'),
-  )
-  await card.getByRole('link', { name: t('home.budget.title') }).click()
-  await expect(page).toHaveURL(/\/budget\?month=2025-12$/)
+  // The calm Summary has no budget card in this round: Budget itself says it (above).
 
   await undo(page, RENT, `${RENT} · tope RD$ 25,000 → tope RD$ 20,000`) // spanish-data
   await undo(page, BUDGET_LOG, ACTIVATED)
@@ -101,7 +92,7 @@ test('creating a reserve from a suggestion and linking an expense to it', async 
   // "It belongs to a reserve…" from the expense's detail.
   await page.goto('/transactions?month=2026-01')
   const list = page.getByRole('region', { name: t('transactions.list.label') })
-  await list.getByRole('button', { name: new RegExp(TAX) }).click()
+  await list.getByRole('button', { name: new RegExp(TAX, 'i') }).click()
   const section = page
     .getByRole('complementary')
     .getByRole('region', { name: t('transactions.reserve.title') })
@@ -119,6 +110,7 @@ test('creating a reserve from a suggestion and linking an expense to it', async 
   const linked = page
     .getByRole('region', { name: RESERVES })
     .getByRole('listitem', { name: TAX, exact: true })
+  await linked.getByRole('button', { name: t('budget.reserve.details', { name: TAX }) }).click()
   // The member line ends in the "covered by the reserve" note.
   const covered = t('budget.reserve.memberLine', { day: '', amount: '' }).split(' · ').at(-1)!
   await expect(linked).toContainText(covered)

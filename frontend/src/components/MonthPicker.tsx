@@ -32,6 +32,9 @@ interface MonthPickerProps {
   title?: string
   /** The title's level: `h1` on a month screen; `h2` where the screen has its own title. */
   heading?: 'h1' | 'h2'
+  /** `chip`: the calm header's round month pill (no heading; the screen's sentence is the h1),
+   * with the grid opening under it from the right. */
+  variant?: 'title' | 'chip'
 }
 
 const KEY_STEPS: Record<string, number> = {
@@ -90,6 +93,7 @@ export function MonthPicker({
   onNavigate,
   title,
   heading: Heading = 'h1',
+  variant = 'title',
 }: MonthPickerProps) {
   const [open, setOpen] = useState(false)
   const [year, setYear] = useState(() => yearOf(month))
@@ -118,54 +122,64 @@ export function MonthPicker({
     if (open && next instanceof Node && !wrapper.current?.contains(next)) setOpen(false)
   }
 
+  const chip = variant === 'chip'
+  const button = (
+    <button
+      ref={trigger}
+      type="button"
+      aria-haspopup="dialog"
+      aria-expanded={open}
+      aria-controls={open ? panelId : undefined}
+      aria-label={chip ? t('months.chipLabel', { month: label }) : undefined}
+      onClick={() => {
+        if (open) return close(false)
+        setYear(yearOf(month))
+        setOpen(true)
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || !open) return
+        event.stopPropagation()
+        close(true)
+      }}
+      className={cn(
+        chip
+          ? 'flex min-h-11 max-w-full items-center gap-1.5 rounded-full bg-card px-3.5 text-[14px] font-bold text-ink shadow-control transition-colors hover:bg-chip aria-expanded:bg-chip'
+          : 'flex min-h-11 max-w-full items-center gap-1.5 rounded-[10px] px-1.5 text-left transition-colors hover:bg-muted aria-expanded:bg-muted',
+        FOCUS,
+      )}
+    >
+      <span className="min-w-0 truncate">{label}</span>
+      <ChevronDown
+        size={chip ? 14 : 20}
+        strokeWidth={2.4}
+        aria-hidden="true"
+        className={cn('shrink-0 transition-transform', chip ? 'text-ink' : 'text-muted-foreground', open && 'rotate-180')}
+      />
+    </button>
+  )
+
   return (
     <div ref={wrapper} className="relative min-w-0" onBlur={onBlur}>
-      <Heading
-        className={cn(
-          'min-w-0 font-bold tracking-[-0.02em]',
-          Heading === 'h1' ? 'text-[26px] sm:text-[30px]' : 'text-[20px] sm:text-[22px]',
-        )}
-      >
-        {title && <span className="sr-only">{title}: </span>}
-        <button
-          ref={trigger}
-          type="button"
-          aria-haspopup="dialog"
-          aria-expanded={open}
-          aria-controls={open ? panelId : undefined}
-          onClick={() => {
-            if (open) return close(false)
-            setYear(yearOf(month))
-            setOpen(true)
-          }}
-          onKeyDown={(event) => {
-            if (event.key !== 'Escape' || !open) return
-            event.stopPropagation()
-            close(true)
-          }}
+      {chip ? (
+        button
+      ) : (
+        <Heading
           className={cn(
-            'flex min-h-11 max-w-full items-center gap-1.5 rounded-[10px] px-1.5 text-left transition-colors hover:bg-muted aria-expanded:bg-muted',
-            FOCUS,
+            'min-w-0 font-bold tracking-[-0.02em]',
+            Heading === 'h1' ? 'text-[26px] sm:text-[30px]' : 'text-[20px] sm:text-[22px]',
           )}
         >
-          <span className="min-w-0">{label}</span>
-          <ChevronDown
-            size={20}
-            strokeWidth={2.4}
-            aria-hidden="true"
-            className={cn(
-              'shrink-0 text-muted-foreground transition-transform',
-              open && 'rotate-180',
-            )}
-          />
-        </button>
-      </Heading>
+          {title && <span className="sr-only">{title}: </span>}
+          {button}
+        </Heading>
+      )}
       {open && (
         <MonthPanel
           id={panelId}
           month={month}
           year={year}
           options={options}
+          alignEnd={chip}
           onYear={setYear}
           onPick={(target) => {
             close(true)
@@ -183,12 +197,14 @@ interface MonthPanelProps {
   month: string
   year: number
   options: readonly MonthOption[]
+  /** From sm up, open under the trigger's right edge (the header's month chip). */
+  alignEnd?: boolean
   onYear: (year: number) => void
   onPick: (month: string) => void
   onClose: (returnFocus: boolean) => void
 }
 
-function MonthPanel({ id, month, year, options, onYear, onPick, onClose }: MonthPanelProps) {
+function MonthPanel({ id, month, year, options, alignEnd = false, onYear, onPick, onClose }: MonthPanelProps) {
   const grid = useRef<HTMLDivElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const phone = useIsPhone()
@@ -244,7 +260,8 @@ function MonthPanel({ id, month, year, options, onYear, onPick, onClose }: Month
           // Phone: bottom sheet.
           'fixed inset-x-0 bottom-0 rounded-t-2xl pb-[max(16px,env(safe-area-inset-bottom))] shadow-[0_-8px_32px_rgba(27,29,33,0.16)] animate-in slide-in-from-bottom-8 fade-in-0 duration-200',
           // From sm up: popover under the title.
-          'sm:absolute sm:inset-x-auto sm:bottom-auto sm:top-full sm:left-0 sm:mt-2 sm:w-[320px] sm:rounded-xl sm:pb-4 sm:shadow-[0_8px_32px_rgba(27,29,33,0.16)] sm:slide-in-from-bottom-0 sm:zoom-in-95',
+          'sm:absolute sm:inset-x-auto sm:bottom-auto sm:top-full sm:mt-2 sm:w-[320px] sm:rounded-xl sm:pb-4 sm:shadow-[0_8px_32px_rgba(27,29,33,0.16)] sm:slide-in-from-bottom-0 sm:zoom-in-95',
+          alignEnd ? 'sm:right-0' : 'sm:left-0',
         )}
       >
         <div className="flex items-center justify-between gap-2">

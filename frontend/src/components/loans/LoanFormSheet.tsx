@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { Field, FormAlert } from '@/components/installments/formParts'
-import { FIELD } from '@/components/transactions/linkParts'
 import { BottomSheet } from '@/components/ui/bottom-sheet'
 import { Button } from '@/components/ui/button'
 import { t } from '@/i18n'
@@ -19,6 +18,7 @@ import {
 import { localToday } from '@/lib/months'
 import { cn } from '@/lib/utils'
 import { DeleteLoan } from './DeleteLoan'
+import { INPUT } from '@/components/ui/surfaces'
 
 interface LoanFormSheetProps {
   /** null: a new loan. */
@@ -79,7 +79,7 @@ export function LoanFormSheet({ loan, onClose, onSaved }: LoanFormSheetProps) {
             value={form.name}
             maxLength={NAME_MAX}
             onChange={(event) => change({ name: event.target.value })}
-            className={FIELD}
+            className={INPUT}
           />
         </Field>
         <Field label={t('loans.form.number')} hint={t('loans.form.numberHint')}>
@@ -89,7 +89,7 @@ export function LoanFormSheet({ loan, onClose, onSaved }: LoanFormSheetProps) {
             inputMode="numeric"
             autoComplete="off"
             onChange={(event) => change({ number: event.target.value })}
-            className={cn(FIELD, 'tabular-nums')}
+            className={cn(INPUT, 'tabular-nums')}
           />
         </Field>
         <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
@@ -98,7 +98,7 @@ export function LoanFormSheet({ loan, onClose, onSaved }: LoanFormSheetProps) {
               value={form.principal}
               inputMode="decimal"
               onChange={(event) => change({ principal: event.target.value })}
-              className={cn(FIELD, 'tabular-nums')}
+              className={cn(INPUT, 'tabular-nums')}
             />
           </Field>
           <Field label={t('loans.form.currency')}>
@@ -106,7 +106,7 @@ export function LoanFormSheet({ loan, onClose, onSaved }: LoanFormSheetProps) {
               value={form.currency}
               disabled={loan !== null}
               onChange={(event) => change({ currency: event.target.value as LoanCurrency })}
-              className={FIELD}
+              className={INPUT}
             >
               <option value="DOP">RD$</option>
               <option value="USD">US$</option>
@@ -120,7 +120,7 @@ export function LoanFormSheet({ loan, onClose, onSaved }: LoanFormSheetProps) {
                 value={form.rate}
                 inputMode="decimal"
                 onChange={(event) => change({ rate: event.target.value })}
-                className={cn(FIELD, 'tabular-nums')}
+                className={cn(INPUT, 'tabular-nums')}
               />
             </Field>
           )}
@@ -132,7 +132,7 @@ export function LoanFormSheet({ loan, onClose, onSaved }: LoanFormSheetProps) {
               max={TERM_MAX}
               value={form.term}
               onChange={(event) => change({ term: event.target.value })}
-              className={cn(FIELD, 'tabular-nums')}
+              className={cn(INPUT, 'tabular-nums')}
             />
           </Field>
         </div>
@@ -141,7 +141,7 @@ export function LoanFormSheet({ loan, onClose, onSaved }: LoanFormSheetProps) {
             type="date"
             value={form.start}
             onChange={(event) => change({ start: event.target.value })}
-            className={FIELD}
+            className={INPUT}
           />
         </Field>
         <Field label={t('loans.form.installment')} hint={t('loans.form.installmentHint')}>
@@ -149,7 +149,7 @@ export function LoanFormSheet({ loan, onClose, onSaved }: LoanFormSheetProps) {
             value={form.installment}
             inputMode="decimal"
             onChange={(event) => change({ installment: event.target.value })}
-            className={cn(FIELD, 'tabular-nums')}
+            className={cn(INPUT, 'tabular-nums')}
           />
         </Field>
         <Field label={t('loans.form.charge')} hint={t('loans.form.chargeHint')}>
@@ -157,13 +157,13 @@ export function LoanFormSheet({ loan, onClose, onSaved }: LoanFormSheetProps) {
             value={form.charge}
             inputMode="decimal"
             onChange={(event) => change({ charge: event.target.value })}
-            className={cn(FIELD, 'tabular-nums')}
+            className={cn(INPUT, 'tabular-nums')}
           />
         </Field>
         <p className="text-[13px] text-ink-2">{t('loans.form.spending')}</p>
         {invalid && <FormAlert>{invalid}</FormAlert>}
         {failure && <FormAlert>{t('loans.form.saveError', { message: failure.message })}</FormAlert>}
-        <Button type="submit" className="h-11 rounded-xl text-sm font-semibold" disabled={saving}>
+        <Button type="submit" className="h-11 rounded-full text-sm font-semibold" disabled={saving}>
           {saving
             ? t('loans.form.saving')
             : loan === null

@@ -1,4 +1,5 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
+import { displayName } from '../src/lib/displayName'
 import { LOCALE } from '../src/i18n'
 import { escapeRegExp, literal, t } from './text'
 
@@ -28,7 +29,7 @@ function monthPhrase(month: string): string {
 const reviewCard = (page: Page) =>
   page.getByRole('region', { name: literal(t('summary.review.title')) })
 const categoriesCard = (page: Page) =>
-  page.getByRole('region', { name: t('summary.categories.title') })
+  page.getByRole('region', { name: t('reports.categories.title') })
 const readingCard = (page: Page) =>
   page.getByRole('region', { name: t('summary.reading.title') })
 
@@ -58,33 +59,25 @@ async function fakeReview(page: Page, count: number) {
 test.describe('the review list and the categories table', () => {
   test.use({ viewport: { width: 1440, height: 900 } })
 
-  test('the Summary counts what is to review; its list shows every item and «See less» folds it', async ({
+  test('the Summary counts what is to review in «Your turn»; its list shows every item, one card each', async ({
     page,
   }) => {
     await fakeReview(page, 7)
     await page.goto(`/?month=${FEBRUARY}`)
-    const count = page.locator('[data-card="review"]')
-    // The count itself is the heading and the card's link: no «To review» label above it.
-    const heading = count.getByRole('heading', { level: 2 })
-    await expect(heading).toHaveText(t('home.review.count', { count: 7 }))
-    await expect(heading.getByTestId('review-count')).toHaveAccessibleName(t('home.review.count', { count: 7 }))
-    await expect(count).not.toContainText(t('home.review.title'))
-    // The bank's capitals read as a name; the original stays in the title.
-    await expect(count.getByTitle('COMERCIO INVENTADO 1')).toHaveText('Comercio Inventado 1') // spanish-data: the made-up merchant, title-cased
-    await expect(count).not.toContainText('COMERCIO INVENTADO 1')
-    await count.getByTestId('review-count').click()
+    // On the Summary it is one row of «Your turn»: the count, and «Review» leads to the list.
+    const row = page.locator('[data-card="review"]').getByTestId('turn-review')
+    await expect(row).toContainText(t('home.calm.turn.review', { count: 7 }))
+    await row.getByTestId('review-count').click()
     await expect(page).toHaveURL(`/review?month=${FEBRUARY}`)
     const card = reviewCard(page)
     await expect(card).toContainText(t('review.cardTitle', { count: 7 }))
     await expect(card.getByRole('listitem')).toHaveCount(7)
-    await expect(card).toContainText('COMERCIO INVENTADO 7')
-    const less = card.getByRole('button', { name: t('summary.review.seeLess') })
-    await expect(less).toHaveAttribute('aria-expanded', 'true')
-    await less.click()
-    await expect(card.getByRole('listitem')).toHaveCount(4)
+    await expect(card).toContainText(displayName('COMERCIO INVENTADO 7'))
+    // The calm Review screen shows them all: nothing to fold.
+    await expect(card.getByRole('button', { name: t('summary.review.seeLess') })).toHaveCount(0)
   })
 
-  test('Categories shows the top 8 by spending and «See the N» expands the rest', async ({
+  test('Categories shows the top 4 by spending and «See the N» expands the rest', async ({
     page,
   }) => {
     await page.route('**/api/summary?**', async (route) => {
@@ -99,11 +92,11 @@ test.describe('the review list and the categories table', () => {
     })
     await page.goto(`/reports?tab=breakdown&month=${FEBRUARY}`)
     const categories = categoriesCard(page)
-    await expect(categories.getByRole('link')).toHaveCount(8)
+    await expect(categories.getByRole('link')).toHaveCount(4)
     const more = categories.getByRole('button', {
-      name: withHole(t('summary.categories.seeAll', { count: HOLE }), '\\d+'),
+      name: withHole(t('reports.categories.seeAll', { count: HOLE }), '\\d+'),
     })
-    const prefix = t('summary.categories.seeAll', { count: HOLE }).split(HOLE)[0]
+    const prefix = t('reports.categories.seeAll', { count: HOLE }).split(HOLE)[0]
     const total = Number((await more.textContent())!.replace(prefix, ''))
     expect(total).toBeGreaterThan(8)
     await more.click()
@@ -232,7 +225,7 @@ function overlaps(a: Box, b: Box): boolean {
 }
 
 const monthsList = (page: Page) =>
-  page.getByRole('list', { name: t('summary.trendBars.monthsLabel') })
+  page.getByRole('list', { name: t('reports.trends.monthsLabel') })
 
 test.describe('last 12 months', () => {
   for (const width of [1440, 1024, 390]) {
@@ -241,10 +234,11 @@ test.describe('last 12 months', () => {
     }) => {
       await page.setViewportSize({ width, height: 900 })
       await twelveMonths(page)
-      await page.goto(`/reports?tab=trends&month=${FEBRUARY}`)
-      const chart = page.getByRole('region', { name: t('summary.trendBars.title') })
+      await page.goto(`/reports?tab=trends&month=${FEBRUARY}&span=12`)
+      const chart = page.getByRole('region', { name: t('reports.trends.chartTitle', { count: 12 }) })
       const marks = chart.getByTestId('trend-mark')
-      await expect(marks).toHaveCount(4)
+      // July (spending up), August (income down) and December (both up).
+      await expect(marks).toHaveCount(3)
       const boxes = await marks.evaluateAll((els) =>
         els.map((el) => {
           const box = el.getBoundingClientRect()
@@ -259,43 +253,32 @@ test.describe('last 12 months', () => {
         expect(mark.inside, `mark ${i} inside its month`).toBe(true)
         for (const other of boxes.slice(i + 1)) expect(overlaps(mark.box, other.box)).toBe(false)
       }
-      if (width === 1440) {
-        // With room, the marks say what happened; the month with two has them stacked.
-        await expect(marks.nth(0)).toHaveText(`▲ ${t('summary.flag.spentHigh')}`)
-        await expect(marks.nth(1)).toHaveText(`▼ ${t('summary.flag.incomeLow')}`)
-      }
+      await expect(marks.nth(0)).toHaveText('▲')
+      await expect(marks.nth(1)).toHaveText('▼')
+      await expect(marks.nth(2)).toHaveText('▲▲')
+      // What happened is in the note under the chart and in each column's name.
+      await expect(chart).toContainText(t('summary.flag.spentHigh'))
     })
   }
 
-  test('390 px: the detail of each month stays inside the screen', async ({ page }) => {
+  test('390 px: twelve columns stay inside the screen and the chosen one opens nothing new', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 })
     await twelveMonths(page)
-    await page.goto(`/reports?tab=trends&month=${FEBRUARY}`)
+    await page.goto(`/reports?tab=trends&month=${FEBRUARY}&span=12`)
     const columns = monthsList(page).getByRole('button')
+    await expect(columns).toHaveCount(12)
     for (const index of [0, 5, 11]) {
-      await columns.nth(index).focus()
-      const tip = page.getByTestId('trend-tip')
-      await expect(tip).toBeVisible()
-      const box = (await tip.boundingBox())!
+      const box = (await columns.nth(index).boundingBox())!
       expect(box.x, `month ${index + 1}`).toBeGreaterThanOrEqual(0)
       expect(box.x + box.width, `month ${index + 1}`).toBeLessThanOrEqual(390)
-      const scroll = await page.evaluate(() => document.documentElement.scrollWidth)
-      expect(scroll).toBeLessThanOrEqual(390)
     }
-  })
-
-  test('tapping the chosen month shows and hides its detail', async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 })
-    await twelveMonths(page)
-    await page.goto(`/reports?tab=trends&month=${FEBRUARY}`)
+    const scroll = await page.evaluate(() => document.documentElement.scrollWidth)
+    expect(scroll).toBeLessThanOrEqual(390)
     const chosen = monthsList(page).getByRole('button', {
       name: literal(monthPhrase(FEBRUARY), { start: true }),
     })
     await expect(chosen).toHaveAttribute('aria-current', 'true')
     await chosen.click()
-    await expect(page.getByTestId('trend-tip')).toBeVisible()
-    await chosen.click()
-    await expect(page.getByTestId('trend-tip')).toHaveCount(0)
     await expect(page).toHaveURL(new RegExp(`month=${FEBRUARY}`))
   })
 })
@@ -374,9 +357,9 @@ test.describe('Categories amounts', () => {
       const categories = categoriesCard(page)
       const big = categories.getByRole('link', { name: literal(BIG) })
       await expect(big).toContainText('RD$ 150,827')
-      await expect(big).toContainText(t('summary.diff.oneOff', { text: '+RD$ 148,377' }))
+      await expect(big).toContainText(t('reports.breakdown.usual', { amount: 'RD$ 2,450' }))
       await expect(categories.getByRole('link', { name: literal(FRESH) })).toContainText(
-        new RegExp(`RD\\$ 75,476\\s*${escapeRegExp(t('summary.diff.new'))}`),
+        new RegExp(`RD\\$\\s75,476\\s*${escapeRegExp(t('reports.breakdown.fresh'))}`),
       )
       for (const row of await categories.getByRole('link').all()) {
         const fits = await row.evaluate((el) => el.scrollWidth <= el.clientWidth)

@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { t } from '@/i18n'
 import { type Connection, connectionLine, connectionsKey, connectorUrl, revokeConnection, useConnections } from '@/lib/connector'
 import { cn } from '@/lib/utils'
+import { SECTION_TITLE } from '@/components/ui/surfaces'
 
 const STEPS = ['connector.step1', 'connector.step2', 'connector.step3'] as const
 
@@ -26,7 +27,7 @@ export function ConnectorSettings() {
       {notice && (
         <p
           role={notice.good ? 'status' : 'alert'}
-          className={cn('rounded-xl px-4 py-3 text-sm', notice.good ? 'bg-muted text-ink-2' : 'bg-destructive/10 text-destructive')}
+          className={cn('rounded-tile px-4 py-3 text-sm', notice.good ? 'bg-good-soft text-good-ink' : 'bg-over-soft text-over-ink')}
         >
           {notice.text}
         </p>
@@ -45,7 +46,7 @@ function Section({ children }: { children: ReactNode }) {
   return (
     <section id="connector" aria-labelledby="settings-connector" className="flex scroll-mt-20 flex-col gap-4">
       <div className="flex flex-col gap-1">
-        <h2 id="settings-connector" className="text-lg font-semibold">
+        <h2 id="settings-connector" className={SECTION_TITLE}>
           {t('connector.title')}
         </h2>
         <p className="text-sm text-muted-foreground">{t('connector.lead')}</p>
@@ -69,7 +70,7 @@ function UrlBox() {
   }
 
   return (
-    <div className="flex flex-col gap-1.5 rounded-xl bg-secondary px-4 py-3">
+    <div className="flex flex-col gap-1.5 rounded-tile bg-chip px-4 py-3">
       <span id="connector-url-label" className="text-xs font-semibold text-secondary-foreground">
         {t('connector.urlLabel')}
       </span>
@@ -81,7 +82,7 @@ function UrlBox() {
         >
           {url}
         </output>
-        <Button variant="outline" className="h-11 px-3" onClick={() => void copy()}>
+        <Button variant="secondary" className="h-11 px-3" onClick={() => void copy()}>
           <Copy size={16} aria-hidden="true" />
           {copied ? t('connector.copied') : t('connector.copy')}
         </Button>
@@ -135,7 +136,7 @@ function ConnectionRow({ item, onNotice }: { item: Connection; onNotice: ListPro
         <p className="text-sm text-ink-2">{connectionLine(item)}</p>
       </div>
       {asking ? (
-        <div role="alertdialog" aria-label={t('connector.revoke')} className="flex flex-col gap-2 rounded-xl bg-muted px-3 py-3">
+        <div role="alertdialog" aria-label={t('connector.revoke')} className="flex flex-col gap-2 rounded-tile bg-ground px-3 py-3">
           <p className="text-sm text-ink-2">{t('connector.revokeLead')}</p>
           <div className="flex flex-col gap-2 sm:flex-row">
             <Button variant="destructive" className="h-11 px-4" disabled={busy} onClick={() => void cut()}>

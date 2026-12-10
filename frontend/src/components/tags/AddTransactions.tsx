@@ -62,7 +62,7 @@ export function AddTransactions({ tagId, onClose }: AddTransactionsProps) {
                   category_id: event.target.value === '' ? undefined : Number(event.target.value),
                 })
               }
-              className="h-10 rounded-lg border border-input bg-transparent px-2 text-base md:text-sm"
+              className="h-10 rounded-tile border border-border bg-transparent px-2 text-base md:text-sm"
             >
               <option value="">{t('tags.picker.anyCategory')}</option>
               {(categories.data ?? []).map((category) => (
@@ -82,7 +82,7 @@ export function AddTransactions({ tagId, onClose }: AddTransactionsProps) {
           </label>
         </div>
         {candidates.isPending ? (
-          <Skeleton className="h-40 rounded-xl" />
+          <Skeleton className="h-40 rounded-card" />
         ) : items.length === 0 ? (
           <p className="text-[13px] text-muted-foreground">{t('tags.picker.none')}</p>
         ) : (
@@ -100,7 +100,7 @@ export function AddTransactions({ tagId, onClose }: AddTransactionsProps) {
           type="button"
           disabled={chosen.count === 0 || tag.isPending}
           onClick={submit}
-          className="sticky bottom-0 h-11 rounded-xl"
+          className="sticky bottom-0 h-11 rounded-full"
         >
           {t('tags.picker.submit', { count: chosen.count, amount: formatDop(chosen.totalDopCents) })}
         </Button>
@@ -135,7 +135,7 @@ function Rows({ title, rows, selected, onToggle }: RowsProps) {
   if (rows.length === 0) return null
   return (
     <section aria-label={title} className="flex flex-col gap-1">
-      <h3 className="text-[12px] font-semibold tracking-wide text-muted-foreground uppercase">{title}</h3>
+      <h3 className="text-[13px] font-bold text-ink-soft">{title}</h3>
       <ul className="flex flex-col">
         {rows.map((row) => (
           <li key={row.fingerprint}>

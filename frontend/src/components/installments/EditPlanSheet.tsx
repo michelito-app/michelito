@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { FIELD, LoadFailure } from '@/components/transactions/linkParts'
+import { LoadFailure } from '@/components/transactions/linkParts'
 import { BottomSheet } from '@/components/ui/bottom-sheet'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -18,6 +18,7 @@ import { DeletePlan } from './DeletePlan'
 import { Field, FormAlert, NumberInput } from './formParts'
 import { OwnerField } from './OwnerField'
 import { PlanCharges } from './PlanCharges'
+import { INPUT } from '@/components/ui/surfaces'
 
 interface EditPlanSheetProps {
   plan: InstallmentPlan
@@ -34,9 +35,9 @@ export function EditPlanSheet({ plan, onClose }: EditPlanSheetProps) {
         <LoadFailure what={t('installments.form.peopleWhat')} error={people.error} />
       ) : people.data === undefined ? (
         <div aria-busy="true" className="flex flex-col gap-3">
-          <Skeleton className="h-11 w-full rounded-xl" />
-          <Skeleton className="h-11 w-full rounded-xl" />
-          <Skeleton className="h-24 w-full rounded-xl" />
+          <Skeleton className="h-11 w-full rounded-card" />
+          <Skeleton className="h-11 w-full rounded-card" />
+          <Skeleton className="h-24 w-full rounded-card" />
         </div>
       ) : (
         <>
@@ -90,7 +91,7 @@ function DetailsForm({ plan, people, onSaved }: DetailsFormProps) {
           value={form.name}
           maxLength={NAME_MAX}
           onChange={(event) => change({ name: event.target.value })}
-          className={FIELD}
+          className={INPUT}
         />
       </Field>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -108,7 +109,7 @@ function DetailsForm({ plan, people, onSaved }: DetailsFormProps) {
       {edit.isError && (
         <FormAlert>{t('installments.edit.saveError', { message: edit.error.message })}</FormAlert>
       )}
-      <Button type="submit" className="h-11 rounded-xl text-sm font-semibold" disabled={edit.isPending}>
+      <Button type="submit" className="h-11 rounded-full text-sm font-semibold" disabled={edit.isPending}>
         {edit.isPending ? t('installments.form.saving') : t('installments.edit.save')}
       </Button>
     </form>

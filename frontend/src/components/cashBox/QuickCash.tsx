@@ -24,8 +24,8 @@ export function QuickCashButton() {
         onClick={() => setOpen(true)}
         data-quick-cash=""
         className={cn(
-          'inline-flex min-h-11 shrink-0 items-center gap-2 self-start rounded-[10px] md:ml-auto bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/85',
-          'max-md:fixed max-md:right-4 max-md:bottom-[calc(var(--bottom-bar)+env(safe-area-inset-bottom)+12px)] max-md:z-30 max-md:min-h-12 max-md:rounded-full max-md:px-5 max-md:shadow-[0_6px_20px_rgba(27,29,33,0.22)]',
+          'inline-flex min-h-11 shrink-0 items-center gap-2 self-start rounded-full md:ml-auto bg-primary px-4 text-sm font-bold text-primary-foreground hover:bg-primary/85',
+          'max-md:fixed max-md:right-4 max-md:bottom-[calc(var(--bottom-bar)+env(safe-area-inset-bottom)+12px)] max-md:z-30 max-md:min-h-12 max-md:rounded-full max-md:px-5 max-md:shadow-[0_12px_32px_-8px_rgba(6,18,16,0.4)]',
           FOCUS,
         )}
       >
@@ -43,7 +43,7 @@ export function FabSpace() {
   return <div aria-hidden="true" className="h-14 shrink-0 md:hidden" />
 }
 
-function QuickCashDialog({ onClose }: { onClose: () => void }) {
+export function QuickCashDialog({ onClose }: { onClose: () => void }) {
   const mobile = useIsMobile()
   const box = useCashBox()
   const body = box.data ? (
@@ -56,7 +56,7 @@ function QuickCashDialog({ onClose }: { onClose: () => void }) {
       onDone={onClose}
     />
   ) : (
-    <Skeleton className="h-64 rounded-xl" />
+    <Skeleton className="h-64 rounded-card" />
   )
   if (mobile) {
     return (

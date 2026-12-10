@@ -7,7 +7,7 @@ export type Theme = 'light' | 'dark'
 export const THEME_CHOICES: readonly ThemeChoice[] = ['system', 'light', 'dark']
 export const THEME_KEY = 'michelito.theme'
 /** The page background of each theme: the phone's status bar takes it (index.css has the same). */
-export const THEME_COLORS: Readonly<Record<Theme, string>> = { light: '#f3f5f6', dark: '#0e151c' }
+export const THEME_COLORS: Readonly<Record<Theme, string>> = { light: '#f4f7f6', dark: '#0d1a18' }
 export const DARK_QUERY = '(prefers-color-scheme: dark)'
 
 /** The boot script: a classic script (the CSP allows only same-origin scripts, never inline ones)

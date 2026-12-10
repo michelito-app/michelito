@@ -3,7 +3,7 @@
 // RD$ 500 «TOKE DE AMIGA INVENTADA» pays back part of the RD$ 3,000 shared dinner, and the
 // RD$ 1,000 «TOKE DE PERSONA FICTICIA» is another payment of the same dinner. The test undoes
 // everything at the end through the log.
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 import { fingerprintOf, logMark, undoSince } from './ledger'
 import { literal, t } from './text'
 import type { Group, SharedHome } from '../src/lib/sharedApi'

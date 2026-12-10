@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Page } from './fixtures'
 import { literal, t } from './text'
 
 // Made-up data from tests/e2e_server.py: three months (December 2025 to February 2026). The gym
@@ -37,8 +37,8 @@ test.describe('all-time search', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(
       literal(t('transactions.all.title')),
     )
-    // No month arrows while the whole history is on.
-    await expect(page.getByRole('button', { name: t('months.previous') })).toHaveCount(0)
+    // No month chip while the whole history is on.
+    await expect(page.locator('[data-month-chip]')).toHaveCount(0)
 
     await page.getByRole('searchbox').fill(GYM)
     const list = page.getByRole('region', { name: LIST })
@@ -48,7 +48,8 @@ test.describe('all-time search', () => {
     })
     const rows = list.locator('[data-fingerprint]')
     await expect(rows).toHaveCount(3)
-    for (const row of await rows.all()) await expect(row).toContainText(GYM)
+    // The rows show the name in title case (search keeps the stored text).
+    for (const row of await rows.all()) await expect(row).toContainText(GYM, { ignoreCase: true })
     // The day headers carry the year.
     await expect(list.locator('[data-day-header]').last()).toContainText('2025')
 
@@ -91,12 +92,12 @@ test.describe('all-time search', () => {
     const detail = page.getByRole('complementary')
     await detail.getByRole('button', { name: t('transactions.detail.showMonth') }).click()
 
-    // December, the same search, the row still chosen; the month header is back.
+    // December, the same search, the row still chosen; the month chip is back.
     await expect(page).toHaveURL(/month=2025-12/)
     await expect(page).not.toHaveURL(/scope=all/)
     expect(new URL(page.url()).searchParams.get('q')).toBe(SUPERMARKET)
     expect(new URL(page.url()).searchParams.get('tx')).toBe(fingerprint)
-    await expect(page.getByRole('button', { name: t('months.previous') })).toBeVisible()
+    await expect(page.getByRole('button', { name: t('months.chipLabel', { month: DECEMBER_2025 }) })).toBeVisible()
     const chosen = list.locator(`[data-fingerprint="${fingerprint}"]`)
     await expect(chosen).toHaveAttribute('aria-pressed', 'true')
     await expect(list.locator('[data-month-divider]')).toHaveCount(0)

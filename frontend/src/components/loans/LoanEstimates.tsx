@@ -11,7 +11,7 @@ export function LoanEstimates({ loan }: { loan: Loan }) {
     <section data-testid="loan-estimates" className="flex flex-col gap-2">
       <SectionTitle>{t('loans.estimates.title')}</SectionTitle>
       <p className="text-[13px] text-muted-foreground">{t('loans.estimates.hint')}</p>
-      <ul className="flex flex-col divide-y divide-border rounded-xl border border-dashed border-border">
+      <ul className="flex flex-col divide-y divide-line rounded-tile border border-dashed border-track">
         {loan.estimates.map((estimate) => {
           const text = estimateText(loan, estimate)
           return (

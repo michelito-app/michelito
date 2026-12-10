@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 import { t } from './text'
 
 // A screen that throws while rendering must not blank the whole app: the shell stays, the screen

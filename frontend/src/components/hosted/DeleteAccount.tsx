@@ -46,15 +46,15 @@ export function DeleteAccount({ email }: { email: string }) {
   return (
     <section
       aria-labelledby="settings-delete"
-      className="mt-4 flex flex-col gap-3 rounded-2xl border border-destructive/40 p-4"
+      className="mt-4 flex flex-col gap-3 rounded-card bg-over-soft p-4"
     >
-      <h2 id="settings-delete" className="text-lg font-semibold text-destructive">
+      <h2 id="settings-delete" className="text-[16px] font-extrabold text-over-ink">
         {t('auth.delete.title')}
       </h2>
-      <p className="text-sm text-ink-2">{t('auth.delete.lead')}</p>
+      <p className="text-sm text-over-ink">{t('auth.delete.lead')}</p>
       <Button
         variant="destructive"
-        className="h-11 self-start px-4"
+        className="h-11 self-start bg-card px-4 font-bold text-over-ink hover:bg-card/80"
         onClick={() => {
           setError(null)
           setStep('confirm')

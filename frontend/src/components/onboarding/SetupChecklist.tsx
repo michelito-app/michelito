@@ -9,7 +9,7 @@ import { type Checklist, missingLine, onboardingKey, setFlag } from '@/lib/onboa
 import { cn } from '@/lib/utils'
 
 const UPLOAD = cn(
-  'inline-flex min-h-11 shrink-0 items-center rounded-lg px-3 text-[13px] font-semibold text-primary no-underline hover:bg-muted',
+  'inline-flex min-h-11 shrink-0 items-center rounded-full px-3 text-[13px] font-semibold text-primary no-underline hover:bg-chip',
   FOCUS,
 )
 
@@ -69,7 +69,7 @@ export function SetupChecklist({ checklist }: { checklist: Checklist }) {
   return (
     <section aria-labelledby={id} className={cn(PANEL, 'flex flex-col gap-2 px-5 py-4')}>
       <div className="flex items-center justify-between gap-2">
-        <h2 id={id} className="text-[17px] font-[650] tracking-tight">
+        <h2 id={id} className="text-[16px] font-extrabold text-ink">
           {t('onboarding.checklist.title')}
         </h2>
         <Button variant="ghost" className="h-11 px-3" onClick={() => void dismiss()}>

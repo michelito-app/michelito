@@ -6,14 +6,15 @@ import {
   FlaskConical,
   HandCoins,
   History,
+  House,
   Lock,
-  PiggyBank,
   Repeat,
   Settings,
   Shapes,
   Sprout,
   Tags,
   Users,
+  WalletMinimal,
 } from 'lucide-react'
 import { useQueryClient } from '@tanstack/react-query'
 import { type ReactNode, type SyntheticEvent, useEffect, useMemo, useRef, useState } from 'react'
@@ -25,7 +26,8 @@ import { OfflineBanner } from '@/components/OfflineBanner'
 import { SaveFailedToast } from '@/components/SaveFailedToast'
 import { ThemeSwitch } from '@/components/ThemeSwitch'
 import { SampleBand } from '@/components/onboarding/SampleBand'
-import { FOCUS } from '@/components/summary/styles'
+import { HeaderSlotContext } from '@/components/calm/headerSlot'
+import { FOCUS } from '@/components/calm/styles'
 import { BottomSheet } from '@/components/ui/bottom-sheet'
 import { t } from '@/i18n'
 import { countVisit, isDemo, isHosted, productName, useMode } from '@/lib/demo'
@@ -56,25 +58,14 @@ interface NavItem {
   label: string
   icon: ReactNode
   group: NavGroup
-  /** The route colour of a main section (a CSS variable): its band in the bar, its icon in the
-   * sidebar. */
-  route?: string
 }
 
 const NAV: NavItem[] = [
   {
     to: '/',
     label: t('shell.nav.summary'),
-    icon: (
-      <svg {...ICON}>
-        <rect x="3" y="3" width="7" height="9" rx="1.5" />
-        <rect x="14" y="3" width="7" height="5" rx="1.5" />
-        <rect x="14" y="12" width="7" height="9" rx="1.5" />
-        <rect x="3" y="16" width="7" height="5" rx="1.5" />
-      </svg>
-    ),
+    icon: <House size={18} strokeWidth={2} aria-hidden="true" />,
     group: 'main',
-    route: 'var(--route-red)',
   },
   {
     to: '/transactions',
@@ -88,21 +79,18 @@ const NAV: NavItem[] = [
       </svg>
     ),
     group: 'main',
-    route: 'var(--route-mango-ink)',
   },
   {
     to: '/budget',
     label: t('shell.nav.budget'),
-    icon: <PiggyBank size={18} strokeWidth={2} aria-hidden="true" />,
+    icon: <WalletMinimal size={18} strokeWidth={2} aria-hidden="true" />,
     group: 'main',
-    route: 'var(--route-green)',
   },
   {
     to: '/reports',
     label: t('shell.nav.reports'),
     icon: <ChartColumn size={18} strokeWidth={2} aria-hidden="true" />,
     group: 'main',
-    route: 'var(--route-blue)',
   },
   {
     to: '/pending',
@@ -200,30 +188,25 @@ function ModeNote({ demo, hosted }: { demo: boolean; hosted: boolean }) {
   )
 }
 
-/** The mark: an ink route plate with the month's route in mango and today's stop. Compact on a
- * phone, where it heads the page (there is no sidebar). */
+/** The mark, unchanged: an ink plate with a mango trend line and a white ring, then the wordmark in
+ * Barlow Condensed 800 capitals (the only place that face appears). Compact on a phone, where it
+ * heads the page (there is no sidebar). */
 function Logo({ name, compact = false }: { name: string; compact?: boolean }) {
-  const size = compact ? 22 : 28
   return (
-    <div className={cn('flex items-center', compact ? 'gap-2' : 'gap-2.5 px-3 pt-1 pb-6')}>
-      <svg width={size} height={size} viewBox="0 0 28 28" aria-hidden="true">
-        <rect width="28" height="28" rx="6" fill="var(--band)" />
+    <div className={cn('flex items-center gap-2', !compact && 'px-3 pt-1 pb-6')}>
+      <svg width={28} height={28} viewBox="0 0 28 28" aria-hidden="true">
+        <rect width="28" height="28" rx="6" fill="var(--logo-plate)" />
         <path
           d="M6 19l5-6 4 3 5-7"
-          stroke="var(--route-mango)"
+          stroke="var(--logo-line)"
           strokeWidth="2.4"
           fill="none"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
-        <circle cx="20" cy="9" r="2.6" fill="var(--band)" stroke="var(--band-foreground)" strokeWidth="1.6" />
+        <circle cx="20" cy="9" r="2.6" fill="var(--logo-plate)" stroke="var(--logo-ring)" strokeWidth="1.6" />
       </svg>
-      <span
-        className={cn(
-          'font-heading font-extrabold tracking-wide uppercase',
-          compact ? 'text-[17px] leading-none' : 'text-[20px]',
-        )}
-      >
+      <span className="font-wordmark text-[20px] leading-none font-extrabold tracking-[0.04em] text-ink uppercase">
         {name}
       </span>
     </div>
@@ -235,26 +218,24 @@ const GROUP_LABEL: Record<Exclude<NavGroup, 'main'>, string> = {
   money: t('shell.nav.groupMoney'),
   data: t('shell.nav.groupData'),
 }
-const GROUP_HEADING =
-  'px-3 pt-5 pb-1.5 font-heading text-[13px] font-bold tracking-[0.08em] text-muted-foreground uppercase'
+const GROUP_HEADING = 'px-3 pt-5 pb-1.5 text-[12px] font-bold text-ink-soft'
 
-/** A sidebar link: the main sections paint their icon in their route colour when active. */
+/** A sidebar link: the active one on the chip fill in teal. */
 function SideLink({ item, navMonth }: { item: NavItem; navMonth: string | null }) {
-  const { to, label, icon, route } = item
+  const { to, label, icon } = item
   return (
     <NavLink
       to={navHref(to, navMonth)}
       end={to === '/'}
       className={({ isActive }) =>
         cn(
-          'flex min-h-11 items-center gap-3 rounded-md px-3 text-sm no-underline',
+          'flex min-h-11 items-center gap-3 rounded-full px-3 text-[14.5px] no-underline transition-colors',
           FOCUS,
-          isActive ? 'bg-secondary font-semibold text-foreground' : 'font-medium text-ink-2 hover:bg-muted',
+          isActive ? 'bg-chip font-bold text-teal' : 'font-medium text-ink-soft hover:bg-ground hover:text-ink',
         )
       }
-      style={({ isActive }) => (isActive && route ? { ['--nav-icon' as string]: route } : undefined)}
     >
-      <span className="text-[var(--nav-icon,currentColor)]">{icon}</span>
+      {icon}
       {label}
     </NavLink>
   )
@@ -276,6 +257,8 @@ export function AppShell() {
   const swipeArea = useRef<HTMLElement>(null)
   const swipeContent = useRef<HTMLDivElement>(null)
   useMonthSwipeArea(swipeArea, swipeContent)
+  // Where the screen on show puts its header controls (month chip, add button).
+  const [headerSlot, setHeaderSlot] = useState<HTMLDivElement | null>(null)
   const queryClient = useQueryClient()
   // A link pressed or pointed at (the menu, the bottom bar, a card): its screen's first question
   // is asked before the screen is there.
@@ -297,7 +280,7 @@ export function AppShell() {
     >
       <nav
         aria-label={t('shell.nav.label')}
-        className="flex max-w-full max-md:hidden flex-[1_1_232px] flex-col gap-1 border-r border-border bg-card px-4 py-6"
+        className="flex max-w-full max-md:hidden flex-[1_1_232px] flex-col gap-1 bg-card px-4 py-6 shadow-card"
       >
         <Logo name={productName(mode)} />
         {nav
@@ -324,15 +307,24 @@ export function AppShell() {
         </div>
       </nav>
       <main ref={swipeArea} className="flex min-w-0 overflow-x-clip flex-[999_1_560px] flex-col gap-6 px-4 pt-3 pb-12 max-md:pb-[calc(var(--bottom-bar)+env(safe-area-inset-bottom)+1.5rem)] sm:px-10 md:pt-8">
-        {/* The wordmark on a phone, small and above the page: the sidebar that carries it is hidden. */}
-        <div data-testid="phone-wordmark" className="-mb-3 md:hidden">
-          <Logo name={productName(mode)} compact />
+        {/* The header row: the wordmark at the left on a phone (the sidebar carries it from md up)
+            and, at the right, the controls the screen puts there (`HeaderControls`). */}
+        <div
+          data-app-header=""
+          className="-mb-2 flex min-h-11 items-center justify-between gap-2 md:has-[>[data-header-controls]:empty]:hidden"
+        >
+          <div data-testid="phone-wordmark" className="min-w-0 md:hidden">
+            <Logo name={productName(mode)} compact />
+          </div>
+          <div ref={setHeaderSlot} data-header-controls="" className="ml-auto flex min-w-0 items-center gap-2" />
         </div>
         <OfflineBanner />
         <div ref={swipeContent} className="flex min-w-0 flex-col gap-6">
-          <ErrorBoundary resetKey={`${pathname}${search}`} fallback={(error) => <CrashScreen error={error} />}>
-            <Outlet context={context} />
-          </ErrorBoundary>
+          <HeaderSlotContext.Provider value={headerSlot}>
+            <ErrorBoundary resetKey={`${pathname}${search}`} fallback={(error) => <CrashScreen error={error} />}>
+              <Outlet context={context} />
+            </ErrorBoundary>
+          </HeaderSlotContext.Provider>
         </div>
       </main>
       <BottomBar nav={nav} navMonth={navMonth} demo={demo} hosted={hosted} />
@@ -358,17 +350,11 @@ interface BottomBarProps {
 }
 
 const BAR_ITEM =
-  'relative flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 pt-1 font-heading text-[13px] leading-tight tracking-[0.01em] no-underline'
+  'flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-1 px-0.5 text-[12px] leading-tight font-bold no-underline transition-colors [&>svg]:size-[23px] [&>svg]:stroke-[1.8]'
 
-/** The route band over the active bar item: the section's colour (ink for «More»). */
-function RouteBand({ color }: { color: string }) {
-  return (
-    <span aria-hidden="true" className="absolute inset-x-2 top-0 h-[3px] rounded-b-sm" style={{ background: color }} />
-  )
-}
-
-/** Phone navigation, fixed at the bottom (above the home indicator): the four main sections,
- * each with its route colour, and "More", a sheet with the other sections in two groups. */
+/** Phone navigation, fixed at the bottom (above the home indicator): the four main sections and
+ * "More", a sheet with the other sections in two groups. Inactive items in soft ink, the active
+ * one in teal. */
 function BottomBar({ nav, navMonth, demo, hosted }: BottomBarProps) {
   const [open, setOpen] = useState(false)
   const { pathname } = useLocation()
@@ -380,25 +366,18 @@ function BottomBar({ nav, navMonth, demo, hosted }: BottomBarProps) {
       <nav
         aria-label={t('shell.nav.label')}
         data-bottom-bar=""
-        className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] md:hidden"
+        className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-card pb-[env(safe-area-inset-bottom)] md:hidden"
       >
-        <ul className="flex h-[calc(var(--bottom-bar)-1px)] items-stretch gap-1 px-1.5 pb-1.5">
-          {main.map(({ to, label, icon, route }) => (
+        <ul className="grid h-[calc(var(--bottom-bar)-1px)] grid-cols-5 items-stretch">
+          {main.map(({ to, label, icon }) => (
             <li key={to} className="flex min-w-0 flex-1">
               <NavLink
                 to={navHref(to, navMonth)}
                 end={to === '/'}
-                className={({ isActive }) =>
-                  cn(BAR_ITEM, FOCUS, isActive ? 'font-semibold text-foreground' : 'font-medium text-ink-2')
-                }
+                className={({ isActive }) => cn(BAR_ITEM, FOCUS, isActive ? 'text-teal' : 'text-ink-soft')}
               >
-                {({ isActive }) => (
-                  <>
-                    {isActive && route && <RouteBand color={route} />}
-                    {icon}
-                    <span className="max-w-full truncate">{label}</span>
-                  </>
-                )}
+                {icon}
+                <span className="max-w-full truncate">{label}</span>
               </NavLink>
             </li>
           ))}
@@ -409,14 +388,8 @@ function BottomBar({ nav, navMonth, demo, hosted }: BottomBarProps) {
               aria-expanded={open}
               aria-current={inRest ? 'page' : undefined}
               onClick={() => setOpen(true)}
-              className={cn(
-                BAR_ITEM,
-                FOCUS,
-                'w-full cursor-pointer',
-                inRest ? 'font-semibold text-foreground' : 'font-medium text-ink-2',
-              )}
+              className={cn(BAR_ITEM, FOCUS, 'w-full cursor-pointer', inRest ? 'text-teal' : 'text-ink-soft')}
             >
-              {inRest && <RouteBand color="var(--foreground)" />}
               <Ellipsis size={18} strokeWidth={2} aria-hidden="true" />
               <span className="max-w-full truncate">{t('shell.nav.more')}</span>
             </button>
@@ -427,7 +400,7 @@ function BottomBar({ nav, navMonth, demo, hosted }: BottomBarProps) {
         <BottomSheet title={t('shell.nav.moreTitle')} onClose={() => setOpen(false)}>
           {(['money', 'data'] as const).map((group) => (
             <section key={group} className="flex flex-col gap-1.5">
-              <h3 className="font-heading text-[13px] font-bold tracking-[0.08em] text-muted-foreground uppercase">
+              <h3 className="text-[13px] font-bold text-ink-soft">
                 {GROUP_LABEL[group]}
               </h3>
               <ul className="grid grid-cols-2 gap-1.5">
@@ -437,12 +410,13 @@ function BottomBar({ nav, navMonth, demo, hosted }: BottomBarProps) {
                     <li key={to} className="flex min-w-0">
                       <NavLink
                         to={navHref(to, navMonth)}
+                        replace
                         onClick={() => setOpen(false)}
                         className={({ isActive }) =>
                           cn(
-                            'flex min-h-11 w-full min-w-0 items-center gap-3 rounded-md border border-border px-3 text-sm no-underline',
+                            'flex min-h-11 w-full min-w-0 items-center gap-3 rounded-tile px-3 text-[14.5px] no-underline transition-colors',
                             FOCUS,
-                            isActive ? 'bg-secondary font-semibold text-foreground' : 'font-medium text-ink-2',
+                            isActive ? 'bg-chip font-bold text-teal' : 'bg-ground font-medium text-ink hover:bg-chip',
                           )
                         }
                       >

@@ -50,14 +50,14 @@ export function CashBoxCard({ today, titled = false }: { today: string; titled?:
       className={cn(PANEL, 'flex min-w-0 flex-col gap-4 px-5 py-4')}
     >
       {titled ? (
-        <h1 className="text-[22px] font-bold tracking-tight sm:text-[26px]">{t('cashBox.title')}</h1>
+        <h1 className="text-[26px] font-black leading-[1.1] tracking-[-0.02em] text-ink sm:text-[30px]">{t('cashBox.title')}</h1>
       ) : (
         <h2 className={PANEL_TITLE}>{t('cashBox.title')}</h2>
       )}
       {box.isError && (
         <LoadError what={t('cashBox.load')} error={box.error} onRetry={() => box.refetch()} />
       )}
-      {box.isPending && <Skeleton className="h-24 rounded-xl" />}
+      {box.isPending && <Skeleton className="h-24 rounded-card" />}
       {box.isSuccess && <Contents box={box.data} today={today} />}
     </section>
   )
@@ -106,7 +106,7 @@ function Contents({ box, today }: { box: CashBox; today: string }) {
         <div
           key={item.currency}
           role="status"
-          className="flex flex-col gap-2 rounded-lg bg-up-soft px-3 py-2.5 text-[13px] text-up-ink"
+          className="flex flex-col gap-2 rounded-tile bg-over-soft px-3 py-2.5 text-[13px] text-over-ink"
         >
           <p data-testid="cash-box-negative">{isNegative(item)}</p>
           <div className="flex flex-wrap gap-2">
@@ -202,7 +202,7 @@ function LineRow({ line, onEdit }: { line: CashLine; onEdit: () => void }) {
               kind: LINE_LABELS[line.kind],
               day: shortDay(line.day),
             })}
-            className="inline-flex min-h-11 items-center rounded-md px-2 text-[13px] font-semibold text-primary hover:bg-muted/60"
+            className="inline-flex min-h-11 items-center rounded-full px-2 text-[13px] font-semibold text-primary hover:bg-chip"
           >
             {t('cashBox.open')}
           </Link>

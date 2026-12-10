@@ -14,20 +14,16 @@ export const loans = {
   'loans.section.empty.hint':
     'Crea uno con su número de préstamo: enlazo solos los pagos que lo mencionan (por ejemplo «AUT PAGO <número>»), desde cualquier cuenta.',
   'loans.section.loadWhat': 'tus préstamos',
-  'loans.list.group': 'Préstamos',
   'loans.list.open': 'Ver préstamo',
   'loans.list.openLabel': 'Ver el préstamo {name}',
   'loans.card.number': 'Préstamo ···{last}',
   'loans.card.rate': 'Tasa {rate} al año',
-  'loans.card.balance': 'Balance',
   'loans.card.owe': 'Debes',
   'loans.card.paidShare': 'Llevas {share} pagado de {amount}',
   'loans.card.finish': {
     one: 'Terminas en {month} · 1 cuota de {amount}',
     other: 'Terminas en {month} · {count} cuotas de {amount}',
   },
-  'loans.card.balanceHint': 'Lo que debes hoy, según el contrato, tus balances y los estados.',
-  'loans.card.progress': 'Pagado {share} del monto original',
   'loans.card.of': 'de {amount}',
   'loans.card.paid': 'Pagado',
   'loans.card.paidCount': {
@@ -41,7 +37,6 @@ export const loans = {
   'loans.card.interestMixed': '{total}: {statements} según los estados y {estimated} estimado',
   'loans.card.next': 'Próxima cuota',
   'loans.card.nextLine': '{amount} el {day}',
-  'loans.card.left': 'Faltan',
   'loans.card.remaining': {
     one: '1 cuota · termina en {month}',
     other: '{count} cuotas · termina en {month}',

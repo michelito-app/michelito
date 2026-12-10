@@ -84,9 +84,10 @@ def register(
             as_of=as_of,
             unions=marks.load_unions(conn),
         )
-        return recurring_view.with_plans(
+        planned_too = recurring_view.with_plans(
             found, installments_view.forecast(conn, movements, by_month, selected, as_of)
         )
+        return recurring_view.with_next_days(planned_too, today())
 
     def recurring_out(
         conn: sqlite3.Connection, movements: Sequence[Movement] | None = None

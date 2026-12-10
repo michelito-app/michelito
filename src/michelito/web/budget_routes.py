@@ -16,7 +16,15 @@ from typing import Annotated
 from fastapi import FastAPI, HTTPException, Query
 
 from michelito.analysis import accounts as account_data
-from michelito.analysis import budget, budget_store, catalog, changelog, rates, reserve_store
+from michelito.analysis import (
+    budget,
+    budget_store,
+    catalog,
+    changelog,
+    installment_store,
+    rates,
+    reserve_store,
+)
 from michelito.analysis import recurring_marks as marks
 from michelito.analysis.changelog_rules import cap_text
 from michelito.analysis.spending import Movement
@@ -41,6 +49,7 @@ def load_inputs(
     selected: frozenset[str] | None = None,
     *,
     with_marks: bool = False,
+    with_planned: bool = False,
 ) -> budget_view.Inputs:
     """What the budget and reserve views need, read from the database."""
     return budget_view.Inputs(
@@ -55,6 +64,7 @@ def load_inputs(
         marks=marks.load_for(conn, flow) if with_marks else {},
         unions=marks.load_unions(conn) if with_marks else {},
         dismissed=reserve_store.dismissed(conn) if with_marks else frozenset(),
+        planned=frozenset(installment_store.taken(conn)) if with_planned else frozenset(),
     )
 
 
@@ -82,8 +92,16 @@ def register(
         """The month's caps and spending by category (with the chosen accounts)."""
         with connection() as conn:
             infos = account_data.account_infos(conn)
-            inputs = load_inputs(conn, load_flow(conn), today(), parse_accounts(accounts, infos))
-        return BudgetOut.of(budget_view.budget_view(inputs, month_or_default(inputs, month)))
+            inputs = load_inputs(
+                conn,
+                load_flow(conn),
+                today(),
+                parse_accounts(accounts, infos),
+                with_marks=True,
+                with_planned=True,
+            )
+        chosen = month_or_default(inputs, month)
+        return BudgetOut.of(budget_view.budget_view(inputs, chosen, upcoming=True))
 
     @app.get("/api/budget/overview")
     def get_overview(month: OptionalMonth = None, accounts: AccountKeys = None) -> OverviewOut:

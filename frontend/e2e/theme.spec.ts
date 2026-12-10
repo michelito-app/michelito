@@ -1,6 +1,6 @@
 // Day or night on this device: the switch at the foot of the sidebar wins over the computer's own
 // setting, survives a reload without flashing the other theme, and the automatic choice hands it back.
-import { expect, test } from '@playwright/test'
+import { expect, test } from './fixtures'
 import { t } from './text'
 
 test.use({ colorScheme: 'dark' })
@@ -13,7 +13,7 @@ test('the theme switch overrides the system and is kept on this device', async (
 
   await theme.getByText(t('shell.theme.light'), { exact: true }).click()
   await expect(html).toHaveAttribute('data-theme', 'light')
-  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(243, 245, 246)')
+  await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(244, 247, 246)')
   await expect(theme.getByRole('radio', { name: t('shell.theme.light') })).toBeChecked()
 
   // Painted before the interface starts: the boot script, a same-origin file the CSP allows,
@@ -25,7 +25,7 @@ test('the theme switch overrides the system and is kept on this device', async (
   await expect(html).toHaveAttribute('data-theme', 'light')
   await page.unrouteAll()
   await page.reload()
-  await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute('content', '#f3f5f6')
+  await expect(page.locator('meta[name="theme-color"]').first()).toHaveAttribute('content', '#f4f7f6')
 
   await theme.getByText(t('shell.theme.system'), { exact: true }).click()
   await expect(html).toHaveAttribute('data-theme', 'dark')

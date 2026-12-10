@@ -151,9 +151,8 @@ export function UploadFlow({ demoUrl }: UploadFlowProps) {
         onDragLeave={() => setDragging(false)}
         onDrop={dropped}
         className={cn(
-          PANEL,
-          'flex flex-col items-center gap-3 border-dashed px-5 py-7 text-center',
-          dragging && 'border-primary bg-secondary',
+          'flex flex-col items-center gap-3 rounded-card border-2 border-dashed border-track bg-card px-5 py-7 text-center',
+          dragging && 'border-teal bg-chip',
         )}
       >
         <FileUp size={28} className="text-primary" aria-hidden="true" />
@@ -199,7 +198,7 @@ export function UploadFlow({ demoUrl }: UploadFlowProps) {
       )}
       {nothing && (
         <section role="status" className={cn(PANEL, 'flex flex-col gap-3 px-5 py-4')}>
-          <h2 className="text-[17px] font-[650] tracking-tight">{t('onboarding.result.none')}</h2>
+          <h2 className="text-[16px] font-extrabold text-ink">{t('onboarding.result.none')}</h2>
           <p className="text-sm text-ink-2">{t('onboarding.result.noneLead')}</p>
           <div className="flex flex-wrap gap-2">
             <Button className="h-11 px-4" onClick={() => input.current?.click()}>
@@ -209,7 +208,7 @@ export function UploadFlow({ demoUrl }: UploadFlowProps) {
               <a
                 href={demoUrl}
                 className={cn(
-                  'inline-flex min-h-11 items-center rounded-lg border border-border px-4 text-sm font-medium no-underline',
+                  'inline-flex min-h-11 items-center rounded-full bg-chip px-4 text-sm font-bold text-chip-ink no-underline hover:bg-track',
                   FOCUS,
                 )}
               >

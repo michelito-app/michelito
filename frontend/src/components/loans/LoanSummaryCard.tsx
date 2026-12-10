@@ -1,7 +1,7 @@
 import { ChevronRight } from 'lucide-react'
 import { useId } from 'react'
 import { Link } from 'react-router'
-import { FOCUS } from '@/components/summary/styles'
+import { FOCUS, PANEL } from '@/components/summary/styles'
 import { t } from '@/i18n'
 import type { Loan } from '@/lib/api'
 import { formatMoney } from '@/lib/links'
@@ -17,23 +17,23 @@ export function LoanSummaryCard({ loan }: { loan: Loan }) {
     <article
       data-testid="loan-summary"
       aria-labelledby={titleId}
-      className="flex flex-col gap-3 rounded-xl border border-border bg-card px-4 py-3.5"
+      className={cn(PANEL, 'flex flex-col gap-3 p-4')}
     >
       <header className="flex items-start justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-0.5">
-          <h3 id={titleId} className="text-[15px] font-bold break-words">
+          <h3 id={titleId} className="text-[16px] font-extrabold break-words text-ink">
             {loan.name}
           </h3>
-          <span className="text-[13px] text-muted-foreground tabular-nums">
+          <span className="text-[13px] text-ink-soft tabular-nums">
             {t('loans.card.rate', { rate: rateText(loan.rate_bp) })} ·{' '}
             {t('loans.card.of', { amount: formatMoney(loan.principal_cents, loan.currency) })}
           </span>
         </div>
-        <span className="text-base font-bold whitespace-nowrap tabular-nums">{balanceText(loan)}</span>
+        <span className="text-[16px] font-extrabold whitespace-nowrap text-ink tabular-nums">{balanceText(loan)}</span>
       </header>
-      <div aria-hidden="true" className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+      <div aria-hidden="true" className="h-2 w-full overflow-hidden rounded-full bg-track">
         <div
-          className="h-full origin-left rounded-full bg-primary transition-transform duration-300"
+          className="h-full origin-left rounded-full bg-teal transition-transform duration-300"
           style={{ transform: `scaleX(${share})` }}
         />
       </div>
@@ -43,7 +43,7 @@ export function LoanSummaryCard({ loan }: { loan: Loan }) {
           to={`/accounts?account=${loanAccountKey(loan.id)}`}
           aria-label={t('loans.list.openLabel', { name: loan.name })}
           className={cn(
-            '-mx-1 inline-flex min-h-11 items-center gap-1 rounded-[10px] px-1 text-[13px] font-semibold text-primary no-underline hover:bg-muted',
+            '-mx-1 inline-flex min-h-11 items-center gap-1 rounded-full px-1 text-[13px] font-bold text-teal no-underline hover:bg-chip',
             FOCUS,
           )}
         >

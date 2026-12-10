@@ -21,6 +21,11 @@ WINDOW_DAYS days before or after, whose implied rate is within ±RATE_TOLERANCE 
 official rate or that covers a good share (the smaller of the two in RD$ is at least
 SHARE_MIN of the larger). Neither is salary, a card payment, a transfer between my accounts
 or another link. Nothing is ever linked automatically.
+
+Pair (`pair_for`): the one counterpart the Review's unusual income proposes ("It may be your
+exchange of US$ 500 from …"): eligible, in the other currency and the opposite direction, at
+most PAIR_DAYS days away, at an implied rate within ±RATE_TOLERANCE of the month's official one;
+the closest rate first, then the closest day.
 """
 
 from __future__ import annotations
@@ -41,6 +46,7 @@ if TYPE_CHECKING:
     from michelito.analysis.spending import Movement
 
 WINDOW_DAYS = 30
+PAIR_DAYS = 5
 SUGGEST_MIN_DOP = Decimal(20_000)
 RATE_TOLERANCE = Decimal("0.05")
 SHARE_MIN = Decimal("0.5")
@@ -353,3 +359,33 @@ def _rank(
     close_rate = 0 if gap is not None and gap <= RATE_TOLERANCE else 1
     a, b = dop[move.fingerprint] or _ZERO, dop[other.fingerprint] or _ZERO
     return (close_rate, abs((move.day - other.day).days), abs(a - b), other.fingerprint)
+
+
+def pair_for(
+    target: Movement,
+    movements: Iterable[Movement],
+    links: Links,
+    banks: Collection[str],
+    rate_for_month: RateForMonth,
+) -> Movement | None:
+    """The counterpart that makes `target` look like one side of a currency exchange (see the
+    module's "Pair"), or None. `target` itself must be able to be a leg."""
+    if not is_eligible(target, links, banks):
+        return None
+    found = []
+    for other in movements:
+        days = abs((other.day - target.day).days)
+        if days > PAIR_DAYS or not _opposite(target, other):
+            continue
+        if not is_eligible(other, links, banks):
+            continue
+        gap = _rate_gap(target, other, rate_for_month)
+        if gap is not None and gap <= RATE_TOLERANCE:
+            found.append((gap, days, other.fingerprint, other))
+    return min(found)[3] if found else None
+
+
+def pair_rate(a: Movement, b: Movement) -> Decimal:
+    """RD$ per US$ implied by one leg in each currency (4 decimals)."""
+    dop_leg, usd_leg = (a, b) if a.currency == PESOS else (b, a)
+    return (abs(dop_leg.amount) / abs(usd_leg.amount)).quantize(_RATE, rounding=ROUND_HALF_EVEN)

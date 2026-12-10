@@ -28,7 +28,6 @@ import {
   splitFields,
   splitSettled,
   splitSummary,
-  totalsLines,
 } from './ledger'
 import type { BankName, Contact, Person } from './sharedApi'
 
@@ -163,19 +162,6 @@ describe('texts', () => {
     expect(groupSides([], [])).toEqual([])
   })
 
-  it('the home totals: RD$ first, one line per extra currency', () => {
-    expect(
-      totalsLines([
-        { currency: 'USD', owed_to_me_cents: 1_000, i_owe_cents: 0 },
-        { currency: 'DOP', owed_to_me_cents: 400_000, i_owe_cents: 50_000 },
-        { currency: 'EUR', owed_to_me_cents: 0, i_owe_cents: 0 },
-      ]),
-    ).toEqual([
-      t('shared.totals.line', { owed: 'RD$ 4,000', owe: 'RD$ 500' }),
-      t('shared.totals.line', { owed: 'US$ 10.00', owe: 'US$ 0.00' }),
-    ])
-  })
-
   it('timeline rows and the effect on the user', () => {
     const entry = { description: 'Cena', paid_by_name: 'Ana', paid_by_me: false, amount_cents: 500_000, currency: 'DOP' }
     expect(entryLine(entry)).toBe(
@@ -249,6 +235,9 @@ describe('payments and people', () => {
       group_count: 1,
       groups: [],
       total: null,
+      debt_since: null,
+      debt_group_id: null,
+      debt_group: null,
     })
     const { open, settled } = splitSettled([person(1, 100), person(2, 0), person(3, -5)])
     expect(open.map((p) => p.id)).toEqual([1, 3])

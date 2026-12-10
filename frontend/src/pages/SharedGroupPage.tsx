@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { LoadError } from '@/components/LoadError'
-import { AddExpenseButton } from '@/components/shared/AddExpenseButton'
+import { AddButton } from '@/components/calm/AddButton'
+import { HeaderControls } from '@/components/calm/HeaderControls'
+import { BUTTON_PRIMARY, BUTTON_QUIET, CARD, CARD_LINK, FOCUS, NOTE } from '@/components/calm/styles'
 import { AddExpenseSheet } from '@/components/shared/AddExpenseSheet'
 import { GroupMenu } from '@/components/shared/GroupMenu'
 import { GroupTimeline } from '@/components/shared/GroupTimeline'
@@ -11,7 +13,6 @@ import { TONE_CLASS } from '@/components/shared/styles'
 import { CoverPlanSheet } from '@/components/shared/CoverPlanSheet'
 import { PaymentSheet } from '@/components/shared/PaymentSheet'
 import { UnattributedSheet } from '@/components/shared/UnattributedSheet'
-import { FOCUS, PANEL } from '@/components/summary/styles'
 import { Skeleton } from '@/components/ui/skeleton'
 import { t } from '@/i18n'
 import { ApiError } from '@/lib/api'
@@ -55,8 +56,8 @@ export function SharedGroupPage() {
     return (
       <div aria-busy="true" aria-label={t('shared.loading')} className="flex flex-col gap-5">
         <BackButton fallback="/shared?view=groups" />
-        <Skeleton className="h-24 rounded-2xl" />
-        <Skeleton className="h-64 rounded-2xl" />
+        <Skeleton className="h-24 rounded-card" />
+        <Skeleton className="h-64 rounded-card" />
       </div>
     )
   }
@@ -66,7 +67,7 @@ export function SharedGroupPage() {
       <div className="flex flex-col gap-4">
         <BackButton fallback="/shared?view=groups" />
         {missing ? (
-          <p className={cn(PANEL, 'px-6 py-10 text-center text-sm')}>{t('shared.group.notFound')}</p>
+          <p className={cn(CARD, 'px-6 py-10 text-center text-[15px] text-ink-soft')}>{t('shared.group.notFound')}</p>
         ) : (
           <LoadError what={t('shared.load')} error={query.error} onRetry={() => query.refetch()} />
         )}
@@ -83,7 +84,10 @@ export function SharedGroupPage() {
       : null
 
   return (
-    <div className="flex min-w-0 flex-col gap-5 max-md:pb-16">
+    <div className="flex min-w-0 flex-col gap-5">
+      <HeaderControls>
+        <AddButton label={t('shared.addExpense')} onClick={() => setOpen({ kind: 'add' })} />
+      </HeaderControls>
       <div className="flex flex-col gap-1">
         <div className="flex items-center justify-between gap-2">
           <BackButton fallback="/shared?view=groups" />
@@ -92,13 +96,8 @@ export function SharedGroupPage() {
             onClick={() => setOpen({ kind: 'menu' })}
           />
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <PageTitle key={group.id}>{group.name}</PageTitle>
-          <AddExpenseButton onClick={() => setOpen({ kind: 'add' })} />
-        </div>
-        {group.archived && (
-          <p className="text-[13px] text-muted-foreground">{t('shared.group.archivedNote')}</p>
-        )}
+        <PageTitle key={group.id}>{group.name}</PageTitle>
+        {group.archived && <p className={NOTE}>{t('shared.group.archivedNote')}</p>}
         <GroupTagLink groupId={group.id} />
       </div>
 
@@ -111,18 +110,15 @@ export function SharedGroupPage() {
       {group.unattributed.length > 0 && (
         <div
           data-testid="unattributed-band"
-          className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-up/40 bg-up-soft px-3.5 py-1.5 text-sm text-up-ink"
+          className={cn(CARD, 'flex items-center justify-between gap-3 py-1.5 pr-2 pl-4 text-[14.5px]')}
         >
-          <span className="min-w-0 font-semibold">
+          <span className="min-w-0 font-bold text-watch-ink">
             {t('shared.unattributed.band', { count: group.unattributed.length })}
           </span>
           <button
             type="button"
             onClick={() => setOpen({ kind: 'unattributed' })}
-            className={cn(
-              'inline-flex min-h-11 shrink-0 items-center rounded-xl px-3 font-semibold text-primary hover:bg-card/60',
-              FOCUS,
-            )}
+            className={BUTTON_QUIET}
           >
             {t('shared.unattributed.assign')}
           </button>
@@ -164,14 +160,14 @@ function Balance({ group, onPay }: { group: Group; onPay: (person: number | null
   const parts = groupSides(group.owed_to_me, group.i_owe)
   const tone = balanceTone(parts)
   return (
-    <section aria-label={t('shared.totals.label')} className={cn(PANEL, 'flex flex-col gap-3 px-4 py-4 sm:px-5')}>
+    <section aria-label={t('shared.totals.label')} className={cn(CARD, 'flex flex-col gap-3 p-4')}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 flex-col gap-0.5">
-          <p data-testid="group-sentence" className={cn('text-[17px] font-bold', TONE_CLASS[tone])}>
+          <p data-testid="group-sentence" className={cn('text-[17px] font-extrabold tabular-nums', TONE_CLASS[tone])}>
             {groupSentence(parts)}
           </p>
           {group.total && (
-            <p data-testid="group-total" className="text-[13px] font-medium text-muted-foreground">
+            <p data-testid="group-total" className={NOTE}>
               {approxText(group.total)}
             </p>
           )}
@@ -181,24 +177,21 @@ function Balance({ group, onPay }: { group: Group; onPay: (person: number | null
             type="button"
             aria-haspopup="dialog"
             onClick={() => onPay(null)}
-            className={cn(
-              'inline-flex min-h-11 shrink-0 items-center rounded-xl border border-border bg-card px-4 text-sm font-semibold text-ink-2 hover:bg-muted',
-              FOCUS,
-            )}
+            className={BUTTON_PRIMARY}
           >
             {t('shared.group.recordPayment')}
           </button>
         )}
       </div>
       {group.excess.length > 0 && (
-        <p className="text-[13px] text-muted-foreground">
+        <p className={NOTE}>
           {t('shared.group.excess', { amount: moneyList(group.excess) })}
         </p>
       )}
       {others.length > 0 && (
         <ul
           aria-label={t('shared.group.cards')}
-          className="-mx-4 flex snap-x gap-2 overflow-x-auto px-4 pb-1 sm:-mx-5 sm:px-5"
+          className="-mx-4 flex snap-x gap-2 overflow-x-auto px-4 pb-1"
         >
           {others.map((member) => {
             const balance = memberBalanceText(member)
@@ -211,19 +204,19 @@ function Balance({ group, onPay }: { group: Group; onPay: (person: number | null
                   aria-label={t('shared.group.cardLabel', { name: member.name, balance })}
                   onClick={() => onPay(member.id)}
                   className={cn(
-                    'flex min-h-11 w-40 flex-col items-start gap-1 rounded-xl border border-border bg-card px-3 py-2.5 text-left hover:bg-muted',
+                    'flex min-h-11 w-40 flex-col items-start gap-1 rounded-tile bg-ground px-3 py-2.5 text-left transition-colors hover:bg-chip',
                     FOCUS,
                   )}
                 >
                   <span className="flex w-full min-w-0 items-center gap-2">
                     <Avatar name={member.name} />
-                    <span className="min-w-0 truncate text-sm font-semibold">{member.name}</span>
+                    <span className="min-w-0 truncate text-[14.5px] font-bold">{member.name}</span>
                   </span>
-                  <span className={cn('text-[13px] font-semibold', TONE_CLASS[balanceTone(member.balance)])}>
+                  <span className={cn('text-[13px] font-bold tabular-nums', TONE_CLASS[balanceTone(member.balance)])}>
                     {member.written_off ? t('shared.person.writtenOff') : balance}
                   </span>
                   {total && !member.written_off && (
-                    <span className="text-[12px] text-muted-foreground">{total}</span>
+                    <span className="text-[12px] text-ink-soft tabular-nums">{total}</span>
                   )}
                 </button>
               </li>
@@ -250,19 +243,16 @@ function CoverNotice({ group, cover, onYes }: CoverNoticeProps) {
     <section
       aria-label={t('shared.cover.title')}
       data-testid="cover-notice"
-      className="flex flex-col gap-2 rounded-xl border border-dashed border-up/40 bg-up-soft px-3.5 py-3 text-sm text-up-ink"
+      className={cn(CARD, 'flex flex-col gap-3 p-4 text-[15px]')}
     >
-      <p className="min-w-0 font-semibold break-words">{cover.text}</p>
+      <p className="min-w-0 font-bold break-words text-ink">{cover.text}</p>
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
           aria-haspopup="dialog"
           aria-label={t('shared.cover.yesLabel', { name: cover.payer_name })}
           onClick={onYes}
-          className={cn(
-            'inline-flex min-h-11 items-center rounded-xl bg-primary px-4 font-semibold text-primary-foreground hover:bg-primary/85',
-            FOCUS,
-          )}
+          className={BUTTON_PRIMARY}
         >
           {t('shared.cover.yes')}
         </button>
@@ -271,10 +261,7 @@ function CoverNotice({ group, cover, onYes }: CoverNoticeProps) {
           aria-label={t('shared.cover.noLabel', { name: cover.payer_name })}
           disabled={write.isPending}
           onClick={() => write.mutate(() => ledger.dismissCovers(group.id, cover.payment_ids))}
-          className={cn(
-            'inline-flex min-h-11 items-center rounded-xl border border-border bg-card px-4 font-semibold text-ink-2 hover:bg-muted',
-            FOCUS,
-          )}
+          className={BUTTON_QUIET}
         >
           {t('shared.cover.no')}
         </button>
@@ -289,7 +276,7 @@ function GroupTagLink({ groupId }: { groupId: number }) {
   const tag = tags.data?.find((found) => found.group_id === groupId)
   if (!tag) return null
   return (
-    <Link to={`/tags/${tag.id}`} className="text-[13px] font-medium text-primary underline-offset-4 hover:underline">
+    <Link to={`/tags/${tag.id}`} className={cn(CARD_LINK, '-ml-2 self-start')}>
       {t('tags.page.title')} · {tag.name}
     </Link>
   )

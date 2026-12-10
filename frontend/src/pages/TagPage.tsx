@@ -21,6 +21,7 @@ import {
 import { type Tag, type TagMember, type TagVia, canRemove, spanLabel, targetNote } from '@/lib/tags'
 import { cn } from '@/lib/utils'
 import { TagTotals } from './TagsPage'
+import { PAGE_TITLE, SECTION_TITLE } from '@/components/ui/surfaces'
 
 const VIA_LABEL: Record<TagVia, string> = {
   manual: '',
@@ -35,7 +36,7 @@ const VIA_LABEL: Record<TagVia, string> = {
 export function TagPage() {
   const { id = '' } = useParams()
   const tag = useTag(Number(id), id !== '')
-  if (tag.isPending) return <Skeleton aria-label={t('tags.detail.loading')} className="h-64 max-w-[960px] rounded-xl" />
+  if (tag.isPending) return <Skeleton aria-label={t('tags.detail.loading')} className="h-64 max-w-[960px] rounded-card" />
   if (tag.error) {
     return <LoadError what={t('tags.detail.loadWhat')} error={tag.error} onRetry={() => void tag.refetch()} />
   }
@@ -56,7 +57,7 @@ function TagView({ tag }: { tag: Tag }) {
       <Members tag={tag} />
       {tag.by_category.length > 0 && (
         <section aria-label={t('tags.detail.byCategory')} className="flex flex-col gap-2">
-          <h2 className="text-lg font-bold tracking-tight">{t('tags.detail.byCategory')}</h2>
+          <h2 className={SECTION_TITLE}>{t('tags.detail.byCategory')}</h2>
           <ul className={cn(PANEL, 'flex flex-col px-5 py-3 text-[13px]')}>
             {tag.by_category.map((row) => (
               <li key={row.category} className="flex justify-between py-1">
@@ -85,7 +86,7 @@ function TagHeader({ tag }: { tag: Tag }) {
         }}
       >
         <Input value={name} maxLength={80} onChange={(event) => setName(event.target.value)} className="h-11 max-w-md" />
-        <Button type="submit" disabled={name.trim() === '' || rename.isPending} className="h-11 rounded-xl">
+        <Button type="submit" disabled={name.trim() === '' || rename.isPending} className="h-11 rounded-full">
           {t('tags.action.rename')}
         </Button>
         {rename.error && (
@@ -98,12 +99,12 @@ function TagHeader({ tag }: { tag: Tag }) {
   }
   return (
     <header className="flex flex-wrap items-center gap-3">
-      <h1 className="flex items-center gap-2 text-[26px] font-bold tracking-[-0.02em] sm:text-[30px]">
+      <h1 className={cn(PAGE_TITLE, 'flex items-center gap-2')}>
         {tag.group_id !== null && <Users size={22} aria-label={t('tags.list.group')} />}
         {tag.name}
       </h1>
       {tag.group_id === null ? (
-        <Button type="button" variant="outline" onClick={() => setEditing(true)} className="h-9 rounded-lg">
+        <Button type="button" variant="secondary" onClick={() => setEditing(true)} className="h-9 rounded-full">
           {t('tags.action.rename')}
         </Button>
       ) : (
@@ -129,21 +130,21 @@ function TagActions({ tag, onAdd }: { tag: Tag; onAdd: () => void }) {
   }
   return (
     <div className="flex flex-wrap gap-2">
-      <Button type="button" onClick={onAdd} className="h-11 gap-1.5 rounded-xl px-4">
+      <Button type="button" onClick={onAdd} className="h-11 gap-1.5 rounded-full px-4">
         <Plus size={16} aria-hidden="true" />
         {t('tags.action.add')}
       </Button>
       <Button
         type="button"
-        variant="outline"
+        variant="secondary"
         disabled={tag.count === 0 || oneOff.isPending}
         onClick={markAll}
-        className="h-11 rounded-xl"
+        className="h-11 rounded-full"
       >
         {t('tags.action.oneOff')}
       </Button>
       {tag.group_id === null && (
-        <Button type="button" variant="ghost" onClick={deleteTag} className="h-11 rounded-xl text-destructive">
+        <Button type="button" variant="ghost" onClick={deleteTag} className="h-11 rounded-full text-destructive">
           {t('tags.action.delete')}
         </Button>
       )}
@@ -163,7 +164,7 @@ function Members({ tag }: { tag: Tag }) {
   }
   return (
     <section aria-label={t('tags.detail.members')} className="flex flex-col gap-2">
-      <h2 className="text-lg font-bold tracking-tight">{t('tags.detail.members')}</h2>
+      <h2 className={SECTION_TITLE}>{t('tags.detail.members')}</h2>
       <ul className={cn(PANEL, 'flex flex-col px-5 py-2')}>
         {tag.members.map((member) => (
           <MemberRow
@@ -183,7 +184,7 @@ function MemberRow({ member, onRemove }: { member: TagMember; onRemove: () => vo
       <span className="w-14 shrink-0 text-muted-foreground tabular-nums">{shortDay(member.day)}</span>
       <span className="min-w-0 flex-1 truncate">
         {member.description}
-        {member.derived && <span className="ml-2 text-[11px] text-muted-foreground">{VIA_LABEL[member.via]}</span>}
+        {member.derived && <span className="ml-2 text-[12px] text-muted-foreground">{VIA_LABEL[member.via]}</span>}
       </span>
       <span className="hidden text-muted-foreground sm:inline">{member.category}</span>
       <span className={cn('tabular-nums', !member.counted && 'text-muted-foreground line-through')}>
@@ -213,7 +214,7 @@ function Targets({ tag }: { tag: Tag }) {
   if (tag.targets.length === 0) return null
   return (
     <section aria-label={t('tags.target.title')} className="flex flex-col gap-2">
-      <h2 className="text-lg font-bold tracking-tight">{t('tags.target.title')}</h2>
+      <h2 className={SECTION_TITLE}>{t('tags.target.title')}</h2>
       <ul className={cn(PANEL, 'flex flex-col px-5 py-2')}>
         {tag.targets.map((item) => (
           <li

@@ -25,6 +25,7 @@ import {
 import { needsStepUp } from '@/lib/hosted'
 import { SUPPORTED_BANKS, type SupportedBank, bankName } from '@/lib/onboarding'
 import { cn } from '@/lib/utils'
+import { SECTION_TITLE } from '@/components/ui/surfaces'
 
 type Action = () => Promise<void>
 
@@ -52,7 +53,7 @@ export function ForwardingSettings({ email }: { email: string }) {
   return (
     <section id="automate" aria-labelledby="settings-automate" className="flex scroll-mt-20 flex-col gap-4">
       <div className="flex flex-col gap-1">
-        <h2 id="settings-automate" className="text-lg font-semibold">
+        <h2 id="settings-automate" className={SECTION_TITLE}>
           {t('forwarding.title')}
         </h2>
         <p className="text-sm text-muted-foreground">{t('forwarding.lead')}</p>
@@ -119,11 +120,11 @@ function AddressPanel({ data, run }: { data: Forwarding; run: (action: Action) =
           </p>
           <p className="text-[13px] text-muted-foreground">{t('forwarding.address.private')}</p>
           <div className="flex flex-col gap-2 sm:flex-row">
-            <Button variant="outline" className="h-11 px-4" onClick={() => void copy(data.address ?? '')}>
+            <Button variant="secondary" className="h-11 px-4" onClick={() => void copy(data.address ?? '')}>
               <Copy size={16} aria-hidden="true" />
               {copied ? t('forwarding.address.copied') : t('forwarding.address.copy')}
             </Button>
-            <Button variant="outline" className="h-11 px-4" onClick={() => void run(async () => void (await rotateAddress()))}>
+            <Button variant="secondary" className="h-11 px-4" onClick={() => void run(async () => void (await rotateAddress()))}>
               <RefreshCw size={16} aria-hidden="true" />
               {t('forwarding.address.rotate')}
             </Button>
@@ -158,7 +159,7 @@ function ConfirmationPanel({
   const id = useId()
   const link = safeGmailLink(confirmation.link)
   return (
-    <section aria-labelledby={id} className={cn(PANEL, 'flex flex-col gap-3 border-primary/40 px-5 py-4')}>
+    <section aria-labelledby={id} className={cn(PANEL, 'flex flex-col gap-3 px-4 py-4 sm:px-5')}>
       <h3 id={id} className={PANEL_TITLE}>
         {t('forwarding.confirmation.title')}
       </h3>
@@ -179,7 +180,7 @@ function ConfirmationPanel({
             href={link}
             target="_blank"
             rel="noopener noreferrer"
-            className={cn('inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-semibold text-primary hover:bg-muted', FOCUS)}
+            className={cn('inline-flex min-h-11 items-center rounded-full px-3 text-sm font-semibold text-primary hover:bg-chip', FOCUS)}
           >
             {t('forwarding.confirmation.link')}
           </a>

@@ -69,6 +69,11 @@ export interface Person {
   group_count: number
   groups: PersonGroup[]
   total: Approx | null // with a balance in two currencies
+  // How old the balance is: the day its oldest unsettled part started (payments settle the oldest
+  // claims first) and the group it comes from; null when settled.
+  debt_since: string | null
+  debt_group_id: number | null
+  debt_group: string | null
 }
 
 export interface GroupRow {
@@ -96,6 +101,17 @@ export interface SharedHome {
   groups: GroupRow[]
   review_people: boolean // "Review your people" (once, after the migration)
   suggestions: LinkedTx[] // "these dinners look shared", only without groups
+  payments: PaymentSuggestion[] // deposits that look like a payment from someone who owes
+}
+
+/** "Is this deposit a payment from Luis?": the same credits To review asks about
+ * ("possible_payment"); `payment_id`: an unlinked payment it would reconcile instead. */
+export interface PaymentSuggestion extends LinkedTx {
+  contact_id: number
+  contact_name: string
+  group_id: number
+  group_name: string
+  payment_id: number | null
 }
 
 export interface Member {

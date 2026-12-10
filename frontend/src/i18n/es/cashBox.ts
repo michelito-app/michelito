@@ -128,7 +128,6 @@ export const cashBox = {
   'cashBox.schedule.deleteYes': 'Sí, borrar',
   'cashBox.schedule.amountNote': 'Un monto nuevo vale desde el próximo; los anteriores no cambian.',
   'cashBox.upcoming': 'Próximo: {concept} · {amount} · {day}',
-  'cashBox.upcomingLabel': 'Próximo en efectivo',
   'cashBox.review.payment': '¿Pagaste {concept}?',
   'cashBox.review.collection': '¿Recibiste {concept}?',
   'cashBox.review.lapsed': 'Pasó una semana sin confirmar: no cuenta como ingreso hasta que llegue.',

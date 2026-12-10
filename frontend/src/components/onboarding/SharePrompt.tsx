@@ -36,7 +36,7 @@ export function SharePrompt({ token, files, onImported, onDone }: SharePromptPro
 
   return (
     <section aria-labelledby={id} className={cn(PANEL, 'flex flex-col gap-3 px-5 py-4')}>
-      <h2 id={id} className="text-[17px] font-[650] tracking-tight">
+      <h2 id={id} className="text-[16px] font-extrabold text-ink">
         {t('onboarding.share.title', { count: files.length })}
       </h2>
       <p className="text-sm text-ink-2">{t('onboarding.share.lead')}</p>
@@ -54,7 +54,7 @@ export function SharePrompt({ token, files, onImported, onDone }: SharePromptPro
         <Button className="h-11 px-5" disabled={busy} onClick={() => void act(true)}>
           {t('onboarding.share.import')}
         </Button>
-        <Button variant="outline" className="h-11 px-5" disabled={busy} onClick={() => void act(false)}>
+        <Button variant="secondary" className="h-11 px-5" disabled={busy} onClick={() => void act(false)}>
           {t('onboarding.share.discard')}
         </Button>
       </div>

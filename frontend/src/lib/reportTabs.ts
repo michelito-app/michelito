@@ -6,7 +6,8 @@ import { t } from '@/i18n'
 import { hrefWithSelection, type Selection, selectionParam, transactionsHref, withAccounts } from './accountFilter'
 import { type MonthOption, request } from './api'
 import { type Against, type Delta, spendingDelta } from './delta'
-import { monthName, monthPhrase } from './months'
+import { formatDop, unbreakableDop } from './money'
+import { monthName, monthPhrase, monthShortName } from './months'
 import { FRESH_MS } from './queries'
 
 export const TABS = ['compare', 'trends', 'breakdown', 'worth'] as const
@@ -207,9 +208,84 @@ export function changesHeadline(changes: Changes): string {
   return changes.finished ? t('reports.changes.sameWhole', names) : t('reports.changes.same', names)
 }
 
-/** How far both sides count: whole months, or up to the same day. */
-export function againstNote(changes: Pick<Changes, 'finished' | 'through_day'>): string {
-  return changes.finished
-    ? t('reports.changes.whole')
-    : t('reports.changes.toDay', { day: changes.through_day })
+/** A status pill's tone (DESIGN.md "Category row"): over for a large rise, watch for a moderate
+ * one, good for a drop, neutral for about the same. */
+export type ChangeTone = 'good' | 'watch' | 'over' | 'neutral'
+
+/** A rise of at least this share of the reference (or from nothing) is a large one. */
+export const LARGE_RISE_PERCENT = 50
+
+export function changeTone(delta: Delta): ChangeTone {
+  if (delta.direction === 'same') return 'neutral'
+  if (delta.direction === 'down') return 'good'
+  return delta.percent === null || delta.percent >= LARGE_RISE_PERCENT ? 'over' : 'watch'
+}
+
+/** A row's or a mover's share of the whole difference that names it as the cause. */
+export const DRIVER_SHARE = 0.6
+
+/** The line under the headline: by how much, how far both sides count and, when one category
+ * explains most of it, which. "RD$ 2,842 more by day 20, without one-off expenses. Almost all of
+ * it comes from Restaurants." */
+export function changesSub(changes: Changes, moved: readonly ChangeRow[]): string {
+  const delta = spendingDelta(changes.current_cents, changes.reference_cents)
+  const when = changes.finished
+    ? t('reports.changes.when.whole')
+    : t('reports.changes.when.day', { day: changes.through_day })
+  const amount = formatDop(Math.abs(delta.cents))
+  const head =
+    delta.direction === 'up'
+      ? t('reports.changes.subMore', { amount, when })
+      : delta.direction === 'down'
+        ? t('reports.changes.subLess', { amount, when })
+        : t('reports.changes.subSame', { when })
+  const top = moved[0]
+  const drives =
+    top !== undefined &&
+    delta.direction !== 'same' &&
+    top.delta.direction === delta.direction &&
+    Math.abs(top.delta.cents) >= Math.abs(delta.cents) * DRIVER_SHARE
+  const text = drives ? `${head} ${t('reports.changes.driver', { category: top.category })}` : head
+  return unbreakableDop(text)
+}
+
+function capitalizedMonth(month: string, year?: string): string {
+  const name = capitalized(monthName(month))
+  return year && month.slice(0, 4) !== year ? `${name} ${month.slice(0, 4)}` : name
+}
+
+/** The two bars' labels: the month and what it is compared with ("Febrero", "Enero",
+ * "Promedio", "Febrero 2025"). */
+export function barLabels(changes: Pick<Changes, 'month' | 'reference' | 'reference_months'>): {
+  current: string
+  reference: string
+} {
+  const year = changes.month.slice(0, 4)
+  const other = changes.reference_months[0]
+  const reference =
+    changes.reference === 'average'
+      ? t('reports.changes.averageLabel')
+      : other === undefined
+        ? t('reports.changes.name.none')
+        : capitalizedMonth(other, year)
+  return { current: capitalizedMonth(changes.month), reference }
+}
+
+/** A row's two thin bars: the short month ("feb") and the reference ("ene", "prom.", "feb 25"). */
+export function rowBarLabels(changes: Pick<Changes, 'month' | 'reference' | 'reference_months'>): {
+  current: string
+  reference: string
+} {
+  const other = changes.reference_months[0]
+  const short = (month: string) =>
+    month.slice(0, 4) === changes.month.slice(0, 4)
+      ? monthShortName(month)
+      : `${monthShortName(month)} ${month.slice(2, 4)}`
+  const reference =
+    changes.reference === 'average'
+      ? t('reports.changes.averageShort')
+      : other === undefined
+        ? '—'
+        : short(other)
+  return { current: monthShortName(changes.month), reference }
 }

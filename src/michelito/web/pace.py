@@ -80,6 +80,9 @@ class Pace:
     average_months: int = 0
     # Every category with spending in either month, the largest change first.
     categories: tuple[CategoryPace, ...] = ()
+    # Last month is on record from its first days (`_whole`) and has expenses: only then is its
+    # total something to measure this month against.
+    previous_whole: bool = False
 
 
 def previous_month(month: str) -> str:
@@ -158,6 +161,7 @@ def build_pace(
         average_same_day=sum(averaged, _ZERO) / len(averaged) if averaged else None,
         average_months=len(averaged),
         categories=_categories(now, counted, then, same_day),
+        previous_whole=before >= first and _whole(before, covered),
     )
 
 

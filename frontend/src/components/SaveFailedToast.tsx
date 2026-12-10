@@ -48,7 +48,7 @@ export function SaveFailedToast() {
       data-testid="save-failed"
       // Keeps the page from reloading for a new build while this is waiting (lib/serviceWorker).
       data-unsaved=""
-      className="fixed inset-x-3 bottom-[calc(var(--bottom-bar)+env(safe-area-inset-bottom)+0.75rem)] z-40 mx-auto flex max-w-md items-center gap-3 rounded-2xl bg-foreground py-2.5 pr-2 pl-4 text-background shadow-[0_6px_20px_rgba(27,29,33,0.22)] md:bottom-6"
+      className="fixed inset-x-3 bottom-[calc(var(--bottom-bar)+env(safe-area-inset-bottom)+0.75rem)] z-40 mx-auto flex max-w-md items-center gap-3 rounded-card bg-ink py-2.5 pr-2 pl-4 text-ground shadow-[0_24px_64px_-16px_rgba(6,18,16,0.4)] md:bottom-6"
     >
       <div className="flex min-w-0 flex-1 flex-col">
         <p className="text-sm font-semibold">
@@ -61,7 +61,7 @@ export function SaveFailedToast() {
       {failed.unsent && (
         <Button
           variant="secondary"
-          className="h-11 shrink-0 rounded-xl px-4 text-sm font-semibold"
+          className="h-11 shrink-0 rounded-full px-4 text-sm font-semibold"
           onClick={retry}
         >
           {t('common.retry')}
@@ -70,7 +70,7 @@ export function SaveFailedToast() {
       <button
         type="button"
         aria-label={t('common.offline.dismiss')}
-        className={cn('flex size-11 shrink-0 items-center justify-center rounded-xl', FOCUS)}
+        className={cn('flex size-11 shrink-0 items-center justify-center rounded-full', FOCUS)}
         onClick={() => setFailed(null)}
       >
         <X size={18} aria-hidden="true" />
