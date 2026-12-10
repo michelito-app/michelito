@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { t } from '@/i18n'
 import type { InstallmentPlan } from '@/lib/api'
 import { installmentKeys } from '@/lib/installmentQueries'
+import { tagKeys } from '@/lib/tagQueries'
 import { EditPlanSheet } from './EditPlanSheet'
 import { button, click, field, fill, flush, planOf, render, type Rendered, sentBody, stubWrites } from './testing'
 
@@ -28,6 +29,7 @@ function sheet(plan: InstallmentPlan = LINKED) {
   shown = render(createElement(EditPlanSheet, { plan, onClose }), [
     [installmentKeys.people, PEOPLE],
     [installmentKeys.charges(plan.id), []],
+    [tagKeys.all, []],
   ])
   return { container: shown.container, onClose }
 }

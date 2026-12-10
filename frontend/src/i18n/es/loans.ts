@@ -3,18 +3,12 @@ import type { Catalog } from '../index'
 
 export const loans = {
   'loans.row.tag': 'préstamo · {name}',
-  'loans.page.title': 'Deudas',
-  'loans.page.subtitle':
-    'Tus préstamos y tus compras en cuotas: cuánto has pagado, cuánto falta y cuándo terminan.',
   'loans.page.loading': 'Cargando tus deudas',
-  'loans.section.loans': 'Préstamos',
-  'loans.section.plans': 'Planes de cuotas',
   'loans.section.new': 'Nuevo préstamo',
   'loans.section.empty.title': 'Aún no tienes préstamos',
   'loans.section.empty.hint':
     'Crea uno con su número de préstamo: enlazo solos los pagos que lo mencionan (por ejemplo «AUT PAGO <número>»), desde cualquier cuenta.',
   'loans.section.loadWhat': 'tus préstamos',
-  'loans.list.open': 'Ver préstamo',
   'loans.list.openLabel': 'Ver el préstamo {name}',
   'loans.card.number': 'Préstamo ···{last}',
   'loans.card.rate': 'Tasa {rate} al año',
@@ -24,7 +18,6 @@ export const loans = {
     one: 'Terminas en {month} · 1 cuota de {amount}',
     other: 'Terminas en {month} · {count} cuotas de {amount}',
   },
-  'loans.card.of': 'de {amount}',
   'loans.card.paid': 'Pagado',
   'loans.card.paidCount': {
     one: '1 pago enlazado',

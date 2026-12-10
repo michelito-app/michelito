@@ -174,7 +174,7 @@ Michelito is a quiet companion that tells you how the month is going in a senten
 
 The references are calm, mainstream finance apps (Monarch Money first, with YNAB's status pills and Quicken Simplifi's "what is left" and "what is coming"). What makes it Michelito's own is the voice, the honest comparison with last month, and the existing logo, which is kept as it is.
 
-Status: the whole app follows this system. The shell and the eight main screens (Summary, Transactions, Budget, Reports, Accounts, Shared, Recurring, Review) have the calm layout; every other screen uses its tokens, type and cards with its earlier layout. Installments and Investments have drawn comps that are not approved yet. Do not bring back the previous look anywhere.
+Status: the whole app follows this system. The shell and ten screens (Summary, Transactions, Budget, Reports, Accounts, Shared, Recurring, Review, Installments, Investments) have the calm layout; every other screen uses its tokens, type and cards with its earlier layout. Do not bring back the previous look anywhere.
 
 **Key Characteristics:**
 - One sentence leads each main screen, set in Lato 900 at headline size, in sentence case.

@@ -19,6 +19,7 @@ import { Field, FormAlert, NumberInput } from './formParts'
 import { OwnerField } from './OwnerField'
 import { PlanCharges } from './PlanCharges'
 import { INPUT } from '@/components/ui/surfaces'
+import { PlanTagging } from '@/components/tags/PlanTagging'
 
 interface EditPlanSheetProps {
   plan: InstallmentPlan
@@ -26,7 +27,7 @@ interface EditPlanSheetProps {
 }
 
 /** "Edit plan": its name, number of installments and owner; its charges (remove one, add
- * one); and "Delete plan". */
+ * one); "Add to a tag"; and "Delete plan". */
 export function EditPlanSheet({ plan, onClose }: EditPlanSheetProps) {
   const people = useInstallmentPeople()
   return (
@@ -43,6 +44,7 @@ export function EditPlanSheet({ plan, onClose }: EditPlanSheetProps) {
         <>
           <DetailsForm plan={plan} people={people.data} onSaved={onClose} />
           <PlanCharges plan={plan} />
+          <PlanTagging planId={plan.id} />
           <DeletePlan plan={plan} onDeleted={onClose} />
         </>
       )}

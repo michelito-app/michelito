@@ -5,11 +5,13 @@ import { request } from './api'
 import { FRESH_MS, queryKeys } from './queries'
 import { seenBody, type Since, type Today } from './today'
 
-/** Under the Summary's key, like the pace: whatever refreshes the Summary refreshes this too. */
+/** Under the Summary's key, like the pace: whatever refreshes the Summary refreshes this too.
+ * An empty `month` asks for the server's own month (for a screen that only needs its today). */
 export function todayOptions(month: string, selection: Selection) {
+  const path = month === '' ? '/api/today' : `/api/today?month=${encodeURIComponent(month)}`
   return queryOptions({
     queryKey: ['summary', 'today', month, selectionParam(selection) ?? 'all'] as const,
-    queryFn: () => request<Today>(withAccounts(`/api/today?month=${encodeURIComponent(month)}`, selection)),
+    queryFn: () => request<Today>(withAccounts(path, selection)),
     staleTime: FRESH_MS,
   })
 }

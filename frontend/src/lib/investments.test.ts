@@ -1,14 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { t } from '@/i18n'
-import type { Investment, InvestmentEntry, InvestmentList, Tx } from './api'
+import type { Investment, InvestmentEntry, Tx } from './api'
 import {
   chipCounts,
   entryRole,
   excessWarning,
   filterInvestments,
   investedNote,
-  investmentFigures,
-  investmentMeta,
   investmentParams,
   investmentStats,
   noneText,
@@ -27,7 +25,6 @@ import {
   ROLE_LABELS,
   showInvestment,
 } from './links'
-import { dateRange } from './months'
 
 function entry(overrides: Partial<InvestmentEntry> = {}): InvestmentEntry {
   return {
@@ -154,21 +151,14 @@ describe('texts', () => {
       returns: 'RD$ 19,000',
       rate: '12.5 %',
     })
+    // A written-off one: what is left is lost, not still to come back.
+    const lost = investmentStats(investment({ status: 'written_off', written_off: true }))
+    expect(lost.find((s) => s.key === 'pending')?.label).toBe(t('investments.stat.lost'))
+    expect(investmentStats(investment()).find((s) => s.key === 'pending')?.label).toBe(
+      t('investments.stat.pending'),
+    )
     expect(rateText(null)).toBe('—')
     expect(rateText(0)).toBe('0.0 %')
-  })
-
-  it('the dates line says with whom, since when and the last payment', () => {
-    const last = t('investments.meta.lastCredit', { day: dateRange('2025-12-29', '2025-12-29') })
-    expect(investmentMeta(investment())).toBe(
-      `Pedro · ${dateRange('2025-12-02', '2025-12-29')} · ${last}`,
-    )
-    expect(investmentMeta(investment())).toBe(
-      'Pedro · 2 dic – 29 dic 2025 · último cobro 29 dic 2025', // spanish-ui
-    )
-    expect(investmentMeta(investment({ last_credit: null }))).toBe(
-      `Pedro · ${dateRange('2025-12-02', '2025-12-29')} · ${t('investments.meta.noCredits')}`,
-    )
   })
 
   it('a mixed one says how much is capital and how much return', () => {
@@ -196,26 +186,6 @@ describe('texts', () => {
     expect(unconvertedWarning(investment({ unconverted_count: 1 }))).toBe(
       t('investments.unconvertedWarning', { count: 1 }),
     )
-  })
-
-  it('the figures on top are in ≈ RD$ and US$ without a rate apart', () => {
-    const list: InvestmentList = {
-      pending_dop_cents: 25_000_000,
-      returns_year_dop_cents: 2_100_000,
-      year: 2026,
-      active_count: 1,
-      unconverted: { pending_usd_cents: 0, returns_usd_cents: 1_000 },
-      rate: null,
-      investments: [investment()],
-    }
-    expect(investmentFigures(list).map((f) => [f.value, f.extra])).toEqual([
-      [t('investments.figure.approx', { amount: 'RD$ 250,000' }), null],
-      [
-        t('investments.figure.approx', { amount: 'RD$ 21,000' }),
-        t('pending.unconverted', { amount: 'US$ 10.00' }),
-      ],
-      [t('investments.figure.activeCount', { count: 1 }), null],
-    ])
   })
 
   it('the Summary line only shows with contributions in the month', () => {

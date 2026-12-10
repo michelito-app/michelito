@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from './fixtures'
-import { t } from './text'
+import { escapeRegExp, t } from './text'
 
 // Installment plans on their own server (tests/e2e_server.py --installments: a made-up US$ 150
 // store charge on the VISA DEMO in December, January and February). From February's charge, "It
@@ -13,8 +13,13 @@ const PLAN = 'Phone (Store)'
 const RENAMED = 'Phone (Store) 2'
 const PERSON = 'Sam Example'
 const WRITE = { 'X-Michelito': '1' }
-const LAST_MONTH = 'mayo 2026' // spanish-ui (December + 5 months)
-const LAST_MONTH_12 = 'noviembre 2026' // spanish-ui (December + 11 months)
+const LAST_MONTH = 'may 2026' // spanish-ui (December + 5 months)
+const LAST_MONTH_12 = 'nov 2026' // spanish-ui (December + 11 months)
+// The calm headline with something owed ("You owe … and pay … a month.").
+const AMOUNT = 'AMOUNT'
+const OWING = new RegExp(
+  `^${escapeRegExp(t('installments.headline', { owed: AMOUNT, monthly: AMOUNT })).replaceAll(AMOUNT, '.+')}$`,
+)
 
 test.describe.configure({ mode: 'serial' })
 
@@ -75,13 +80,21 @@ async function goToInstallments(page: Page): Promise<void> {
       .click()
   }
   await expect(page).toHaveURL(/\/installments$/)
-  await expect(
-    page.getByRole('heading', { level: 1, name: t('loans.page.title') }),
-  ).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(OWING)
 }
 
-function summary(paid: number, count: number, amount: string, month: string): string {
-  return t('installments.plan.summary', { paid, count, amount, month })
+/** A plan's row: what remains, "3 de 6 pagadas" and when it ends. */
+async function expectPlan(
+  card: Locator,
+  { paid, count, amount, month }: { paid: number; count: number; amount: string; month: string },
+): Promise<void> {
+  await expect(card.getByTestId('installment-remaining')).toHaveText(amount)
+  await expect(card.getByTestId('installment-progress')).toHaveText(
+    `${t('installments.plan.paidOf', { paid, count })} ${t('installments.plan.paidWord')}`,
+  )
+  await expect(card.getByTestId('installment-ends')).toHaveText(
+    t('installments.plan.ends', { month }),
+  )
 }
 
 async function expectFits(page: Page, box: Locator): Promise<void> {
@@ -136,16 +149,13 @@ test('a plan for a new person, made from a charge, shows on Cuotas and can be ed
     tag(2),
   )
 
-  // Cuotas: the plan's card with what is left, each installment's state and whom it is for.
+  // Cuotas: the plan's row with what is left, how many are paid and whom it is for.
   await goToInstallments(page)
   const card = page.getByTestId('installment-plans').getByTestId('installment-plan')
   await expect(card).toHaveCount(1)
   await expect(card.getByRole('heading', { name: PLAN })).toBeVisible()
-  await expect(card.getByTestId('installment-summary')).toHaveText(
-    summary(3, 6, 'US$ 450.00', LAST_MONTH),
-  )
-  await expect(card.locator('[data-state="paid"]')).toHaveCount(3)
-  await expect(card.locator('[data-state="pending"]')).toHaveCount(3)
+  await expectPlan(card, { paid: 3, count: 6, amount: 'US$ 450.00', month: LAST_MONTH })
+  await expect(card.getByTestId('installment-missing')).toHaveCount(0)
   await expect(card.getByTestId('installment-owner')).toHaveText(
     t('installments.plan.paidBy', { contact: PERSON }),
   )
@@ -162,9 +172,7 @@ test('a plan for a new person, made from a charge, shows on Cuotas and can be ed
   await expect(edit).toHaveCount(0)
   const renamed = page.getByTestId('installment-plan')
   await expect(renamed.getByRole('heading', { name: RENAMED })).toBeVisible()
-  await expect(renamed.getByTestId('installment-summary')).toHaveText(
-    summary(3, 12, 'US$ 1,350.00', LAST_MONTH_12),
-  )
+  await expectPlan(renamed, { paid: 3, count: 12, amount: 'US$ 1,350.00', month: LAST_MONTH_12 })
 
   // Delete it from the edit sheet (with a confirmation): Cuotas is empty, the rows untagged.
   await renamed
@@ -212,8 +220,11 @@ test('"New plan" starts from a picked charge', async ({ page }) => {
 
   const card = page.getByTestId('installment-plan')
   await expect(card).toHaveCount(1)
-  await expect(card.locator('[data-state="paid"]')).toHaveCount(2)
-  await expect(card.getByText(t('installments.plan.mine'), { exact: true })).toBeVisible()
+  await expect(card.getByTestId('installment-progress')).toHaveText(
+    `${t('installments.plan.paidOf', { paid: 2, count: 6 })} ${t('installments.plan.paidWord')}`,
+  )
+  // The user's own plan: no person under its name.
+  await expect(card.getByTestId('installment-owner')).toHaveCount(0)
 })
 
 test('the form asks which installment it is when the deduced one does not fit', async ({
@@ -231,4 +242,34 @@ test('the form asks which installment it is when the deduced one does not fit', 
     t('installments.form.invalid.number', { count: 2 }),
   )
   await expect(form).toBeVisible()
+})
+
+test('a US$ plan waits for the rate: the totals never jump from US$ to "≈ RD$"', async ({
+  page,
+  request,
+}) => {
+  const charges = (await (await request.get('/api/installments/charges')).json()) as {
+    fingerprint: string
+    description: string
+  }[]
+  const charge = charges.find((one) => one.description.toUpperCase().includes('TIENDA'))
+  expect(charge).toBeDefined()
+  const made = await request.post('/api/installments', {
+    headers: WRITE,
+    data: { fingerprint: charge!.fingerprint, name: PLAN, count: 6 },
+  })
+  expect(made.ok()).toBe(true)
+
+  // The rate comes from the newest month's Summary: hold it back for a moment.
+  await page.route('**/api/summary?**', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1500))
+    await route.continue()
+  })
+  await page.goto('/installments')
+  const title = page.getByRole('heading', { level: 1 })
+  await expect(title).toBeVisible({ timeout: 10_000 })
+  // The first sentence shown already carries the converted total.
+  expect(await title.textContent()).toMatch(/^Debes ≈/) // spanish-ui
+  await expect(page.getByText('US$', { exact: false }).first()).toBeVisible()
+  await expect(title).not.toContainText('US$')
 })

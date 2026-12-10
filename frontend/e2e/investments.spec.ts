@@ -36,12 +36,17 @@ const investedNote = (amount: string) => t('investments.investedNote', { amount 
 const mixed = (capital: string, returns: string) =>
   t('investments.entry.mixed', { capital, returns, extra: '' })
 
-function list(page: Page) {
-  return page.getByRole('list', { name: t('investments.listLabel') })
+/** `text` with whitespace as the page renders it (non-breaking spaces in amounts). */
+function normal(text: string): string {
+  return text.replace(/\s+/g, ' ')
 }
 
 function row(page: Page, title: string) {
-  return list(page).getByRole('button', { name: literal(title, { start: true }) })
+  return page.getByRole('main').getByRole('button', { name: literal(title, { start: true }) })
+}
+
+function list(page: Page, key: 'active' | 'closed') {
+  return page.getByRole('list', { name: t(`investments.calm.list.${key}`) })
 }
 
 async function openTransaction(page: Page, name: RegExp) {
@@ -153,10 +158,12 @@ test('«To review» proposes another contribution and confirming it is one tap',
   await expect(kpis.getByTestId('invested-note')).toHaveText(investedNote('RD$ 450,000'))
   await kpis.getByRole('link', { name: investedNote('RD$ 450,000') }).click()
   await expect(page).toHaveURL(/\/investments$/)
-  await expect(page.getByRole('heading', { level: 1, name: t('investments.title') })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    normal(t('investments.calm.headline', { amount: 'RD$ 350,000' })),
+  )
 })
 
-test('the list: one active and one closed, chips and search box', async ({ page }) => {
+test('the list: one active and one closed, segments and search box', async ({ page }) => {
   await page.goto('/')
   await page
     .getByRole('navigation', { name: t('shell.nav.label') })
@@ -164,50 +171,53 @@ test('the list: one active and one closed, chips and search box', async ({ page 
     .click()
   await expect(page).toHaveURL(/\/investments$/)
 
-  await expect(page.getByTestId('investments-pending')).toHaveText(
-    t('investments.figure.approx', { amount: 'RD$ 350,000' }),
+  // What is still to come back, in the headline; the credits are from 2025 (the server's year is
+  // 2026), and the last one (29 Dec) is counted to the server's today (20 Feb 2026).
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+    normal(t('investments.calm.headline', { amount: 'RD$ 350,000' })),
   )
-  // The credits are from 2025.
-  await expect(page.getByTestId('investments-year')).toHaveText(
-    t('investments.figure.approx', { amount: 'RD$ 0' }),
-  )
-  await expect(page.getByTestId('investments-active')).toHaveText(
-    t('investments.figure.activeCount', { count: 1 }),
-  )
+  const sub = page.locator('[data-headline] p')
+  await expect(sub).toContainText(t('investments.calm.yearNone'))
+  await expect(sub).toContainText(t('investments.calm.lastDays', { count: 53 }))
 
   const chips = page.getByRole('group', { name: t('investments.chipsLabel') })
   const chip = (label: string) => ({ name: literal(label, { start: true }) })
-  await expect(chips.getByRole('button', chip(t('investments.chip.active')))).toHaveAttribute(
+  const activeLabel = t('investments.calm.segment', { label: t('investments.chip.active'), count: 1 })
+  await expect(chips.getByRole('button', { name: activeLabel, exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',
   )
   const pedro = row(page, PEDRO)
-  await expect(pedro).toContainText(t('investments.status.active'))
+  await expect(list(page, 'active')).toContainText(PEDRO)
+  await expect(pedro).toContainText('RD$ 350,000') // still to come back
   const stats = pedro.getByTestId('investment-stats')
-  await expect(stats).toContainText(stat(t('investments.stat.contributed'), 'RD$ 400,000'))
-  await expect(stats).toContainText(stat(t('investments.stat.returned'), 'RD$ 50,000'))
-  await expect(stats).toContainText(stat(t('investments.stat.returns'), 'RD$ 19,000'))
+  await expect(stats).toContainText(stat(t('investments.calm.figure.contributed'), 'RD$ 400,000'))
+  await expect(stats).toContainText(stat(t('investments.calm.figure.returns'), 'RD$ 19,000'))
   await expect(stats).toContainText(
-    new RegExp(`${escapeRegExp(t('investments.stat.rate'))}\\d+\\.\\d %`),
+    new RegExp(`${escapeRegExp(t('investments.calm.figure.rate'))}\\d+\\.\\d %`),
   )
-  await expect(pedro).toContainText(
-    t('investments.meta.lastCredit', { day: `${shortDay('2025-12-29')} 2025` }),
+  await expect(pedro.getByTestId('investment-caption')).toHaveText(
+    normal(t('investments.calm.caption.capitalBack', { amount: 'RD$ 50,000' })),
   )
   await expect(row(page, ANA_LOAN)).toHaveCount(0)
 
   await chips.getByRole('button', chip(t('investments.chip.closed'))).click()
   await expect(page).toHaveURL(/status=closed/)
-  await expect(row(page, ANA_LOAN)).toContainText(t('investments.status.closed'))
-  await expect(row(page, ANA_LOAN)).toContainText(stat(t('investments.stat.returns'), 'RD$ 2,000'))
+  await expect(list(page, 'closed')).toContainText(ANA_LOAN)
+  await expect(row(page, ANA_LOAN)).toContainText(stat(t('investments.calm.figure.returns'), 'RD$ 2,000'))
   await expect(row(page, PEDRO)).toHaveCount(0)
 
   await chips.getByRole('button', chip(t('investments.chip.all'))).click()
-  const titles = await list(page).getByRole('button').allTextContents()
-  // Latest activity first: Pedro (29 Dec) before Ana (26 Dec).
+  // Both groups, the active one first.
+  await expect(list(page, 'active')).toContainText(PEDRO)
+  await expect(list(page, 'closed')).toContainText(ANA_LOAN)
+  const titles = await page.getByRole('main').getByRole('listitem').allTextContents()
   expect(titles.findIndex((text) => text.startsWith(PEDRO))).toBeLessThan(
     titles.findIndex((text) => text.startsWith(ANA_LOAN)),
   )
+  await page.getByRole('button', { name: t('investments.calm.find') }).click()
   const search = page.getByRole('searchbox', { name: t('investments.searchLabel') })
+  await expect(search).toBeFocused()
   await search.fill('ana')
   await expect(page).toHaveURL(/q=ana/)
   await expect(row(page, ANA_LOAN)).toBeVisible()
@@ -270,7 +280,7 @@ test('a row expands; «Manage…» and «Back» return with it expanded', async 
   await expect(page).toHaveURL(back)
   await expect(row(page, PEDRO)).toHaveAttribute('aria-expanded', 'true')
   await expect(row(page, PEDRO)).toBeFocused()
-  await expect(row(page, PEDRO)).toContainText('Pedro Pérez') // spanish-data
+  await expect(row(page, PEDRO)).toContainText(t('investments.calm.withWhom', { name: 'Pedro Pérez' })) // spanish-data
 })
 
 test('at 390 px nothing scrolls sideways and touch targets are 44 px', async ({ page }) => {

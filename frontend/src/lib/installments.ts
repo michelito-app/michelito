@@ -4,7 +4,6 @@
 import { t } from '@/i18n'
 import type {
   InstallmentPlan,
-  InstallmentState,
   Tx,
   TxInstallment,
 } from './api'
@@ -54,21 +53,6 @@ export function eachLine(plan: InstallmentPlan): string {
 export function ownerLine(plan: Pick<InstallmentPlan, 'contact_name'>): string | null {
   if (plan.contact_name === null) return null
   return t('installments.plan.paidBy', { contact: plan.contact_name })
-}
-
-/** Accessible name of an installment: "Cuota 2, enero 2026: pagada". */
-export function installmentLabel(number: number, month: string, state: InstallmentState): string {
-  return t('installments.plan.installment', {
-    number,
-    month: monthPhrase(month),
-    state: t(`installments.plan.state.${state}`),
-  })
-}
-
-/** Paid installments as a share of the plan (0 to 1), for the progress bar. */
-export function progress(plan: Pick<InstallmentPlan, 'paid' | 'count'>): number {
-  if (plan.count <= 0) return 0
-  return Math.min(1, Math.max(0, plan.paid / plan.count))
 }
 
 /** Links that make a charge something else (the server refuses them as installments). */

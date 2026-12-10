@@ -1,149 +1,212 @@
 import { Plus } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
+import { FoldLine } from '@/components/calm/FoldLine'
+import { Headline } from '@/components/calm/Headline'
+import { SectionCard } from '@/components/calm/SectionCard'
+import { BUTTON_QUIET, CARD, NOTE, ROW_AMOUNT } from '@/components/calm/styles'
+import { ComingUpCard } from '@/components/installments/ComingUpCard'
+import { LoanRow } from '@/components/installments/LoanRow'
 import { NewPlanSheet } from '@/components/installments/NewPlanSheet'
-import { PlanCard } from '@/components/installments/PlanCard'
+import { PlanRow } from '@/components/installments/PlanRow'
 import { LoanFormSheet } from '@/components/loans/LoanFormSheet'
-import { LoanSummaryCard } from '@/components/loans/LoanSummaryCard'
 import { LoadError } from '@/components/LoadError'
-import { PANEL } from '@/components/summary/styles'
-import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { PAGE_SUB, PAGE_TITLE, SECTION_TITLE } from '@/components/ui/surfaces'
 import { t } from '@/i18n'
+import type { InstallmentPlan, Loan } from '@/lib/api'
+import {
+  activeLoans,
+  activePlans,
+  headlineSub,
+  headlineTitle,
+  isLoanFinished,
+  isPlanFinished,
+  owedParts,
+  totalText,
+  upcoming,
+} from '@/lib/debts'
 import { useInstallments } from '@/lib/installmentQueries'
 import { useLoans } from '@/lib/loanQueries'
+import { useMonths, useRecurring, useSummary } from '@/lib/queries'
+import { useToday } from '@/lib/todayQueries'
 import { cn } from '@/lib/utils'
 
-/** «Deudas»: the loans and the installment plans (a plan is a loan at 0 %), each with "New". */
+type Creating = 'loan' | 'plan' | null
+
+/** «Cuotas»: one sentence with what is owed and paid a month, the next installments, the loans
+ * and the purchases in installments; the finished ones fold at the end. No month: it is always
+ * today's picture. */
 export function InstallmentsPage() {
-  const [creating, setCreating] = useState<'loan' | 'plan' | null>(null)
+  const loans = useLoans()
+  const plans = useInstallments()
+  const [creating, setCreating] = useState<Creating>(null)
+  const rate = useLatestRate(
+    [...(loans.data ?? []), ...(plans.data ?? [])].some((one) => one.currency === 'USD'),
+  )
+
+  if (loans.isError || plans.isError) {
+    return (
+      <div className="flex max-w-[960px] flex-col gap-3.5">
+        {loans.isError && (
+          <LoadError what={t('loans.section.loadWhat')} error={loans.error} onRetry={() => loans.refetch()} />
+        )}
+        {plans.isError && (
+          <LoadError
+            what={t('installments.plans.loadWhat')}
+            error={plans.error}
+            onRetry={() => plans.refetch()}
+          />
+        )}
+      </div>
+    )
+  }
+  // With US$ the totals wait for the rate too, so they never jump from "RD$ … + US$ …" to "≈".
+  if (loans.isPending || plans.isPending || rate.isPending) return <PageSkeleton />
   return (
-    <div className="flex max-w-[960px] flex-col gap-8">
-      <header className="flex min-w-0 flex-col gap-1">
-        <h1 className={PAGE_TITLE}>
-          {t('loans.page.title')}
-        </h1>
-        <p className={PAGE_SUB}>{t('loans.page.subtitle')}</p>
-      </header>
-      <Section
-        title={t('loans.section.loans')}
-        action={t('loans.section.new')}
-        onNew={() => setCreating('loan')}
-      >
-        <Loans />
-      </Section>
-      <Section
-        title={t('loans.section.plans')}
-        action={t('installments.page.new')}
-        onNew={() => setCreating('plan')}
-      >
-        <Plans />
-      </Section>
+    <>
+      <Debts loans={loans.data} plans={plans.data} rate={rate.value} onCreate={setCreating} />
       {creating === 'plan' && (
         <NewPlanSheet onClose={() => setCreating(null)} onCreated={() => setCreating(null)} />
       )}
       {creating === 'loan' && <LoanFormSheet loan={null} onClose={() => setCreating(null)} />}
-    </div>
+    </>
   )
 }
 
-interface SectionProps {
+interface DebtsProps {
+  loans: readonly Loan[]
+  plans: readonly InstallmentPlan[]
+  rate: string | null
+  onCreate: (what: Creating) => void
+}
+
+function Debts({ loans, plans, rate, onCreate }: DebtsProps) {
+  // A plan's day comes from Recurring: without it (still loading, or failed) the plans simply
+  // stay out of "Coming up", which never guesses a day.
+  const recurring = useRecurring(null)
+  // "Coming up" counts from the server's today (its own month: no month is asked for); until it
+  // arrives there is no next installment rather than one measured by the browser's clock.
+  const isOwing = activeLoans(loans).length + activePlans(plans).length > 0
+  const today = useToday('', null, isOwing).data?.today ?? null
+  const next = upcoming(loans, plans, recurring.data?.items ?? [], today)
+  const finishedLoans = loans.filter(isLoanFinished)
+  const finishedPlans = plans.filter(isPlanFinished)
+  const finishedCount = finishedLoans.length + finishedPlans.length
+  return (
+    <>
+      <header>
+        <Headline
+          title={headlineTitle(loans, plans, rate)}
+          sub={headlineSub(loans, plans, next[0]?.day ?? null, today)}
+        />
+      </header>
+      <div className="flex max-w-[960px] flex-col gap-3.5">
+        {today !== null && <ComingUpCard next={next} today={today} />}
+        <DebtCard
+          title={t('installments.loans.title')}
+          total={totalText(owedParts(loans, []), rate)}
+          isEmpty={activeLoans(loans).length === 0}
+          empty={[t('loans.section.empty.title'), t('loans.section.empty.hint')]}
+          action={t('loans.section.new')}
+          onNew={() => onCreate('loan')}
+          testId="loans"
+        >
+          {activeLoans(loans).map((loan) => (
+            <LoanRow key={loan.id} loan={loan} />
+          ))}
+        </DebtCard>
+        <DebtCard
+          title={t('installments.plans.card')}
+          total={totalText(owedParts([], plans), rate)}
+          isEmpty={activePlans(plans).length === 0}
+          empty={[t('installments.page.empty.title'), t('installments.page.empty.hint')]}
+          action={t('installments.page.new')}
+          onNew={() => onCreate('plan')}
+          testId="installment-plans"
+        >
+          {activePlans(plans).map((plan) => (
+            <PlanRow key={plan.id} plan={plan} />
+          ))}
+        </DebtCard>
+        {finishedCount > 0 && (
+          <FoldLine label={t('installments.finished', { count: finishedCount })}>
+            <div data-testid="debts-finished" className={cn(CARD, 'px-4 py-1')}>
+              {finishedLoans.map((loan) => (
+                <LoanRow key={`loan-${loan.id}`} loan={loan} />
+              ))}
+              {finishedPlans.map((plan) => (
+                <PlanRow key={`plan-${plan.id}`} plan={plan} />
+              ))}
+            </div>
+          </FoldLine>
+        )}
+      </div>
+    </>
+  )
+}
+
+/** The newest month's rate (US$ → RD$), asked for only when some amount is in US$; pending
+ * while it is on its way (a failed question is not pending: the totals go unconverted). No
+ * endpoint carries just the rate, so it comes from that month's Summary. */
+function useLatestRate(isNeeded: boolean): { value: string | null; isPending: boolean } {
+  const months = useMonths(null, isNeeded)
+  const newest = isNeeded ? (months.data?.[0]?.month ?? null) : null
+  const summary = useSummary(newest)
+  const isPending = isNeeded && (months.isPending || (newest !== null && summary.isPending))
+  return { value: summary.data?.rate?.value ?? null, isPending }
+}
+
+interface DebtCardProps {
   title: string
+  total: string
+  isEmpty: boolean
+  /** Title and hint when there is nothing to list. */
+  empty: [string, string]
   action: string
   onNew: () => void
+  testId: string
   children: ReactNode
 }
 
-function Section({ title, action, onNew, children }: SectionProps) {
+/** "Loans" or "Purchases in installments": the total at the right of the title, the rows (or
+ * what to do when there are none) and the button that adds one. */
+function DebtCard({ title, total, isEmpty, empty, action, onNew, testId, children }: DebtCardProps) {
   return (
-    <section className="flex flex-col gap-3" aria-label={title}>
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <h2 className={SECTION_TITLE}>{title}</h2>
-        <Button
-          type="button"
-          onClick={onNew}
-          className="h-11 gap-1.5 rounded-full px-4 text-sm font-bold"
-        >
+    <SectionCard
+      title={title}
+      aside={!isEmpty && <b className={cn(ROW_AMOUNT, 'text-[14px]')}>{total}</b>}
+    >
+      {isEmpty ? (
+        <div className="mt-1.5 flex flex-col gap-1">
+          <p className="text-[15px] font-bold text-ink">{empty[0]}</p>
+          <p className={NOTE}>{empty[1]}</p>
+        </div>
+      ) : (
+        <div data-testid={testId} className="mt-1 flex flex-col">
+          {children}
+        </div>
+      )}
+      <div className="mt-3 flex">
+        <button type="button" aria-haspopup="dialog" onClick={onNew} className={BUTTON_QUIET}>
           <Plus size={16} aria-hidden="true" />
           {action}
-        </Button>
+        </button>
       </div>
-      {children}
-    </section>
+    </SectionCard>
   )
 }
 
-/** One row of cards: two side by side from `md`, one on phones (two stacked there would be taller
- * than a short list and push the next section down when it arrives). */
-function Busy() {
+function PageSkeleton() {
   return (
-    <div aria-busy="true" aria-label={t('loans.page.loading')} className="grid gap-3 md:grid-cols-2">
-      {[0, 1].map((i) => (
-        <Skeleton key={i} className={cn('h-40 rounded-card', i > 0 && 'max-md:hidden')} />
-      ))}
+    <div aria-busy="true" aria-label={t('loans.page.loading')} className="flex flex-col gap-6">
+      <div className="flex flex-col gap-2">
+        <Skeleton className="h-9 w-72 max-w-full rounded-[10px]" />
+        <Skeleton className="h-5 w-64 max-w-full" />
+      </div>
+      <div className="flex max-w-[960px] flex-col gap-3.5">
+        {[0, 1, 2].map((i) => (
+          <Skeleton key={i} className="h-36 rounded-card" />
+        ))}
+      </div>
     </div>
-  )
-}
-
-function Empty({ title, hint }: { title: string; hint: string }) {
-  return (
-    <div className={cn(PANEL, 'flex flex-col gap-1.5 px-6 py-8 text-center')}>
-      <p className="text-[15px] font-bold text-ink">{title}</p>
-      <p className="text-[13px] text-ink-soft">{hint}</p>
-    </div>
-  )
-}
-
-function Loans() {
-  const loans = useLoans()
-  if (loans.isError) {
-    return (
-      <LoadError
-        what={t('loans.section.loadWhat')}
-        error={loans.error}
-        onRetry={() => loans.refetch()}
-      />
-    )
-  }
-  if (loans.isPending) return <Busy />
-  if (loans.data.length === 0) {
-    return <Empty title={t('loans.section.empty.title')} hint={t('loans.section.empty.hint')} />
-  }
-  return (
-    <div data-testid="loans" className="grid gap-3 md:grid-cols-2">
-      {loans.data.map((loan) => (
-        <LoanSummaryCard key={loan.id} loan={loan} />
-      ))}
-    </div>
-  )
-}
-
-function Plans() {
-  const plans = useInstallments()
-  if (plans.isError) {
-    return (
-      <LoadError
-        what={t('installments.plans.loadWhat')}
-        error={plans.error}
-        onRetry={() => plans.refetch()}
-      />
-    )
-  }
-  if (plans.isPending) return <Busy />
-  if (plans.data.length === 0) {
-    return (
-      <Empty title={t('installments.page.empty.title')} hint={t('installments.page.empty.hint')} />
-    )
-  }
-  return (
-    <section
-      data-testid="installment-plans"
-      aria-label={t('installments.plans.title')}
-      className="grid gap-3 md:grid-cols-2"
-    >
-      {plans.data.map((plan) => (
-        <PlanCard key={plan.id} plan={plan} />
-      ))}
-    </section>
   )
 }

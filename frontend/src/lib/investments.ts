@@ -5,15 +5,12 @@ import type {
   CreditRole,
   Investment,
   InvestmentEntry,
-  InvestmentList,
   InvestmentStatus,
   RoleBody,
 } from './api'
 import { formatMoney, parseCents, ROLE_LABELS } from './links'
 import { formatDop } from './money'
-import { unconvertedNote } from './pending'
 import { amountQuery, centsText, fold } from './picker'
-import { dateRange } from './months'
 
 export const INVESTMENTS_PATH = '/investments'
 export const EMPTY_TEXT = t('investments.empty')
@@ -43,6 +40,17 @@ export const STATUS_LABELS: Record<InvestmentStatus, string> = {
   active: t('investments.status.active'),
   closed: t('investments.status.closed'),
   written_off: t('investments.status.writtenOff'),
+}
+
+/** Written off: marked so by the person, whatever its status says (one marked whose capital came
+ * back after all is "closed" for the server, and still carries the mark). */
+export function isWrittenOff(investment: Investment): boolean {
+  return investment.written_off || investment.status === 'written_off'
+}
+
+/** Capital still expected back: active and not written off. Only these count as owed. */
+export function isOwed(investment: Investment): boolean {
+  return investment.status === 'active' && !isWrittenOff(investment)
 }
 
 /** The chip in the URL (`?status=`); an unknown or missing one is "Active". */
@@ -125,18 +133,6 @@ export function rateText(rate: number | null): string {
   return `${(rate * 100).toFixed(1)} %`
 }
 
-/** "Pedro · since 2 Dec 2025 · last payment 29 Dec 2025": with whom (if not the title), the
- * dates and the last payment. */
-export function investmentMeta(investment: Investment): string {
-  const who = investment.with_whom === investment.title ? '' : investment.with_whom
-  const range = dateRange(investment.first_day, investment.last_activity)
-  const credit = investment.last_credit
-  const last = credit
-    ? t('investments.meta.lastCredit', { day: dateRange(credit, credit) })
-    : t('investments.meta.noCredits')
-  return [who, range, last].filter((part) => part !== '').join(' · ')
-}
-
 export interface Stat {
   key: 'contributed' | 'returned' | 'pending' | 'returns' | 'rate'
   label: string
@@ -157,7 +153,12 @@ export function investmentStats(investment: Investment): Stat[] {
       label: t('investments.stat.returned'),
       value: money(investment.capital_returned_cents),
     },
-    { key: 'pending', label: t('investments.stat.pending'), value: money(investment.pending_cents) },
+    {
+      key: 'pending',
+      // What a written-off one still lacks is lost, not on its way back.
+      label: isWrittenOff(investment) ? t('investments.stat.lost') : t('investments.stat.pending'),
+      value: money(investment.pending_cents),
+    },
     { key: 'returns', label: t('investments.stat.returns'), value: money(investment.returns_cents) },
     { key: 'rate', label: t('investments.stat.rate'), value: rateText(investment.annual_rate) },
   ]
@@ -189,37 +190,6 @@ export function unconvertedWarning(investment: Investment): string | null {
   const count = investment.unconverted_count
   if (count === 0) return null
   return t('investments.unconvertedWarning', { count })
-}
-
-export interface Figure {
-  key: 'pending' | 'year' | 'active'
-  label: string
-  value: string
-  extra: string | null
-}
-
-/** The three figures on top (≈ RD$); US$ without a rate go apart, without making anything up. */
-export function investmentFigures(list: InvestmentList): Figure[] {
-  return [
-    {
-      key: 'pending',
-      label: t('investments.figure.pending'),
-      value: t('investments.figure.approx', { amount: formatDop(list.pending_dop_cents) }),
-      extra: unconvertedNote(list.unconverted.pending_usd_cents),
-    },
-    {
-      key: 'year',
-      label: t('investments.figure.year'),
-      value: t('investments.figure.approx', { amount: formatDop(list.returns_year_dop_cents) }),
-      extra: unconvertedNote(list.unconverted.returns_usd_cents),
-    },
-    {
-      key: 'active',
-      label: t('investments.figure.active'),
-      value: t('investments.figure.activeCount', { count: list.active_count }),
-      extra: null,
-    },
-  ]
 }
 
 /** The Investments URL with the chip, the search and the expanded one (without empty or default

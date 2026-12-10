@@ -539,7 +539,8 @@ test.describe('summary', () => {
 
 test('investments: legible rows and the detail in a sheet', async ({ page }) => {
   await page.goto('/investments?status=all')
-  const list = page.getByRole('list', { name: t('investments.listLabel') })
+  // The made-up data has one investment, the loan to Ana, already closed.
+  const list = page.getByRole('list', { name: t('investments.calm.list.closed') })
   const first = list.getByRole('button').first()
   await expect(first).toBeVisible()
   await first.click()
@@ -556,7 +557,8 @@ test('investments: coming back from the investment screen shows the row without 
   page,
 }) => {
   await page.goto('/investments?status=all')
-  const list = page.getByRole('list', { name: t('investments.listLabel') })
+  // The made-up data has one investment, the loan to Ana, already closed.
+  const list = page.getByRole('list', { name: t('investments.calm.list.closed') })
   const first = list.getByRole('button').first()
   await first.click()
   await page.getByRole('dialog').getByRole('link').first().click()

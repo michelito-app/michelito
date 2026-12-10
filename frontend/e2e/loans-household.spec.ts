@@ -23,7 +23,7 @@ test.afterEach(async ({ request }) => removeLoans(request))
 
 test('a loan made in Deudas links its payments and opens in Accounts', async ({ page }) => {
   await page.goto('/installments')
-  await expect(page.getByRole('heading', { level: 1, name: t('loans.page.title') })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(t('installments.headline.none'))
   await expect(page.getByText(t('loans.section.empty.title'))).toBeVisible()
 
   await page.getByRole('button', { name: t('loans.section.new') }).click()

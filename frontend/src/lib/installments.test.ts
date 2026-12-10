@@ -4,14 +4,12 @@ import type { InstallmentPlan, Tx } from './api'
 import {
   canBeInstallment,
   eachLine,
-  installmentLabel,
   installmentTag,
   linkedLine,
   ownerLine,
   planOf,
   sharedGroupOf,
   planSummary,
-  progress,
 } from './installments'
 
 const TAG = { plan_id: 7, name: 'Phone (Store)', number: 3, count: 6 }
@@ -71,16 +69,6 @@ describe('planSummary', () => {
     expect(ownerLine(plan())).toBeNull()
     const member = plan({ group_id: 2, contact_id: 5, group_name: 'Home', contact_name: 'Ana' })
     expect(ownerLine(member)).toBe(t('installments.plan.paidBy', { contact: 'Ana' }))
-  })
-
-  it('labels each installment with its month and state', () => {
-    expect(installmentLabel(2, '2026-01', 'paid')).toBe('Cuota 2, enero 2026: pagada') // spanish-ui
-  })
-
-  it('keeps the progress between 0 and 1', () => {
-    expect(progress({ paid: 3, count: 6 })).toBe(0.5)
-    expect(progress({ paid: 9, count: 6 })).toBe(1)
-    expect(progress({ paid: 0, count: 0 })).toBe(0)
   })
 
   it('finds the plan of a row among the loaded ones', () => {
