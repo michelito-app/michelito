@@ -124,6 +124,12 @@ class ChangeOut(BaseModel):
     habitual_purchases: int | None
 
 
+class TopOneOffOut(BaseModel):
+    merchant: str
+    amount_cents: int  # RD$
+    fingerprint: str
+
+
 class MonthTotalOut(BaseModel):
     month: str
     label: str
@@ -134,6 +140,8 @@ class MonthTotalOut(BaseModel):
     spent_habitual_cents: int | None  # None with fewer than three reference months
     income_flag: Direction | None
     income_habitual_cents: int | None
+    # The month's biggest one-off expense in RD$ (what may explain a tight month); null if none.
+    top_one_off: TopOneOffOut | None = None
 
 
 class ContributionOut(BaseModel):
@@ -266,6 +274,13 @@ class SummaryOut(BaseModel):
                     spent_habitual_cents=_cents(t.spent_habitual),
                     income_flag=t.income_flag,
                     income_habitual_cents=_cents(t.income_habitual),
+                    top_one_off=None
+                    if t.top_one_off is None
+                    else TopOneOffOut(
+                        merchant=t.top_one_off.merchant,
+                        amount_cents=to_cents(t.top_one_off.amount),
+                        fingerprint=t.top_one_off.fingerprint,
+                    ),
                 )
                 for t in s.trend
             ],

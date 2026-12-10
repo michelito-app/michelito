@@ -260,8 +260,8 @@ test('a US$ plan waits for the rate: the totals never jump from US$ to "≈ RD$"
   })
   expect(made.ok()).toBe(true)
 
-  // The rate comes from the newest month's Summary: hold it back for a moment.
-  await page.route('**/api/summary?**', async (route) => {
+  // The rate comes from GET /api/rates/latest: hold it back for a moment.
+  await page.route('**/api/rates/latest', async (route) => {
     await new Promise((resolve) => setTimeout(resolve, 1500))
     await route.continue()
   })

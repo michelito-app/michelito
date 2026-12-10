@@ -26,7 +26,7 @@ import {
 } from '@/lib/debts'
 import { useInstallments } from '@/lib/installmentQueries'
 import { useLoans } from '@/lib/loanQueries'
-import { useMonths, useRecurring, useSummary } from '@/lib/queries'
+import { useLatestRate } from '@/lib/queries'
 import { useToday } from '@/lib/todayQueries'
 import { cn } from '@/lib/utils'
 
@@ -39,9 +39,10 @@ export function InstallmentsPage() {
   const loans = useLoans()
   const plans = useInstallments()
   const [creating, setCreating] = useState<Creating>(null)
-  const rate = useLatestRate(
-    [...(loans.data ?? []), ...(plans.data ?? [])].some((one) => one.currency === 'USD'),
-  )
+  // The rate is asked for only when some amount is in US$. A failed question is not pending:
+  // the totals then go unconverted, never with a made-up rate.
+  const hasUsd = [...(loans.data ?? []), ...(plans.data ?? [])].some((one) => one.currency === 'USD')
+  const rate = useLatestRate(hasUsd)
 
   if (loans.isError || plans.isError) {
     return (
@@ -60,10 +61,10 @@ export function InstallmentsPage() {
     )
   }
   // With US$ the totals wait for the rate too, so they never jump from "RD$ … + US$ …" to "≈".
-  if (loans.isPending || plans.isPending || rate.isPending) return <PageSkeleton />
+  if (loans.isPending || plans.isPending || (hasUsd && rate.isPending)) return <PageSkeleton />
   return (
     <>
-      <Debts loans={loans.data} plans={plans.data} rate={rate.value} onCreate={setCreating} />
+      <Debts loans={loans.data} plans={plans.data} rate={rate.data?.value ?? null} onCreate={setCreating} />
       {creating === 'plan' && (
         <NewPlanSheet onClose={() => setCreating(null)} onCreated={() => setCreating(null)} />
       )}
@@ -80,14 +81,11 @@ interface DebtsProps {
 }
 
 function Debts({ loans, plans, rate, onCreate }: DebtsProps) {
-  // A plan's day comes from Recurring: without it (still loading, or failed) the plans simply
-  // stay out of "Coming up", which never guesses a day.
-  const recurring = useRecurring(null)
   // "Coming up" counts from the server's today (its own month: no month is asked for); until it
   // arrives there is no next installment rather than one measured by the browser's clock.
   const isOwing = activeLoans(loans).length + activePlans(plans).length > 0
   const today = useToday('', null, isOwing).data?.today ?? null
-  const next = upcoming(loans, plans, recurring.data?.items ?? [], today)
+  const next = upcoming(loans, plans, today)
   const finishedLoans = loans.filter(isLoanFinished)
   const finishedPlans = plans.filter(isPlanFinished)
   const finishedCount = finishedLoans.length + finishedPlans.length
@@ -142,17 +140,6 @@ function Debts({ loans, plans, rate, onCreate }: DebtsProps) {
       </div>
     </>
   )
-}
-
-/** The newest month's rate (US$ → RD$), asked for only when some amount is in US$; pending
- * while it is on its way (a failed question is not pending: the totals go unconverted). No
- * endpoint carries just the rate, so it comes from that month's Summary. */
-function useLatestRate(isNeeded: boolean): { value: string | null; isPending: boolean } {
-  const months = useMonths(null, isNeeded)
-  const newest = isNeeded ? (months.data?.[0]?.month ?? null) : null
-  const summary = useSummary(newest)
-  const isPending = isNeeded && (months.isPending || (newest !== null && summary.isPending))
-  return { value: summary.data?.rate?.value ?? null, isPending }
 }
 
 interface DebtCardProps {

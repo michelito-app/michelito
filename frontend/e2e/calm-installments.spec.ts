@@ -139,15 +139,23 @@ test('the headline, the next installments, the loans, the plans and the finished
     }),
   )
 
-  // "Coming up": the loan's next due day; the plan has no recurring item to take a day from, so
-  // it stays out rather than get a guessed one.
+  // "Coming up": the loan's next due day and the plan's `next_day`, the server's estimate on the
+  // day of the month its charges come; nothing else is guessed. Nearest first.
+  // The dinner's charge has come, so the server knows its day.
+  expect(dinner.next_day).not.toBeNull()
+  const expected = [
+    { name: LOAN, day: loan.next_due!, cents: payment },
+    { name: DINNER, day: dinner.next_day!, cents: dinner.amount_cents },
+  ].sort((a, b) => a.day.localeCompare(b.day))
   const comingUp = card(page, t('installments.comingUp'))
   const tiles = comingUp.getByRole('listitem')
-  await expect(tiles).toHaveCount(1)
-  await expect(tiles.first()).toContainText(LOAN)
-  await expect(tiles.first()).toContainText(String(Number(loan.next_due!.slice(8, 10))))
-  await expect(tiles.first()).toContainText(dop(payment))
-  await expect(comingUp.getByText(DINNER)).toHaveCount(0)
+  await expect(tiles).toHaveCount(expected.length)
+  for (const [index, one] of expected.entries()) {
+    // The tile shows a short name; the whole one is its title.
+    await expect(tiles.nth(index).locator(`[title="${one.name}"]`)).toBeVisible()
+    await expect(tiles.nth(index)).toContainText(String(Number(one.day.slice(8, 10))))
+    await expect(tiles.nth(index)).toContainText(dop(one.cents))
+  }
 
   const loans = card(page, t('installments.loans.title'))
   const loanRow = loans.getByTestId('loan-summary')

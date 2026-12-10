@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { InstallmentPlan, Loan, PlanInstallment, RecurringItem } from './api'
+import type { InstallmentPlan, Loan, PlanInstallment } from './api'
 import {
   activeLoans,
   activePlans,
@@ -15,7 +15,6 @@ import {
   missingText,
   owedParts,
   monthlyParts,
-  planDays,
   planEnds,
   totalText,
   upcoming,
@@ -95,36 +94,6 @@ function plan(over: Partial<InstallmentPlan> = {}): InstallmentPlan {
     receipt_id: null,
     missing: [],
     installments: months(first, count, paid),
-    ...over,
-  }
-}
-
-function item(over: Partial<RecurringItem> = {}): RecurringItem {
-  return {
-    merchant: 'MADE-UP STORE',
-    currency: 'DOP',
-    category: 'Shopping',
-    group: 'Installments',
-    cadence: 'monthly',
-    status: 'active',
-    typical_cents: 450_000,
-    variable: false,
-    monthly_cents: 450_000,
-    yearly_cents: 5_400_000,
-    // A plan's own series is made of the charges it has not linked yet (Recurring leaves the
-    // linked ones out): here March, after the four paid ones.
-    first_day: '2026-03-03',
-    last_day: '2026-03-03',
-    charges: 1,
-    price_change: null,
-    installments_left: 8,
-    mark: null,
-    charged_after_cancel: false,
-    name: 'MADE-UP STORE',
-    members: ['MADE-UP STORE'],
-    provider: false,
-    extras_year_cents: 0,
-    group_key: '',
     next_day: '2026-04-03',
     ...over,
   }
@@ -199,71 +168,34 @@ describe('what is owed and paid a month', () => {
   })
 })
 
-describe('the day of a plan comes only from a matching recurring item', () => {
-  it('matches an active Installments item in the same currency and amount', () => {
-    expect(planDays([plan()], [item()])).toEqual(new Map([[7, '2026-04-03']]))
-  })
-
-  it('leaves a plan out when nothing matches', () => {
-    expect(planDays([plan()], [item({ typical_cents: 450_001 })]).size).toBe(0)
-    expect(planDays([plan()], [item({ currency: 'USD' })]).size).toBe(0)
-    expect(planDays([plan()], [item({ group_key: 'subscriptions' })]).size).toBe(0)
-    expect(planDays([plan()], [item({ status: 'inactive' })]).size).toBe(0)
-    expect(planDays([plan()], [item({ next_day: null })]).size).toBe(0)
-  })
-
-  it("needs the item's next day in a month the plan still has to pay", () => {
-    expect(planDays([plan()], [item({ next_day: '2026-12-03' })]).size).toBe(0)
-    expect(planDays([plan()], [item({ next_day: '2026-01-03' })]).size).toBe(0)
-  })
-
-  it("never takes another series' day, such as a loan payment of the same amount", () => {
-    // The plan's paid charges are linked, and Recurring leaves linked charges out: a series with
-    // a charge in a month the plan has paid, or from before the plan began, is someone else's
-    // (a loan payment out of the Loans category with installments left lands in this group too).
-    const loanPayment = item({ merchant: 'MADE-UP BANK LOAN', first_day: '2025-06-10', last_day: '2026-03-10' })
-    expect(planDays([plan()], [loanPayment]).size).toBe(0)
-    const inPaidMonth = item({ first_day: '2026-01-03', last_day: '2026-03-03' })
-    expect(planDays([plan()], [inPaidMonth]).size).toBe(0)
-    const before = item({ first_day: '2025-10-03', last_day: '2025-10-03' })
-    expect(planDays([plan({ paid: 0 })], [before]).size).toBe(0)
-  })
-
-  it('leaves out a finished plan', () => {
-    expect(planDays([plan({ count: 4, paid: 4 })], [item()]).size).toBe(0)
-  })
-
-  it('never guesses between two candidates either way', () => {
-    const twin = item({ merchant: 'OTHER STORE', name: 'OTHER STORE', next_day: '2026-04-08' })
-    expect(planDays([plan()], [item(), twin]).size).toBe(0)
-    expect(planDays([plan(), plan({ id: 8, name: 'Made-up Fridge' })], [item()]).size).toBe(0)
-  })
-})
-
 describe('coming up', () => {
-  it("takes a loan's next due and a matched plan's day, nearest first", () => {
-    const tiles = upcoming([loan()], [plan()], [item()], TODAY)
+  it("takes a loan's next due and a plan's next day, nearest first", () => {
+    const tiles = upcoming([loan()], [plan()], TODAY)
     expect(tiles).toEqual([
       { key: 'loan-1', day: '2026-02-26', name: 'Car loan', cents: 1_420_000, currency: 'DOP' },
       { key: 'plan-7', day: '2026-04-03', name: 'Made-up Laptop', cents: 450_000, currency: 'DOP' },
     ])
   })
 
-  it('leaves out unmatched plans, finished loans and loans without a due day', () => {
+  it('leaves out plans without a next day, finished ones, finished loans and loans without a due day', () => {
     const tiles = upcoming(
       [loan({ id: 2, installments_left: 0 }), loan({ id: 3, next_due: null })],
-      [plan()],
-      [],
+      [plan({ next_day: null }), plan({ id: 8, count: 4, paid: 4 })],
       TODAY,
     )
     expect(tiles).toEqual([])
+  })
+
+  it("never guesses a plan's day: only the server's next day counts", () => {
+    const tiles = upcoming([], [plan({ next_day: '2026-03-15' })], TODAY)
+    expect(tiles.map((tile) => tile.day)).toEqual(['2026-03-15'])
   })
 
   it('keeps the three nearest', () => {
     const loans = ['2026-03-04', '2026-02-27', '2026-03-01', '2026-03-09'].map((day, index) =>
       loan({ id: index + 1, next_due: day }),
     )
-    expect(upcoming(loans, [], [], TODAY).map((tile) => tile.day)).toEqual([
+    expect(upcoming(loans, [], TODAY).map((tile) => tile.day)).toEqual([
       '2026-02-27',
       '2026-03-01',
       '2026-03-04',
@@ -272,12 +204,12 @@ describe('coming up', () => {
 
   it("leaves out a day already past: it is not coming up", () => {
     const late = loan({ id: 2, name: 'Late loan', next_due: '2026-02-10' })
-    expect(upcoming([late, loan()], [], [], TODAY).map((tile) => tile.key)).toEqual(['loan-1'])
-    expect(upcoming([loan({ next_due: TODAY })], [], [], TODAY)).toHaveLength(1)
+    expect(upcoming([late, loan()], [], TODAY).map((tile) => tile.key)).toEqual(['loan-1'])
+    expect(upcoming([loan({ next_due: TODAY })], [], TODAY)).toHaveLength(1)
   })
 
   it("shows nothing until the server's today is known (never the browser's clock)", () => {
-    expect(upcoming([loan()], [plan()], [item()], null)).toEqual([])
+    expect(upcoming([loan()], [plan()], null)).toEqual([])
   })
 
   it('labels a tile by its weekday this month, else by its month, and by its year a year away', () => {

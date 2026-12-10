@@ -152,6 +152,7 @@ export function planOf(over: Partial<InstallmentPlan> = {}): InstallmentPlan {
     receipt_id: null,
     missing: [],
     installments: [],
+    next_day: null,
     ...over,
   }
 }

@@ -86,6 +86,15 @@ class IncomeLine:
 
 
 @dataclass(frozen=True)
+class TopOneOff:
+    """A month's biggest one-off expense, in RD$: what may explain a tight month (Trends)."""
+
+    merchant: str
+    amount: Decimal
+    fingerprint: str
+
+
+@dataclass(frozen=True)
 class MonthTotal:
     month: str
     label: str  # abbreviated ("sep"), for the chart
@@ -98,6 +107,7 @@ class MonthTotal:
     spent_habitual: Decimal | None = None
     income_flag: anomalies.Direction | None = None
     income_habitual: Decimal | None = None
+    top_one_off: TopOneOff | None = None  # the month's biggest one-off expense (`_top_one_off`)
 
 
 @dataclass(frozen=True)
@@ -668,7 +678,17 @@ def _month_total(flow: _Flow, month: str, partial: bool) -> MonthTotal:
         spent_habitual=spent_usual,
         income_flag=_flag(income, income_usual) if compare and income_known else None,
         income_habitual=income_usual,
+        top_one_off=_top_one_off(flow, month),
     )
+
+
+def _top_one_off(flow: _Flow, month: str) -> TopOneOff | None:
+    """The month's biggest one-off expense in RD$ (a refund marked one-off does not count)."""
+    found = [p for p in flow.converted if p.move.month == month and p.move.one_off and p.dop > 0]
+    if not found:
+        return None
+    top = max(found, key=lambda p: (p.dop, p.move.fingerprint))
+    return TopOneOff(top.move.merchant, top.dop, top.move.fingerprint)
 
 
 def _flag(value: Decimal, usual: Decimal | None) -> anomalies.Direction | None:

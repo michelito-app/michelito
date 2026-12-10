@@ -554,3 +554,21 @@ def test_trend_marks_months_in_progress():
     moves = [movement("2026-09-10", "100"), movement("2026-10-10", "100")]
     result = summary.build_summary(moves, BOTH_OCTOBER, {}, "2026-10")
     assert [(t.month, t.partial) for t in result.trend] == [("2026-09", False), ("2026-10", True)]
+
+
+def test_each_trend_month_names_its_biggest_one_off_in_rd():
+    moves = [
+        movement("2026-06-10", "100"),
+        movement("2026-06-11", "800", one_off=True),
+        movement("2026-06-12", "20", one_off=True, currency="USD"),  # RD$ 1,200 at 60
+        movement("2026-07-10", "100"),
+        movement("2026-07-11", "-500", one_off=True),  # a refund is not what explains a month
+    ]
+    result = summary.build_summary(
+        moves, [card("A", "2026-07-31")], {"2026-06": rate("2026-06")}, "2026-07"
+    )
+    by_month = {t.month: t.top_one_off for t in result.trend}
+    assert by_month["2026-06"] is not None
+    assert by_month["2026-06"].amount == Decimal(1200)
+    assert by_month["2026-06"].fingerprint == moves[2].fingerprint
+    assert by_month["2026-07"] is None

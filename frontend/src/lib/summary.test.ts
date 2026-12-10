@@ -73,6 +73,7 @@ function point(month: string, label: string, totalCents: number, incomeCents: nu
     spent_habitual_cents: null,
     income_flag: null,
     income_habitual_cents: null,
+    top_one_off: null,
   }
 }
 

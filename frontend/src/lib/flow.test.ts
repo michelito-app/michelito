@@ -13,6 +13,7 @@ function total(month: string, over: Partial<MonthTotal> = {}): MonthTotal {
     spent_habitual_cents: null,
     income_flag: null,
     income_habitual_cents: null,
+    top_one_off: null,
     ...over,
   }
 }

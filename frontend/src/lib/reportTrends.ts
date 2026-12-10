@@ -2,6 +2,7 @@
 // shows and the tone of what was left each month.
 import { t } from '@/i18n'
 import type { MonthTotal } from './api'
+import { displayName } from './displayName'
 import { formatDop, formatSignedDop, unbreakableDop } from './money'
 import { monthName } from './months'
 
@@ -49,6 +50,18 @@ export function leftText(point: MonthTotal): string {
   return formatSignedDop(leftOf(point))
 }
 
+/** The month's biggest one-off, when it explains why the month was tight: the month left less
+ * than TIGHT_SHARE of what came in, and the one-off covers at least half of what it lacked to
+ * reach that share. Otherwise null: a month that was not tight, or tight for other reasons. */
+export function tightReason(point: MonthTotal): { merchant: string; amount: string } | null {
+  const top = point.top_one_off
+  // Without income on record the month looks tight for lack of data, not because of a purchase.
+  if (top === null || point.income_cents <= 0) return null
+  const lacked = point.income_cents * TIGHT_SHARE - leftOf(point)
+  if (lacked <= 0 || top.amount_cents * 2 < lacked) return null
+  return { merchant: displayName(top.merchant), amount: formatDop(top.amount_cents) }
+}
+
 function capitalized(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1)
 }
@@ -90,11 +103,16 @@ export function trendHeadline(points: readonly MonthTotal[]): TrendHeadline {
       ? t('reports.trends.headline.one', { month: monthName(newest.month) })
       : t('reports.trends.headline.streak', { count: streak })
   const tightest = complete.reduce((low, point) => (leftOf(point) < leftOf(low) ? point : low))
-  const tight =
-    complete.length >= 3 && tightest.month !== newest.month
-      ? ` ${t('reports.trends.sub.tightest', { month: capitalized(monthName(tightest.month)) })}`
-      : complete.length >= 3
-        ? ` ${t('reports.trends.sub.tightestNow')}`
-        : ''
+  const reason = tightReason(tightest)
+  const month = capitalized(monthName(tightest.month))
+  const tightestText =
+    tightest.month !== newest.month
+      ? reason
+        ? t('reports.trends.sub.tightestWhy', { month, ...reason })
+        : t('reports.trends.sub.tightest', { month })
+      : reason
+        ? t('reports.trends.sub.tightestNowWhy', reason)
+        : t('reports.trends.sub.tightestNow')
+  const tight = complete.length >= 3 ? ` ${tightestText}` : ''
   return { title, sub: unbreakableDop(`${averageText}${tight}`) }
 }

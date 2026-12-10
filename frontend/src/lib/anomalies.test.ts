@@ -29,6 +29,7 @@ function point(overrides: Partial<MonthTotal> = {}): MonthTotal {
     spent_habitual_cents: 1_000_000,
     income_flag: null,
     income_habitual_cents: 5_000_000,
+    top_one_off: null,
     ...overrides,
   }
 }

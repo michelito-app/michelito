@@ -41,6 +41,7 @@ import {
   type MonthOption,
   type OneOffSuggestion,
   type Pending,
+  type Rate,
   type Recurring,
   type ReviewItem,
   type ProvisionalDecision,
@@ -115,6 +116,7 @@ export const queryKeys = {
   interest: (year: number, selection: Selection) => ['interest', year, scope(selection)] as const,
   pendingAll: ['pending'] as const,
   pending: (selection: Selection) => ['pending', scope(selection)] as const,
+  latestRate: ['rates', 'latest'] as const,
 }
 
 /** Months with data, newest to oldest; which one is in progress depends on the selected
@@ -157,6 +159,16 @@ export function useSummary(month: string | null, selection: Selection = null) {
   })
 }
 
+/** The RD$ per US$ of the server's month, or of the closest earlier one (null with none), asked
+ * for only when `enabled`. */
+export function useLatestRate(enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.latestRate,
+    queryFn: () => request<Rate | null>('/api/rates/latest'),
+    enabled,
+  })
+}
+
 /** Saves the manual rate of `month`. A rate backs up later months, so every summary, the
  * transactions, the recurring charges and the year's interest are invalidated (they all carry
  * RD$ amounts). */
@@ -171,6 +183,7 @@ export function useSaveRate(month: string) {
     onSuccess: () =>
       Promise.all([
         client.invalidateQueries({ queryKey: queryKeys.summaries }),
+        client.invalidateQueries({ queryKey: queryKeys.latestRate }),
         client.invalidateQueries({ queryKey: queryKeys.transactions }),
         client.invalidateQueries({ queryKey: queryKeys.recurringAll }),
         client.invalidateQueries({ queryKey: queryKeys.interestAll }),

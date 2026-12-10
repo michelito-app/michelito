@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { t } from '@/i18n'
 import type { MonthTotal } from './api'
-import { leftText, leftTone, parseSpan, trendHeadline, trendWindow } from './reportTrends'
+import { unbreakableDop } from './money'
+import { leftText, leftTone, parseSpan, tightReason, trendHeadline, trendWindow } from './reportTrends'
 
 function point(month: string, income: number, spent: number, partial = false): MonthTotal {
   return {
@@ -14,6 +15,7 @@ function point(month: string, income: number, spent: number, partial = false): M
     spent_habitual_cents: null,
     income_flag: null,
     income_habitual_cents: null,
+    top_one_off: null,
   }
 }
 
@@ -66,6 +68,41 @@ describe('the sentence over the chart', () => {
     const headline = trendHeadline([...TREND.slice(0, 4), point('2026-01', 5_000_000, 6_000_000)])
     expect(headline.title).toBe(t('reports.trends.headline.over', { month: 'Enero' })) // spanish-ui: Intl
     expect(headline.sub).toContain(t('reports.trends.sub.overBy', { amount: 'RD$ 10,000' }))
+  })
+
+  it('says why the tightest month was tight when one one-off covers half of what it lacked', () => {
+    // December: RD$ 70,000 in, RD$ 68,000 out; tight below RD$ 7,000 left, so it lacked RD$ 5,000.
+    const why = { merchant: 'PASAJES FICTICIOS', amount_cents: 300_000, fingerprint: 'f1' }
+    const trend = TREND.map((p) => (p.month === '2025-12' ? { ...p, top_one_off: why } : p))
+    expect(trendHeadline(trend).sub).toContain(
+      unbreakableDop(
+        t('reports.trends.sub.tightestWhy', { month: 'Diciembre', merchant: 'Pasajes Ficticios', amount: 'RD$ 3,000' }), // spanish-ui: Intl
+      ),
+    )
+  })
+
+  it('gives no reason when the one-off covers less than half, or the month was not tight', () => {
+    const small = { merchant: 'TIENDA', amount_cents: 200_000, fingerprint: 'f2' }
+    const trend = TREND.map((p) => (p.month === '2025-12' ? { ...p, top_one_off: small } : p))
+    expect(trendHeadline(trend).sub).toContain(t('reports.trends.sub.tightest', { month: 'Diciembre' })) // spanish-ui: Intl
+    const easy = [
+      point('2025-09', 7_000_000, 1_000_000),
+      { ...point('2025-10', 7_000_000, 5_000_000), top_one_off: { ...small, amount_cents: 4_000_000 } },
+      point('2025-11', 7_000_000, 1_000_000),
+    ]
+    expect(trendHeadline(easy).sub).toContain(t('reports.trends.sub.tightest', { month: 'Octubre' })) // spanish-ui: Intl
+  })
+
+  it('names the reason for the newest month too, counts exactly half, and never blames a month without income', () => {
+    const half = { merchant: 'TALLER', amount_cents: 250_000, fingerprint: 'f3' }
+    // RD$ 70,000 in, RD$ 68,000 out: it lacked RD$ 5,000 to keep 10 %; RD$ 2,500 is exactly half.
+    const newest = { ...point('2026-01', 7_000_000, 6_800_000), top_one_off: half }
+    expect(tightReason(newest)).toEqual({ merchant: 'Taller', amount: 'RD$ 2,500' })
+    expect(trendHeadline([...TREND.slice(0, 3), newest]).sub).toContain(
+      unbreakableDop(t('reports.trends.sub.tightestNowWhy', { merchant: 'Taller', amount: 'RD$ 2,500' })),
+    )
+    expect(tightReason({ ...newest, top_one_off: { ...half, amount_cents: 249_999 } })).toBeNull()
+    expect(tightReason({ ...point('2026-01', 0, 500_000), top_one_off: half })).toBeNull()
   })
 
   it('has no trend without a complete month, and speaks of spending alone without income', () => {

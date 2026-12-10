@@ -2,7 +2,7 @@
 // month, the next installments and the texts. The server computes each loan and plan
 // (src/michelito/web/loans.py and installments.py); this only adds them up and words them.
 import { LOCALE, t } from '@/i18n'
-import type { CurrencyCents, InstallmentPlan, Loan, RecurringItem } from './api'
+import type { CurrencyCents, InstallmentPlan, Loan } from './api'
 import { formatMoney, moneyList } from './links'
 import { formatDop, NBSP, unbreakableDop } from './money'
 import { joinPhrases } from './summary'
@@ -98,63 +98,6 @@ export function totalText(parts: readonly CurrencyCents[], rate: string | null):
   return `≈${NBSP}${formatDop(cents)}`
 }
 
-/** Whether `item` could be made of `plan`'s own charges. Recurring leaves out every charge linked
- * to a plan, so the plan's series there holds only charges it has not linked yet: none before
- * its first month and none in a month it has paid. The Installments group (`group_key` '') is
- * not only plans: any series with installments left marked by hand lands there unless it is in
- * Loans, so a loan payment filed under another category, of the same amount, would too; its
- * charges in the plan's paid months (or before the plan) give it away. */
-function isPlansOwn(plan: InstallmentPlan, item: RecurringItem): boolean {
-  const first = item.first_day.slice(0, 7)
-  const last = item.last_day.slice(0, 7)
-  if (first < plan.first_month) return false
-  return !plan.installments.some(
-    (one) => one.state === 'paid' && one.month >= first && one.month <= last,
-  )
-}
-
-/** The recurring items that could be `plan`'s installments: active ones in the Installments
- * group (`group_key` ''), in its currency, for exactly its installment, whose next day falls in a
- * month the plan still has to pay, and that are not another series (`isPlansOwn`). */
-function candidates(plan: InstallmentPlan, items: readonly RecurringItem[]): RecurringItem[] {
-  if (isPlanFinished(plan)) return []
-  const pending = new Set(
-    plan.installments.filter((one) => one.state === 'pending').map((one) => one.month),
-  )
-  return items.filter(
-    (item) =>
-      item.status === 'active' &&
-      item.next_day !== null &&
-      item.group_key === '' &&
-      item.currency === plan.currency &&
-      item.typical_cents === plan.amount_cents &&
-      pending.has(item.next_day.slice(0, 7)) &&
-      isPlansOwn(plan, item),
-  )
-}
-
-/** A plan only knows the month of each installment. Its day comes from the one recurring item
- * that matches it (`candidates`) and matches no other plan; a plan with none, or with more than
- * one, has no day: it is never guessed. Plan id → ISO day. */
-export function planDays(
-  plans: readonly InstallmentPlan[],
-  items: readonly RecurringItem[],
-): Map<number, string> {
-  const found = plans.map((plan) => ({ plan, matches: candidates(plan, items) }))
-  const claims = new Map<RecurringItem, number>()
-  for (const { matches } of found) {
-    for (const item of matches) claims.set(item, (claims.get(item) ?? 0) + 1)
-  }
-  const days = new Map<number, string>()
-  for (const { plan, matches } of found) {
-    const [only] = matches
-    if (matches.length === 1 && claims.get(only) === 1 && only.next_day !== null) {
-      days.set(plan.id, only.next_day)
-    }
-  }
-  return days
-}
-
 export interface Upcoming {
   key: string
   day: string // ISO
@@ -163,13 +106,13 @@ export interface Upcoming {
   currency: string
 }
 
-/** The next installments: each active loan's `next_due` and each plan with a matched day, from
- * `today` (the server's) on, nearest first. A day already past is not coming up: an overdue
- * loan stays out. Without `today` there is nothing: the browser's clock is never used. */
+/** The next installments: each active loan's `next_due` and each active plan's `next_day` (the
+ * server's estimate, on the day of the month its charges come; null when none has come yet), from
+ * `today` (the server's) on, nearest first. A day already past is not coming up: an overdue loan
+ * stays out. Without `today` there is nothing: the browser's clock is never used. */
 export function upcoming(
   loans: readonly Loan[],
   plans: readonly InstallmentPlan[],
-  items: readonly RecurringItem[],
   today: string | null,
   count = COMING_UP,
 ): Upcoming[] {
@@ -179,13 +122,11 @@ export function upcoming(
       ? []
       : [{ key: `loan-${loan.id}`, day: loan.next_due, name: loan.name, cents: loanMonthly(loan), currency: loan.currency }],
   )
-  const days = planDays(plans, items)
-  const fromPlans = activePlans(plans).flatMap((plan) => {
-    const day = days.get(plan.id)
-    return day === undefined
+  const fromPlans = activePlans(plans).flatMap((plan) =>
+    plan.next_day === null
       ? []
-      : [{ key: `plan-${plan.id}`, day, name: plan.name, cents: plan.amount_cents, currency: plan.currency }]
-  })
+      : [{ key: `plan-${plan.id}`, day: plan.next_day, name: plan.name, cents: plan.amount_cents, currency: plan.currency }],
+  )
   return [...fromLoans, ...fromPlans]
     .filter((one) => one.day.slice(0, 10) >= today.slice(0, 10))
     .sort((a, b) => a.day.localeCompare(b.day) || a.name.localeCompare(b.name, LOCALE))

@@ -76,6 +76,8 @@ export const reports = {
   'reports.trends.sub.overBy': 'Salieron {amount} más.',
   'reports.trends.sub.tightest': '{month} fue el más ajustado.',
   'reports.trends.sub.tightestNow': 'El último fue el más ajustado.',
+  'reports.trends.sub.tightestWhy': '{month} fue el más ajustado, por {merchant} ({amount}).',
+  'reports.trends.sub.tightestNowWhy': 'El último fue el más ajustado, por {merchant} ({amount}).',
   // components/reports/TrendChart.tsx, MonthByMonth.tsx
   'reports.trends.chartTitle': 'Últimos {count} meses',
   'reports.trends.see': 'Ver {count}',

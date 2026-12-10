@@ -100,6 +100,14 @@ export interface MonthTotal {
   spent_habitual_cents: number | null // null with fewer than three reference months
   income_flag: Direction | null
   income_habitual_cents: number | null
+  top_one_off: TopOneOff | null // the month's biggest one-off expense, in RD$
+}
+
+/** A month's biggest one-off expense (what may explain a tight month in Trends). */
+export interface TopOneOff {
+  merchant: string
+  amount_cents: number // RD$
+  fingerprint: string
 }
 
 export type Direction = 'up' | 'down'
@@ -539,6 +547,9 @@ export interface InstallmentPlan {
   receipt_id: number | null
   missing: number[]
   installments: PlanInstallment[]
+  /** The estimated day (YYYY-MM-DD) of the first pending installment from the server's today on,
+   * on the day of the month its charges come; null when none has come yet or none is pending. */
+  next_day: string | null
 }
 
 /** An earlier identical charge on the same card (oldest first), as installment `number`. */
