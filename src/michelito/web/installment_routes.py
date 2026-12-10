@@ -20,6 +20,7 @@ from __future__ import annotations
 import sqlite3
 from collections.abc import Callable, Collection, Iterator, Sequence
 from contextlib import AbstractContextManager, contextmanager
+from datetime import date
 from typing import Annotated
 
 from fastapi import FastAPI, HTTPException, Response
@@ -72,6 +73,9 @@ class PlanOut(BaseModel):
     receipt_id: int | None
     missing: list[int]
     installments: list[InstallmentOut]
+    # The next pending installment's estimated day ("2026-05-10"): the day of the month its
+    # charges come, from today on; null with nothing charged yet or nothing pending.
+    next_day: str | None = None
 
     @classmethod
     def of(cls, v: view.PlanView) -> PlanOut:
@@ -99,6 +103,7 @@ class PlanOut(BaseModel):
                 )
                 for i in v.installments
             ],
+            next_day=None if v.next_day is None else v.next_day.isoformat(),
         )
 
 
@@ -205,7 +210,9 @@ def _name(move: Movement) -> str:
     return (move.merchant or move.description)[:NAME_MAX].strip() or move.description[:NAME_MAX]
 
 
-def register(app: FastAPI, connection: Connection, load_flow: LoadFlow) -> None:
+def register(
+    app: FastAPI, connection: Connection, load_flow: LoadFlow, today: Callable[[], date]
+) -> None:
     @contextmanager
     def tracked(
         conn: sqlite3.Connection, move: Movement, before: str, after: str
@@ -236,7 +243,7 @@ def register(app: FastAPI, connection: Connection, load_flow: LoadFlow) -> None:
         found = next(
             (
                 v
-                for v in view.views(conn, flow, account_data.account_infos(conn))
+                for v in view.views(conn, flow, account_data.account_infos(conn), today())
                 if v.plan.id == plan_id
             ),
             None,
@@ -260,7 +267,10 @@ def register(app: FastAPI, connection: Connection, load_flow: LoadFlow) -> None:
     def get_plans() -> list[PlanOut]:
         with connection() as conn:
             flow = load_flow(conn)
-            return [PlanOut.of(v) for v in view.views(conn, flow, account_data.account_infos(conn))]
+            return [
+                PlanOut.of(v)
+                for v in view.views(conn, flow, account_data.account_infos(conn), today())
+            ]
 
     @app.get("/api/transactions/{fingerprint}/installment-draft")
     def get_draft(fingerprint: str) -> DraftOut:

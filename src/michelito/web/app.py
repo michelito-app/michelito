@@ -106,6 +106,7 @@ from michelito.web.schemas import (
     PreviewBody,
     PreviewOut,
     RateBody,
+    RateOut,
     SavedRateOut,
     SearchedOut,
     SummaryOut,
@@ -1043,6 +1044,13 @@ def create_app(
             )
         return PreviewOut.of(result)
 
+    @app.get("/api/rates/latest")
+    def get_latest_rate() -> RateOut | None:
+        """The RD$ per US$ of today's month, or of the closest earlier one; null with none."""
+        with connection() as conn:
+            found = rates.rate_for(rates.load(conn), today().strftime("%Y-%m"))
+        return None if found is None else RateOut.of(found)
+
     @app.put("/api/rates/{month}")
     def put_rate(month: Month, body: RateBody) -> SavedRateOut:
         if body.value.quantize(_RATE_QUANTUM) <= 0:
@@ -1065,7 +1073,7 @@ def create_app(
     live_routes.register(app, connection, load_flow)
     receipt_routes.register(app, connection, load_flow)
     installment_pick_routes.register(app, connection, load_flow)
-    installment_routes.register(app, connection, load_flow)
+    installment_routes.register(app, connection, load_flow, today)
     loan_routes.register(app, connection, load_flow, today)
     tag_routes.register(app, connection, load_flow, today)
     net_worth_routes.register(app, connection, load_flow, today)

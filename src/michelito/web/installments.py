@@ -4,10 +4,16 @@ A plan's card: how many are paid, what is left, when it ends, and each installme
 "paid" (its charge is linked), "missing" (no charge although the card already has later data,
 `installment_match.missing`) or "pending" (still to come). The pending and missing ones are what
 the plan still expects (`upcoming`), the remaining installments of the forecast.
+
+A plan knows the month of each installment, not the day. `next_day` estimates it the way the
+email reminders do (`notify_collect.typical_day`): the day of the month its charges come, in the
+month of the first pending installment that does not fall before today. A plan with nothing
+charged yet has no day to go by, and gets none.
 """
 
 from __future__ import annotations
 
+import calendar
 import sqlite3
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -20,6 +26,7 @@ from michelito.analysis.accounts import AccountInfo
 from michelito.analysis.installment_store import Plan
 from michelito.analysis.rates import Rate, rate_for, to_dop
 from michelito.analysis.spending import Movement
+from michelito.hosted.notify_collect import typical_day
 
 State = Literal["paid", "missing", "pending"]
 
@@ -49,6 +56,7 @@ class PlanView:
     group_name: str | None
     contact_name: str | None
     installments: tuple[Installment, ...]
+    next_day: date | None = None  # the next pending installment's estimated day (`next_day`)
 
     @property
     def paid(self) -> int:
@@ -87,12 +95,33 @@ def _installments(
     return tuple(found)
 
 
+def next_day(
+    installments: Sequence[Installment], charged: Sequence[date], today: date
+) -> date | None:
+    """The estimated day of the first pending installment on or after `today`: its month, on
+    the day the charges come (`charged`: the days of the linked ones), clamped to a short month.
+    None with nothing charged, or with no pending installment from today on."""
+    if not charged:
+        return None
+    day = typical_day(min(charged), max(charged))
+    for one in installments:
+        if one.state != "pending":
+            continue
+        year, month = int(one.month[:4]), int(one.month[5:7])
+        found = date(year, month, min(day, calendar.monthrange(year, month)[1]))
+        if found >= today:
+            return found
+    return None
+
+
 def views(
     conn: sqlite3.Connection,
     flow: Sequence[Movement],
     accounts: Sequence[AccountInfo],
+    today: date,
 ) -> list[PlanView]:
-    """Every plan's card. A card's data reaches its latest statement's cutoff (`through`)."""
+    """Every plan's card, with its next installment's estimated day (`next_day`). A card's
+    data reaches its latest statement's cutoff (`through`)."""
     plans = installment_store.load(conn)
     if not plans:
         return []
@@ -101,16 +130,21 @@ def views(
     last = {info.key: info.through for info in accounts}
     groups = {int(r[0]): str(r[1]) for r in conn.execute("SELECT id, name FROM ledger_groups")}
     contacts = {int(r[0]): str(r[1]) for r in conn.execute("SELECT id, name FROM contacts")}
-    return [
-        PlanView(
-            plan=plan,
-            account_label=labels.get(plan.account, plan.account),
-            group_name=None if plan.group_id is None else groups.get(plan.group_id),
-            contact_name=None if plan.contact_id is None else contacts.get(plan.contact_id),
-            installments=_installments(plan, by_fp, last.get(plan.account)),
+    found = []
+    for plan in plans:
+        parts = _installments(plan, by_fp, last.get(plan.account))
+        charged = [by_fp[fp].day for fp in plan.links.values() if fp in by_fp]
+        found.append(
+            PlanView(
+                plan=plan,
+                account_label=labels.get(plan.account, plan.account),
+                group_name=None if plan.group_id is None else groups.get(plan.group_id),
+                contact_name=None if plan.contact_id is None else contacts.get(plan.contact_id),
+                installments=parts,
+                next_day=next_day(parts, charged, today),
+            )
         )
-        for plan in plans
-    ]
+    return found
 
 
 def forecast(

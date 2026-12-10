@@ -162,7 +162,7 @@ def _month_end(year: int, month: int) -> int:
     return calendar.monthrange(year, month)[1]
 
 
-def _typical_day(first_day: date, last_day: date) -> int:
+def typical_day(first_day: date, last_day: date) -> int:
     """The day of the month it usually charges: the last charge's, unless that one fell on the
     end of a short month and the series started on a later day."""
     ends_month = last_day.day == _month_end(last_day.year, last_day.month)
@@ -173,7 +173,7 @@ def next_charge_day(first_day: date, last_day: date, cadence: str, today: date) 
     """The next charge of a recurring series, estimated as the Home screen does: the last one
     plus a month (or a year) on its typical day, as many times as needed not to fall before
     today."""
-    day = _typical_day(first_day, last_day)
+    day = typical_day(first_day, last_day)
     step = 12 if cadence == "yearly" else 1
     at = last_day.year * 12 + last_day.month - 1
     candidate = last_day
