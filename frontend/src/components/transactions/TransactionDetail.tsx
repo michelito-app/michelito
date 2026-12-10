@@ -22,6 +22,7 @@ import {
 } from '@/lib/transactions'
 import { categoryLocked } from '@/lib/links'
 import { ReceiptBox } from '@/components/receipts/ReceiptBox'
+import { SalaryCard } from './SalaryCard'
 import { InstallmentSection } from '@/components/installments/InstallmentSection'
 import { bankName, receiptTitle } from '@/lib/receipts'
 import { cn } from '@/lib/utils'
@@ -127,6 +128,7 @@ export function TransactionDetail({
         <span className="font-mono text-[13px] break-all text-ink-2">{tx.description}</span>
       </div>
 
+      <SalaryCard tx={tx} />
       <ReceiptBox tx={tx} />
 
       <CategoryField tx={tx} correction={correction} />

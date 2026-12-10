@@ -7,7 +7,8 @@ import { addDays, type UpcomingItem } from './home'
 import { formatMoney } from './links'
 import { loanAccountKey } from './loans'
 import { monthName } from './months'
-import type { CardDue } from './today'
+import { formatDop } from './money'
+import type { CardDue, Payday } from './today'
 import { upcomingAmount } from './upcomingAmount'
 
 /** How far ahead "What is coming" looks (the cards due already come 14 days ahead). */
@@ -15,7 +16,7 @@ export const COMING_DAYS = 14
 /** How many date tiles the card shows. */
 export const COMING_TILES = 3
 
-export type ComingKind = 'card' | 'recurring' | 'cash' | 'loan' | 'monthEnd'
+export type ComingKind = 'card' | 'recurring' | 'cash' | 'loan' | 'salary' | 'monthEnd'
 
 export interface ComingItem {
   key: string
@@ -79,6 +80,23 @@ function fromLoans(loans: readonly Loan[], today: string, last: string): ComingI
     }))
 }
 
+/** The next pay as a tile («MIÉ 25 · Salario · ~RD$ 78,000»), whether or not it falls this
+ * month; a late one has passed and stays out. */
+function fromPayday(payday: Payday | null): ComingItem[] {
+  if (payday === null) return []
+  return [
+    {
+      key: `salary|${payday.next_day}`,
+      kind: 'salary',
+      day: payday.next_day,
+      name: t('home.calm.coming.salary'),
+      caption: t('home.calm.coming.salaryAmount', { amount: formatDop(payday.amount_cents) }),
+      href: null,
+      due: false,
+    },
+  ]
+}
+
 /** The last day of `today`'s month ("2026-02-28"). */
 export function monthEnd(today: string): string {
   const [year, month] = today.split('-').map(Number)
@@ -91,12 +109,14 @@ interface ComingSources {
   /** The recurring charges and the scheduled cash due in the window (`home.upcoming`). */
   upcoming: readonly UpcomingItem[]
   loans: readonly Loan[]
+  /** The next pay (`/api/today`); null without a salary series. */
+  payday?: Payday | null
 }
 
 /** Everything due from today to `COMING_DAYS` ahead, nearest first. */
-export function comingItems({ today, cards, upcoming, loans }: ComingSources): ComingItem[] {
+export function comingItems({ today, cards, upcoming, loans, payday = null }: ComingSources): ComingItem[] {
   const last = addDays(today, COMING_DAYS)
-  return [...fromCards(cards), ...fromUpcoming(upcoming), ...fromLoans(loans, today, last)]
+  return [...fromCards(cards), ...fromUpcoming(upcoming), ...fromLoans(loans, today, last), ...fromPayday(payday)]
     .filter((item) => item.day >= today && item.day <= last)
     .sort((a, b) => a.day.localeCompare(b.day) || a.name.localeCompare(b.name))
 }

@@ -40,7 +40,7 @@ import { COMING_DAYS, comingItems } from '@/lib/summaryComing'
 import { chipLabel } from '@/lib/summaryLabels'
 import { useSummaryPrefetch } from '@/lib/summaryPrefetch'
 import { useSeenRecord } from '@/lib/summarySeen'
-import { type CardDue, hasNews, type Today } from '@/lib/today'
+import { type CardDue, hasNews, type Payday, type Today } from '@/lib/today'
 import { useToday } from '@/lib/todayQueries'
 import { useAccountSelection } from '@/lib/useAccountSelection'
 import { cn } from '@/lib/utils'
@@ -169,13 +169,22 @@ function SummaryBody({ month, title, summary, busy, selection, accounts, today, 
         <SummaryLead
           pace={pace}
           room={current ? (data?.room ?? null) : null}
+          payday={current ? (data?.payday ?? null) : null}
+          today={serverToday}
           spendingHref={spending}
           monthTitle={title}
           className="lg:pt-2"
         />
         <div className={STACK}>
           {current && (
-            <Coming month={month} selection={selection} today={serverToday} cards={cards} held={today.isPending} />
+            <Coming
+              month={month}
+              selection={selection}
+              today={serverToday}
+              cards={cards}
+              payday={data?.payday ?? null}
+              held={today.isPending}
+            />
           )}
           {news && (
             <SinceCard since={news} today={serverToday} href={spending} onShown={seen.shown} onOpen={seen.sendNow} />
@@ -240,13 +249,14 @@ interface ComingProps {
   selection: Selection
   today: string
   cards: readonly CardDue[]
+  payday: Payday | null
   /** `/api/today` has not answered yet. */
   held: boolean
 }
 
 /** «What is coming», merged from the cards due, the recurring charges, the scheduled cash and
  * the loans; its place is held until the recurring charges and the cash answer. */
-function Coming({ month, selection, today, cards, held }: ComingProps) {
+function Coming({ month, selection, today, cards, payday, held }: ComingProps) {
   const recurring = useRecurring(month, selection)
   const cash = useCashBox()
   const loans = useLoans()
@@ -263,6 +273,7 @@ function Coming({ month, selection, today, cards, held }: ComingProps) {
       COMING_DAYS,
     ),
     loans: loans.data ?? [],
+    payday,
   })
   return (
     <ComingCard

@@ -44,6 +44,7 @@ import { ExchangeSection } from './ExchangeSection'
 import { InvestmentSection } from './InvestmentSection'
 import { ProvisionalNote } from './ProvisionalNote'
 import { ReceiptBox } from '@/components/receipts/ReceiptBox'
+import { SalaryCard } from './SalaryCard'
 import { InstallmentSection } from '@/components/installments/InstallmentSection'
 import { InstallmentSheet } from '@/components/installments/InstallmentSheet'
 import { useCardAccounts } from '@/components/installments/useCardAccounts'
@@ -227,6 +228,7 @@ export function MobileDetail({
       )}
       {correction.savedNote && <SavedStatus note={correction.savedNote} />}
 
+      <SalaryCard tx={tx} />
       <ReceiptBox tx={tx} />
 
       {plan.links.length > 0 && (

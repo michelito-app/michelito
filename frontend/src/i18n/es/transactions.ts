@@ -225,4 +225,14 @@ export const transactions = {
   'transactions.links.open': 'Abrir',
   'transactions.links.openLabel': 'Abrir {what}',
   'transactions.links.cashBox': 'Movimiento de efectivo',
+  // «Es mi salario»: whether a deposit in «Salario» is the pay
+  'transactions.salary.title': 'Es mi salario',
+  'transactions.salary.detected': 'Michelito lo tomó como salario: llega cerca {days} cada mes, por unos {amount}. Con esto calcula tu próximo pago.',
+  'transactions.salary.marked': 'Lo marcaste como salario: llega cerca {days} cada mes, por unos {amount}. Con esto calcula tu próximo pago.',
+  'transactions.salary.alone': 'Lo marcaste como salario. Hacen falta al menos dos depósitos así para saber tu día de pago.',
+  'transactions.salary.off': 'No llega en una fecha fija, así que no cuenta para tu día de pago. Actívalo si sí lo es.',
+  'transactions.salary.turnedOff': 'Lo apagaste: no cuenta para tu día de pago. Sigue contando como ingreso del mes.',
+  'transactions.salary.day': 'del {day}',
+  'transactions.salary.days': 'del {first} y del {second}',
+  'transactions.salary.failed': 'No se pudo guardar. Intenta de nuevo.',
 } as const satisfies Catalog

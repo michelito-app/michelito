@@ -390,6 +390,17 @@ export interface Tx {
   tags?: TagChip[] // the tags it is in
 }
 
+/** «Es mi salario» in a transaction's sheet (`GET`/`PUT /api/transactions/{fp}/salary`). */
+export interface SalaryState {
+  fingerprint: string
+  eligible: boolean // income in «Salario»: only those show the switch
+  is_salary: boolean // what the switch shows: in the detected pay, or turned on by hand
+  counted: boolean // part of the pay Michelito uses; turned on alone it is not (it takes two)
+  mark: boolean | null // what the person said; null: the detection decides
+  days: number[] // the pay's usual day(s) of the month; empty without a pay
+  amount_cents: number | null // the usual pay, RD$; null without a pay
+}
+
 export type LoanCurrency = 'DOP' | 'USD'
 
 /** The loan a row pays. */

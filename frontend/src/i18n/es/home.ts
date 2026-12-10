@@ -174,4 +174,14 @@ export const home = {
   // The freshness line at the end
   'home.calm.fresh.through': 'Datos hasta el {day}',
   'home.calm.fresh.provisional': '{amount} por confirmar con el banco',
+  // The next pay, under the bars (instead of the month-end line)
+  'home.calm.payday.on': 'Te pagan el {weekday} {day}',
+  'home.calm.payday.today': 'Te pagan hoy',
+  'home.calm.payday.late': 'Tu pago del {day} no ha llegado',
+  'home.calm.payday.lateBy': { one: 'hace {count} día', other: 'hace {count} días' },
+  'home.calm.payday.perDay': '{amount} por día hasta el pago',
+  'home.calm.payday.left': 'quedan {amount}',
+  'home.calm.payday.progress': 'Del último pago al próximo',
+  'home.calm.coming.salary': 'Salario',
+  'home.calm.coming.salaryAmount': '~{amount}',
 } as const satisfies Catalog

@@ -8,16 +8,22 @@ import { t } from '@/i18n'
 import type { Pace } from '@/lib/homeQueries'
 import { formatDop, unbreakableDop } from '@/lib/money'
 import { emphasize, headlineBars, headlineSub, headlineTitle, roomLine } from '@/lib/summaryHeadline'
-import type { Room } from '@/lib/today'
+import { paydayLine } from '@/lib/payday'
+import type { Payday, Room } from '@/lib/today'
 import { cn } from '@/lib/utils'
 import { verdict } from '@/lib/verdict'
 import { CalmError } from './CalmError'
+import { PaydayLine } from './PaydayLine'
 import { Segments } from './Segments'
 
 interface SummaryLeadProps {
   pace: UseQueryResult<Pace>
   /** "Left to spend" (`/api/today`), null when there is nothing to measure against. */
   room: Room | null
+  /** The next pay (`/api/today`), null without one or off the month in progress. */
+  payday?: Payday | null
+  /** The server's today. */
+  today: string
   /** The month's expenses (where the bars lead). */
   spendingHref: string
   /** The month's title, the heading while the comparison loads or fails. */
@@ -26,8 +32,9 @@ interface SummaryLeadProps {
 }
 
 /** The Summary's lead: the sentence (how the month goes against the reference), the line that
- * says what was compared and left out, the two bars and the "left to spend" line. */
-export function SummaryLead({ pace, room, spendingHref, monthTitle, className }: SummaryLeadProps) {
+ * says what was compared and left out, the two bars and the "left to spend" line (or, when the
+ * next pay falls this month, the line of the pay). */
+export function SummaryLead({ pace, room, payday = null, today, spendingHref, monthTitle, className }: SummaryLeadProps) {
   if (pace.isError) {
     return (
       <Headline title={monthTitle} className={className}>
@@ -56,7 +63,8 @@ export function SummaryLead({ pace, room, spendingHref, monthTitle, className }:
   const data = pace.data
   const found = verdict(data)
   const bars = headlineBars(data, found)
-  const leftLine = roomLine(room, data.previous_month)
+  const pay = paydayLine(payday, room, today, data.previous_month)
+  const leftLine = pay ? null : roomLine(room, data.previous_month)
   return (
     <div
       data-testid="summary-lead"
@@ -77,6 +85,7 @@ export function SummaryLead({ pace, room, spendingHref, monthTitle, className }:
           </Link>
         )}
       </Headline>
+      {pay && <PaydayLine line={pay} />}
       {leftLine && (
         <p
           data-testid="room-line"

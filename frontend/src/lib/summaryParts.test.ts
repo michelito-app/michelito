@@ -96,6 +96,42 @@ describe('what is coming', () => {
     expect(comingTiles([], '2026-02-28')).toEqual([])
   })
 
+  it('shows the next pay as a «Salario» tile with its usual amount, also when it falls next month', () => {
+    // Arrange: the pay on 5 March (not in February), a card due on the 22nd
+    const payday = {
+      next_day: '2026-03-05',
+      days_until: 13,
+      last_day: '2026-02-05',
+      days: [5],
+      amount_cents: 7_800_000,
+      in_month: false,
+      per_day_cents: null,
+    }
+
+    // Act
+    const items = comingItems({ today: TODAY, cards: [card()], upcoming: [], loans: [], payday })
+
+    // Assert
+    expect(items.map((item) => item.kind)).toEqual(['card', 'salary'])
+    expect(items[1]).toMatchObject({ day: '2026-03-05', name: 'Salario', due: false, href: null })
+    expect(items[1].caption?.replaceAll(NBSP, ' ')).toBe('~RD$ 78,000')
+  })
+
+  it('leaves out a pay that is late or beyond the two weeks', () => {
+    const late = {
+      next_day: '2026-02-15',
+      days_until: -5,
+      last_day: null,
+      days: [15],
+      amount_cents: 1,
+      in_month: true,
+      per_day_cents: null,
+    }
+    const far = { ...late, next_day: '2026-03-15', days_until: 23, in_month: false }
+    expect(comingItems({ today: TODAY, cards: [], upcoming: [], loans: [], payday: late })).toEqual([])
+    expect(comingItems({ today: TODAY, cards: [], upcoming: [], loans: [], payday: far })).toEqual([])
+  })
+
   it('a card reads in RD$ when it has them', () => {
     expect(cardAmount([{ currency: 'USD', cents: 3_000 }, { currency: 'DOP', cents: 250_000 }])).toBe('RD$ 2,500')
     expect(cardAmount([{ currency: 'USD', cents: 3_000 }])).toBe('US$ 30.00')
