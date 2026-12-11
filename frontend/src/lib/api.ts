@@ -391,6 +391,54 @@ export interface Tx {
 }
 
 /** «Es mi salario» in a transaction's sheet (`GET`/`PUT /api/transactions/{fp}/salary`). */
+/** A card id of feature discovery (`GET /api/discovery`), in the queue's priority order. */
+export const DISCOVERY_CARDS = [
+  'installments',
+  'recurring',
+  'shared',
+  'one_off',
+  'investments',
+  'reserves',
+  'budget',
+] as const
+export type DiscoveryCardId = (typeof DISCOVERY_CARDS)[number]
+
+/** The 13 sections with an intro (every section but Settings and Import). */
+export const INTRO_SECTIONS = [
+  'summary',
+  'transactions',
+  'accounts',
+  'budget',
+  'categories',
+  'installments',
+  'investments',
+  'log',
+  'pending',
+  'recurring',
+  'reports',
+  'shared',
+  'tags',
+] as const
+export type IntroSection = (typeof INTRO_SECTIONS)[number]
+export type DiscoveryId = DiscoveryCardId | `intro:${IntroSection}`
+
+/** How far a card or intro got; it only moves forward. */
+export type DiscoveryState = 'seen' | 'opened' | 'dismissed'
+
+export interface DiscoveryCard {
+  id: DiscoveryCardId
+  count: number
+  amount_dop_cents: number | null
+  /** Where «See» lands: a fingerprint, a recurring merchant, or null. */
+  target: string | null
+}
+
+export interface Discovery {
+  /** The cards the person's data fires, in priority order: the Summary shows the first. */
+  cards: DiscoveryCard[]
+  states: Partial<Record<DiscoveryId, DiscoveryState>>
+}
+
 export interface SalaryState {
   fingerprint: string
   eligible: boolean // income in «Salario»: only those show the switch

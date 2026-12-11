@@ -161,7 +161,12 @@ function Content({ data }: { data: InvestmentList }) {
   const groups = investmentGroups(shown)
   return (
     <>
-      <Headline title={investedHeadline(data)} sub={<Sub data={data} />} className="mb-1.5" />
+      <Headline
+        title={investedHeadline(data)}
+        sub={<Sub data={data} />}
+        className="mb-1.5"
+        intro="investments"
+      />
       <InvestmentSegments chip={chip} counts={chipCounts(all)} onChange={(next) => update({ chip: next })} />
       {isSearchOpen && (
         <InvestmentSearch query={query} onChange={(next) => update({ query: next })} focus={searching} />

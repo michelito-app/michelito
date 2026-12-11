@@ -57,7 +57,12 @@ export function AccountsOverview({ accounts, loans, cash, worth, cardsDue, today
 
   return (
     <div className="mx-auto flex w-full max-w-2xl min-w-0 flex-col gap-3.5">
-      <Headline title={headlineTitle(worth)} sub={headlineSub(cardsDue, accounts)} className="mb-2" />
+      <Headline
+        title={headlineTitle(worth)}
+        sub={headlineSub(cardsDue, accounts)}
+        className="mb-2"
+        intro="accounts"
+      />
       <WorthCard worth={worth} />
       <div data-testid="account-groups" className="flex min-w-0 flex-col gap-3.5">
         {cards.length > 0 && (

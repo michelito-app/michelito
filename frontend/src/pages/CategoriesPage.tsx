@@ -14,7 +14,8 @@ import type { Category } from '@/lib/api'
 import { countText, GROUPS, isLinkOnly } from '@/lib/categories'
 import { useCategories, useUpdateCategory } from '@/lib/queries'
 import { cn } from '@/lib/utils'
-import { PAGE_SUB, PAGE_TITLE } from '@/components/ui/surfaces'
+import { TitleWithIntro } from '@/components/discovery/SectionIntro'
+import { PAGE_TITLE } from '@/components/ui/surfaces'
 
 type Open =
   | { dialog: 'new' }
@@ -46,10 +47,9 @@ export function CategoriesPage() {
     <>
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-col gap-1">
-          <h1 className={PAGE_TITLE}>{t('categories.title')}</h1>
-          <p className={PAGE_SUB}>
-            {t('categories.subtitle')}
-          </p>
+          <TitleWithIntro section="categories" className={PAGE_TITLE} sub={t('categories.subtitle')}>
+            {t('categories.title')}
+          </TitleWithIntro>
         </div>
         <Button className={cn(ACTION, 'px-4')} onClick={() => setOpen({ dialog: 'new' })}>
           {t('categories.new')}

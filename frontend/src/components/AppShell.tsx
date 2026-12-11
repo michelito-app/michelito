@@ -35,6 +35,7 @@ import { useMonthSwipeArea } from '@/lib/monthSwipe'
 import { type NavMonthContext, navHref } from '@/lib/navMonth'
 import { linkPath, prefetchScreen } from '@/lib/navPrefetch'
 import { useScrollMemory, useScrollToTopOnNewScreen } from '@/lib/scrollMemory'
+import { useDiscoveryVisits } from '@/lib/discoveryHooks'
 import { cn } from '@/lib/utils'
 
 const ICON = {
@@ -260,6 +261,8 @@ export function AppShell() {
   // Where the screen on show puts its header controls (month chip, add button).
   const [headerSlot, setHeaderSlot] = useState<HTMLDivElement | null>(null)
   const queryClient = useQueryClient()
+  // Feature discovery from the start, so a screen's intro is there when its data is.
+  useDiscoveryVisits()
   // A link pressed or pointed at (the menu, the bottom bar, a card): its screen's first question
   // is asked before the screen is there.
   const fetchAhead = (event: SyntheticEvent) => {

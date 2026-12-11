@@ -9,6 +9,7 @@ import type { Recurring, RecurringItem } from '@/lib/api'
 import { displayName } from '@/lib/displayName'
 import { costLines, extrasText, membersText, pillsOf, rowCaption } from '@/lib/recurring'
 import { cn } from '@/lib/utils'
+import { useIsHighlighted } from './highlight'
 import { RecurringActions } from './RecurringActions'
 
 // Initial | name, caption (and notes) | amount | menu; the pills take a line of their own under
@@ -38,13 +39,18 @@ export function RecurringRow({ item, month, firstMonth, overview, today }: Recur
   const members = membersText(item)
   const extras = extrasText(item)
   const [params] = useSearchParams()
+  // The charge a Discover card was about: tinted (the page brings it into view).
+  const isHighlighted = useIsHighlighted(item.merchant)
   // The name opens its last charge's month in Transactions, searching the merchant.
   const chargesHref = transactionsHref(
     { month: item.last_day.slice(0, 7), q: item.merchant },
     selectionFromParams(params),
   )
   return (
-    <li className="border-line py-3 [&+&]:border-t">
+    <li
+      data-highlighted={isHighlighted ? '' : undefined}
+      className={cn('border-line py-3 [&+&]:border-t', isHighlighted && '-mx-4 bg-new-soft px-4')}
+    >
       <div className={GRID}>
         <span
           aria-hidden="true"

@@ -49,7 +49,7 @@ export function BreakdownTab({ month, months, selection, accounts }: BreakdownTa
       aria-busy={summary.isPlaceholderData}
       className={cn('flex min-w-0 flex-col gap-4 transition-opacity', summary.isPlaceholderData && 'opacity-60')}
     >
-      <Headline title={headline.title} sub={headline.sub}>
+      <Headline intro="reports" title={headline.title} sub={headline.sub}>
         <div className="mt-3 flex">
           <CoveragePill coverage={data.coverage} scope={scope} />
         </div>

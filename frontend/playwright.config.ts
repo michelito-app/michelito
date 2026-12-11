@@ -44,6 +44,11 @@ const RECEIPTS_SPECS = /receipts\.spec\.ts$/
 // desktop and on WebKit at an iPhone's size. Port 8646 (8648-8652 are off limits).
 const INSTALLMENTS_PORT = Number(process.env.E2E_INSTALLMENTS_PORT ?? 8646)
 const INSTALLMENT_SPECS = /installments\.spec\.ts$/
+// Feature discovery (the Summary's Discover card, the section intros): a made-up newcomer whose
+// data fires all seven cards (the discovery flag of tests/e2e_server.py), on a desktop and on
+// WebKit at an iPhone's size. Every other project sees discovery as already read (e2e/fixtures.ts).
+const DISCOVERY_PORT = Number(process.env.E2E_DISCOVERY_PORT ?? 8656)
+const DISCOVERY_SPECS = /discovery\.spec\.ts$/
 // Isolation (why each project has its own server): a server keeps one database while it lives, and
 // the specs write to it (they mark items reviewed, pay cards, share expenses…). When two projects
 // shared a server, or two files of one project ran side by side, a spec found what another had
@@ -67,6 +72,7 @@ const LIVE_MOBILE_PORT = LIVE_PORT + SIBLING_STRIDE
 const RECEIPTS_MOBILE_PORT = RECEIPTS_PORT + SIBLING_STRIDE
 const RECEIPTS_IPHONE_PORT = RECEIPTS_PORT + 2 * SIBLING_STRIDE
 const INSTALLMENTS_IPHONE_PORT = INSTALLMENTS_PORT + SIBLING_STRIDE
+const DISCOVERY_IPHONE_PORT = DISCOVERY_PORT + SIBLING_STRIDE
 // 8501 is the real board's port (`michelito board`) and 8648-8652 are off limits: the tests never
 // use them, not even for a sibling server. Two servers on one port would also share a database.
 const RESERVED_PORT = 8501
@@ -87,6 +93,8 @@ const PORTS = [
   RECEIPTS_IPHONE_PORT,
   INSTALLMENTS_PORT,
   INSTALLMENTS_IPHONE_PORT,
+  DISCOVERY_PORT,
+  DISCOVERY_IPHONE_PORT,
 ]
 const forbidden = PORTS.filter(
   (port) => port === RESERVED_PORT || (port >= OFF_LIMITS.from && port <= OFF_LIMITS.to),
@@ -102,7 +110,7 @@ if (repeated.length > 0) {
 }
 
 /** A tests/e2e_server.py server (made-up data, its own temporary database) with these flags. */
-function e2eServer(port: number, flag?: 'household' | 'live' | 'receipts' | 'installments') {
+function e2eServer(port: number, flag?: 'household' | 'live' | 'receipts' | 'installments' | 'discovery') {
   return {
     command: `cd .. && uv run python -m tests.e2e_server${flag ? ` --${flag}` : ''} --port ${port}`,
     url: `http://127.0.0.1:${port}/api/months`,
@@ -161,6 +169,7 @@ export default defineConfig<Options>({
         LIVE_SPECS,
         RECEIPTS_SPECS,
         INSTALLMENT_SPECS,
+        DISCOVERY_SPECS,
       ],
     },
     {
@@ -258,6 +267,18 @@ export default defineConfig<Options>({
       use: { ...devices['iPhone 15'], ...onServer(INSTALLMENTS_IPHONE_PORT) },
       testMatch: INSTALLMENT_SPECS,
     },
+    {
+      name: 'discovery',
+      workers: 1,
+      use: { ...devices['Desktop Chrome'], ...onServer(DISCOVERY_PORT), quietDiscovery: false },
+      testMatch: DISCOVERY_SPECS,
+    },
+    {
+      name: 'discovery-iphone',
+      workers: 1,
+      use: { ...devices['iPhone 15'], ...onServer(DISCOVERY_IPHONE_PORT), quietDiscovery: false },
+      testMatch: DISCOVERY_SPECS,
+    },
   ],
   webServer: [
     e2eServer(PORT),
@@ -272,6 +293,8 @@ export default defineConfig<Options>({
     e2eServer(RECEIPTS_IPHONE_PORT, 'receipts'),
     e2eServer(INSTALLMENTS_PORT, 'installments'),
     e2eServer(INSTALLMENTS_IPHONE_PORT, 'installments'),
+    e2eServer(DISCOVERY_PORT, 'discovery'),
+    e2eServer(DISCOVERY_IPHONE_PORT, 'discovery'),
     {
       command: `cd .. && uv run python -m tests.e2e_demo_server --port ${DEMO_PORT}`,
       url: `http://127.0.0.1:${DEMO_PORT}/api/health`,

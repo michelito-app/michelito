@@ -581,10 +581,11 @@ function txPath(fingerprint: string, rest = ''): string {
 
 /** A single transaction (the same row as the list, with its links): a link's screen loads it
  * without the list. */
-export function useTransaction(fingerprint: string) {
+export function useTransaction(fingerprint: string, enabled = true) {
   return useQuery({
     queryKey: transactionKey(fingerprint),
     queryFn: () => request<Tx>(txPath(fingerprint)),
+    enabled,
     // A fingerprint that does not exist will not appear by retrying.
     retry: (failures, error) => !(error instanceof ApiError && error.status === 404) && failures < 3,
   })

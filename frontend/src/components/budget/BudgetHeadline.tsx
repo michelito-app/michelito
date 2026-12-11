@@ -49,7 +49,7 @@ function sub(standing: BudgetStanding): ReactNode {
 export function BudgetHeadline({ standing }: { standing: BudgetStanding }) {
   const hasCaps = standing.kind !== 'noCaps'
   return (
-    <Headline title={title(standing)} sub={sub(standing)}>
+    <Headline title={title(standing)} sub={sub(standing)} intro="budget">
       {hasCaps && (
         <div data-testid="budget-whole" className="mt-4 flex flex-col gap-2">
           <ProgressBar
@@ -88,5 +88,5 @@ export function BudgetHeadline({ standing }: { standing: BudgetStanding }) {
 
 /** The headline before the budget is activated. */
 export function InactiveHeadline() {
-  return <Headline title={t('budget.head.inactive')} sub={t('budget.sub.inactive')} />
+  return <Headline title={t('budget.head.inactive')} sub={t('budget.sub.inactive')} intro="budget" />
 }

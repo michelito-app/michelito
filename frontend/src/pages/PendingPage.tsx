@@ -25,7 +25,8 @@ import {
 import { usePending } from '@/lib/queries'
 import { useAccountSelection } from '@/lib/useAccountSelection'
 import { cn } from '@/lib/utils'
-import { PAGE_SUB, PAGE_TITLE } from '@/components/ui/surfaces'
+import { TitleWithIntro } from '@/components/discovery/SectionIntro'
+import { PAGE_TITLE } from '@/components/ui/surfaces'
 
 const NET_CLASS: Record<NetTone, string> = {
   positive: 'text-down',
@@ -56,24 +57,25 @@ export function PendingPage() {
   const data = pending.data
   return (
     <>
-      <Header>{picker}</Header>
+      <Header isHidden={isEmpty(data)}>{picker}</Header>
       {isEmpty(data) ? <Empty /> : <Content data={data} />}
     </>
   )
 }
 
-function Header({ children }: { children?: ReactNode }) {
+/** `isHidden`: nothing pending (its empty state says what fills it) or still loading. */
+function Header({ children, isHidden = true }: { children?: ReactNode; isHidden?: boolean }) {
   return (
     <header className="flex flex-col gap-1.5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className={PAGE_TITLE}>
-          {t('pending.title')}
-        </h1>
-        {children}
-      </div>
-      <p className={PAGE_SUB}>
-        {t('pending.subtitle')}
-      </p>
+      <TitleWithIntro
+        section="pending"
+        isHidden={isHidden}
+        className={PAGE_TITLE}
+        sub={t('pending.subtitle')}
+        aside={children}
+      >
+        {t('pending.title')}
+      </TitleWithIntro>
     </header>
   )
 }

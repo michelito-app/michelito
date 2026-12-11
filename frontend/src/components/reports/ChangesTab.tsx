@@ -157,6 +157,7 @@ function ChangesHeadline({ changes, children }: { changes: Changes; children: Re
   const labels = barLabels(changes)
   return (
     <Headline
+      intro="reports"
       className="lg:sticky lg:top-6"
       title={
         <span

@@ -5,6 +5,8 @@ import { AddButton } from '@/components/calm/AddButton'
 import { HeaderControls } from '@/components/calm/HeaderControls'
 import { MonthChip } from '@/components/calm/MonthChip'
 import { NoMonths } from '@/components/cards/NoMonths'
+import { DiscoverSlot } from '@/components/discovery/DiscoverCard'
+import { useIsSetUp } from '@/lib/discoveryHooks'
 import { AccountPicker } from '@/components/filters/AccountPicker'
 import { LoadError } from '@/components/LoadError'
 import { SummaryOnboarding } from '@/components/onboarding/SummaryOnboarding'
@@ -146,6 +148,8 @@ function SummaryBody({ month, title, summary, busy, selection, accounts, today, 
   const recurring = useRecurring(month, selection)
   const cash = useCashBox()
   const settling = pace.isPending || today.isPending || (current && (recurring.isPending || cash.isPending))
+  // The intro, like the Discover card, waits until setting up is out of the way.
+  const isSetUp = useIsSetUp()
 
   return (
     <div
@@ -173,6 +177,7 @@ function SummaryBody({ month, title, summary, busy, selection, accounts, today, 
           today={serverToday}
           spendingHref={spending}
           monthTitle={title}
+          introHidden={!isSetUp}
           className="lg:pt-2"
         />
         <div className={STACK}>
@@ -227,6 +232,7 @@ function SummaryRest({ month, selection, cards, pace, fresh, summary, accounts }
         </div>
         <RecentCard month={month} selection={selection} fresh={fresh} />
       </div>
+      <DiscoverSlot />
       {summary ? (
         <FreshnessLine
           coverage={summary.coverage}

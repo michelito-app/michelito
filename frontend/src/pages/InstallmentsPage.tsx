@@ -93,6 +93,7 @@ function Debts({ loans, plans, rate, onCreate }: DebtsProps) {
     <>
       <header>
         <Headline
+          intro="installments"
           title={headlineTitle(loans, plans, rate)}
           sub={headlineSub(loans, plans, next[0]?.day ?? null, today)}
         />

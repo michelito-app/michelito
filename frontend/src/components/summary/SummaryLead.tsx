@@ -28,13 +28,24 @@ interface SummaryLeadProps {
   spendingHref: string
   /** The month's title, the heading while the comparison loads or fails. */
   monthTitle: string
+  /** The Summary's intro waits (setting up comes first). */
+  introHidden?: boolean
   className?: string
 }
 
 /** The Summary's lead: the sentence (how the month goes against the reference), the line that
  * says what was compared and left out, the two bars and the "left to spend" line (or, when the
  * next pay falls this month, the line of the pay). */
-export function SummaryLead({ pace, room, payday = null, today, spendingHref, monthTitle, className }: SummaryLeadProps) {
+export function SummaryLead({
+  pace,
+  room,
+  payday = null,
+  today,
+  spendingHref,
+  monthTitle,
+  introHidden,
+  className,
+}: SummaryLeadProps) {
   if (pace.isError) {
     return (
       <Headline title={monthTitle} className={className}>
@@ -71,7 +82,7 @@ export function SummaryLead({ pace, room, payday = null, today, spendingHref, mo
       data-verdict={found.kind === 'compared' ? found.delta.direction : found.kind}
       className={cn('flex min-w-0 flex-col', className)}
     >
-      <Headline title={headlineTitle(data, found)} sub={<Segments parts={headlineSub(data, found)} />}>
+      <Headline title={headlineTitle(data, found)} sub={<Segments parts={headlineSub(data, found)} />} intro="summary" introHidden={introHidden}>
         {bars && (
           <Link
             to={spendingHref}

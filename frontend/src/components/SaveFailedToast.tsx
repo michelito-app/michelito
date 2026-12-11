@@ -5,6 +5,7 @@ import { FOCUS } from '@/components/summary/styles'
 import { Button } from '@/components/ui/button'
 import { t } from '@/i18n'
 import { browserOnline, isNetworkError } from '@/lib/connection'
+import { isSilent } from '@/lib/silentMutation'
 import { cn } from '@/lib/utils'
 
 interface Failure {
@@ -26,6 +27,8 @@ export function SaveFailedToast() {
     return client.getMutationCache().subscribe((event) => {
       if (event.type !== 'updated') return
       const { mutation } = event
+      // A background mark (discovery's «seen»): the person changed nothing, so nothing to say.
+      if (isSilent(mutation)) return
       if (mutation.state.status === 'error' && isNetworkError(mutation.state.error)) {
         if (document.querySelector('dialog[open]') === null) {
           setFailed({ mutation, unsent: !browserOnline() })

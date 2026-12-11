@@ -12,7 +12,8 @@ import { formatDop } from '@/lib/money'
 import { useCreateTag, useTags } from '@/lib/tagQueries'
 import { type TagSummary, spanLabel } from '@/lib/tags'
 import { cn } from '@/lib/utils'
-import { PAGE_SUB, PAGE_TITLE } from '@/components/ui/surfaces'
+import { TitleWithIntro } from '@/components/discovery/SectionIntro'
+import { PAGE_TITLE } from '@/components/ui/surfaces'
 
 const NEW_TAG_INPUT = 'new-tag-name'
 
@@ -21,10 +22,9 @@ export function TagsPage() {
   return (
     <div className="flex max-w-[960px] flex-col gap-6">
       <header className="flex min-w-0 flex-col gap-1">
-        <h1 className={PAGE_TITLE}>
+        <TitleWithIntro section="tags" className={PAGE_TITLE} sub={t('tags.page.subtitle')}>
           {t('tags.page.title')}
-        </h1>
-        <p className={PAGE_SUB}>{t('tags.page.subtitle')}</p>
+        </TitleWithIntro>
       </header>
       <NewTag />
       <TagList />

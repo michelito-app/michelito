@@ -33,6 +33,7 @@ import { mailbox } from './mailbox'
 import { extension } from './extension'
 import { connector } from './connector'
 import { notifications } from './notifications'
+import { discovery } from './discovery'
 
 /** Each area's messages, by key prefix. */
 export const AREAS = {
@@ -69,6 +70,7 @@ export const AREAS = {
   extension,
   connector,
   notifications,
+  discovery,
 } as const
 
 export const es = {
@@ -105,4 +107,5 @@ export const es = {
   ...extension,
   ...connector,
   ...notifications,
+  ...discovery,
 } as const

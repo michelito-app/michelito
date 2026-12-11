@@ -20,10 +20,56 @@ let freshFor: string | undefined
 export interface Options {
   /** The project's server is a tests/e2e_server.py one (it has the reset route). */
   resetsDatabase: boolean
+  /** Feature discovery stays out of the way: no Discover card on the Summary and no section
+   * intros, as for someone who has read them all. Off only in the discovery projects, which test
+   * them (discovery.spec.ts). */
+  quietDiscovery: boolean
 }
 
-export const test = base.extend<{ freshDatabase: void }, Options>({
+// Every card and intro id of `GET /api/discovery` (src/michelito/web/discovery.py).
+const DISCOVERY_IDS = [
+  'installments',
+  'recurring',
+  'shared',
+  'one_off',
+  'investments',
+  'reserves',
+  'budget',
+  ...[
+    'summary',
+    'transactions',
+    'accounts',
+    'budget',
+    'categories',
+    'installments',
+    'investments',
+    'log',
+    'pending',
+    'recurring',
+    'reports',
+    'shared',
+    'tags',
+  ].map((section) => `intro:${section}`),
+]
+const QUIET_DISCOVERY = {
+  cards: [],
+  states: Object.fromEntries(DISCOVERY_IDS.map((id) => [id, 'opened'])),
+}
+
+export const test = base.extend<{ freshDatabase: void; discoveryRead: void }, Options>({
   resetsDatabase: [false, { option: true, scope: 'worker' }],
+  quietDiscovery: [true, { option: true, scope: 'worker' }],
+  discoveryRead: [
+    async ({ context, quietDiscovery }, use) => {
+      if (quietDiscovery) {
+        await context.route('**/api/discovery', (route) =>
+          route.request().method() === 'GET' ? route.fulfill({ json: QUIET_DISCOVERY }) : route.fallback(),
+        )
+      }
+      await use()
+    },
+    { auto: true },
+  ],
   freshDatabase: [
     async ({ baseURL, resetsDatabase }, use, testInfo) => {
       if (resetsDatabase && freshFor !== testInfo.file) {

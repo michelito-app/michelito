@@ -5,6 +5,7 @@ import { CARD, CARD_BODY, NOTE } from '@/components/calm/styles'
 import { HostedEmpty } from '@/components/onboarding/HostedEmpty'
 import { LoadError } from '@/components/LoadError'
 import { ComingUpCard } from '@/components/recurring/ComingUpCard'
+import { HighlightContext, useHighlight } from '@/components/recurring/highlight'
 import { DismissedSection } from '@/components/recurring/DismissedSection'
 import { GroupSection } from '@/components/recurring/GroupSection'
 import { SwitchedOffSection } from '@/components/recurring/SwitchedOffSection'
@@ -30,6 +31,7 @@ const PICKER_CHIP = 'rounded-full border-0 bg-card px-3.5 font-bold shadow-contr
 export function RecurringPage() {
   const { selection, accounts, ready, select } = useAccountSelection()
   const recurring = useRecurring(null, selection, ready)
+  const highlight = useHighlight(ready && recurring.isSuccess)
 
   const picker = accounts.length > 1 && (
     <HeaderControls>
@@ -59,7 +61,7 @@ export function RecurringPage() {
   const off = switchedOff(data)
   const rows = { month, firstMonth: data.first_month, overview: data, today }
   return (
-    <>
+    <HighlightContext.Provider value={highlight}>
       {picker}
       <header>
         <RecurringHeadline data={data} month={month} />
@@ -86,7 +88,7 @@ export function RecurringPage() {
           )}
         </div>
       )}
-    </>
+    </HighlightContext.Provider>
   )
 }
 
@@ -97,6 +99,8 @@ function RecurringHeadline({ data, month }: { data: Recurring; month: string | n
   if (count === 0) {
     return (
       <Headline
+        intro="recurring"
+        introHidden={data.items.length === 0}
         title={t('recurring.headline.none')}
         sub={data.items.length > 0 ? t('recurring.sub.none') : undefined}
       />
@@ -105,6 +109,7 @@ function RecurringHeadline({ data, month }: { data: Recurring; month: string | n
   const rose = riseCount(data, month)
   return (
     <Headline
+      intro="recurring"
       title={unbreakableDop(t('recurring.headline', { amount: formatDop(data.monthly_cents) }))}
       sub={
         <>

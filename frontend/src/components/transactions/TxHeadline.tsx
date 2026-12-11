@@ -24,6 +24,7 @@ export function TxHeadline({ title, sub, picker, back }: TxHeadlineProps) {
   return (
     <header className="flex min-w-0 flex-col gap-3 px-1">
       <Headline
+        intro="transactions"
         title={
           <>
             <span className="sr-only">{t('transactions.title')}: </span>

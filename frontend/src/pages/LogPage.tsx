@@ -17,7 +17,8 @@ import {
 } from '@/lib/log'
 import { useLog } from '@/lib/logQueries'
 import { cn } from '@/lib/utils'
-import { PAGE_SUB, PAGE_TITLE } from '@/components/ui/surfaces'
+import { TitleWithIntro } from '@/components/discovery/SectionIntro'
+import { PAGE_TITLE } from '@/components/ui/surfaces'
 
 const FIELD =
   'h-11 min-w-0 rounded-tile border border-border bg-card px-3 text-sm text-foreground outline-none focus-visible:border-teal focus-visible:ring-3 focus-visible:ring-ring/50'
@@ -37,10 +38,9 @@ export function LogPage() {
   return (
     <>
       <header className="flex flex-col gap-1.5">
-        <h1 className={PAGE_TITLE}>{t('log.title')}</h1>
-        <p className={PAGE_SUB}>
-          {t('log.subtitle')}
-        </p>
+        <TitleWithIntro section="log" className={PAGE_TITLE} sub={t('log.subtitle')}>
+          {t('log.title')}
+        </TitleWithIntro>
       </header>
       <div className="flex max-w-[960px] min-w-0 flex-col gap-4">
         <div className="flex flex-wrap gap-2">

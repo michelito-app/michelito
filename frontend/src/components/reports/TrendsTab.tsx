@@ -52,7 +52,7 @@ export function TrendsTab(props: TrendsTabProps) {
       aria-busy={summary.isPlaceholderData}
       className={cn('flex min-w-0 flex-col gap-4 transition-opacity', summary.isPlaceholderData && 'opacity-60')}
     >
-      <Headline title={headline.title} sub={headline.sub} />
+      <Headline intro="reports" title={headline.title} sub={headline.sub} />
       <div className="grid min-w-0 items-start gap-4 lg:grid-cols-2">
         <TrendChart points={shown} month={month} span={span} onSpan={onSpan} onSelect={onMonth} />
         <MonthByMonth rows={rows} month={month} selection={selection} table={table} onTable={onTable} />

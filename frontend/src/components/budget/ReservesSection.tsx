@@ -13,6 +13,8 @@ import {
 } from '@/lib/budget'
 import { useChangeReserve } from '@/lib/budgetQueries'
 import { formatDop, unbreakableDop } from '@/lib/money'
+import { RESERVES_ANCHOR } from '@/lib/discovery'
+import { useScrollToHash } from '@/lib/useScrollToHash'
 import { cn } from '@/lib/utils'
 import { ReserveForm } from './ReserveForm'
 import { ReserveRow } from './ReserveRow'
@@ -29,11 +31,13 @@ interface ReservesSectionProps {
  * its progress ring; "New" opens the form. */
 export function ReservesSection({ data, categories, today, selection }: ReservesSectionProps) {
   const [creating, setCreating] = useState(false)
+  useScrollToHash(RESERVES_ANCHOR)
   const change = useChangeReserve()
   const save = (body: ReserveBody) =>
     change.mutate({ action: 'create', body }, { onSuccess: () => setCreating(false) })
   return (
     <SectionCard
+      id={RESERVES_ANCHOR}
       title={t('budget.reserves.title')}
       aside={
         <button

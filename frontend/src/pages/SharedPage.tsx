@@ -82,6 +82,8 @@ export function SharedPage() {
     <div className="flex min-w-0 flex-col gap-3.5">
       {header}
       <Headline
+        intro="shared"
+        introHidden={!hasGroups && data.suggestions.length === 0}
         title={headlineText(data.totals)}
         sub={oldestText(data.people, localToday())}
         className="mb-1.5"
