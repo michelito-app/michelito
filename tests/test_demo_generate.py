@@ -135,6 +135,20 @@ def test_budget_and_reserves_start_off_with_suggestions(api: TestClient) -> None
     assert "MARBETE FICTICIO" in names  # a yearly recurring charge
 
 
+def test_the_demo_fires_the_discovery_cards_of_unused_features(api: TestClient) -> None:
+    """Shared and investments are already in use in the demo (groups, an investment), so their
+    cards stay away: those two features are taught by their section intros."""
+    cards = {c["id"]: c for c in api.get("/api/discovery").json()["cards"]}
+    assert list(cards) == ["installments", "recurring", "one_off", "reserves", "budget"]
+    items = {
+        i["fingerprint"]: i
+        for month in mv.window(TODAY)
+        for i in api.get("/api/transactions", params={"month": f"{month:%Y-%m}"}).json()["items"]
+    }
+    assert items[cards["one_off"]["target"]]["description"] == mv.RECENT_ONE_OFF
+    assert items[cards["installments"]["target"]]["description"].startswith(mv.INSTALLMENT)
+
+
 def test_sample_statement_is_the_next_cut(template: generate.Template) -> None:
     with closing(db.connect(template.database)) as conn:
         first = sample.import_next(conn, TODAY)

@@ -20,6 +20,7 @@ MESSAGES: dict[str, str] = {
     "web.loans.none": "sin préstamo",
     "web.loans.log_payment": "pago del préstamo {name}",
     "web.installments.unknown": "ese plan de cuotas no existe",
+    "web.discovery.unknown": "esa tarjeta o introducción no existe",
     "web.installments.not_a_charge": "solo un cargo de tarjeta puede ser una cuota",
     "web.installments.number_over_count": "la cuota no puede pasar del total de cuotas",
     "web.installments.none": "sin plan de cuotas",

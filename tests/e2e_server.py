@@ -630,6 +630,15 @@ def build_demo_db(
             e2e_receipts.add_receipts(conn)
 
 
+def build_newcomer_db(path: Path) -> None:
+    """A made-up newcomer who uses no feature yet, whose data fires every discovery card
+    (`tests.discovery_data`): the feature discovery tests run against it in their own server."""
+    from tests import discovery_data  # it builds on this module's helpers
+
+    with closing(db.connect(path)) as conn:
+        discovery_data.fill(conn)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8502)
@@ -653,17 +662,26 @@ def main() -> None:
         action="store_true",
         help="add a made-up monthly store charge for the installment plan tests",
     )
+    parser.add_argument(
+        "--discovery",
+        action="store_true",
+        help="serve a made-up newcomer whose data fires every feature discovery card",
+    )
     args = parser.parse_args()
     if args.household:
         use_demo_providers()
     with tempfile.TemporaryDirectory(prefix="michelito-e2e-") as directory:
         path = Path(directory) / "michelito.db"
-        build = partial(
-            build_demo_db,
-            household=args.household,
-            live=args.live,
-            receipts=args.receipts,
-            installments=args.installments,
+        build = (
+            build_newcomer_db
+            if args.discovery
+            else partial(
+                build_demo_db,
+                household=args.household,
+                live=args.live,
+                receipts=args.receipts,
+                installments=args.installments,
+            )
         )
         build(path)
         app = create_app(path, cli.STATIC_DIR, today=lambda: DEMO_TODAY)

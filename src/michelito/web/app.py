@@ -49,6 +49,7 @@ from michelito.web import (
     budget_routes,
     cash_box_routes,
     cash_routes,
+    discovery_routes,
     dossier_routes,
     edit_log,
     home_routes,
@@ -1091,6 +1092,7 @@ def create_app(
     insight_routes.register(app, connection, load_flow, lambda: holders.of(workspace()))
     dossier_routes.register(app, connection, load_flow)
     proposal_routes.register(app, connection, load_flow, today)
+    discovery_routes.register(app, connection, load_flow, today)
     if mode.register is not None:
         mode.register(app, connection, load_flow)
 

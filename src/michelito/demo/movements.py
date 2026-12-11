@@ -6,7 +6,8 @@ supermarket and restaurant purchases, fuel, pharmacy, gym, utilities from a prov
 names (one month without a payment and the next one double), top-ups, subscriptions in dollars
 (one of them goes up), each March's trip, Christmas, shared dinners, payroll, loan installments
 with extra payments, rent in dollars, crypto income through P2P, an investment with returns,
-ATM withdrawals, one-offs and, in the last complete month, something to review.
+ATM withdrawals, one-offs, a purchase in installments and, in the last complete month,
+something to review.
 
 Every merchant, person and account name is made up ("FICTICIO", "INVENTADO"). The names are
 Spanish data, like a Dominican bank statement: the uppercase ones inline, the others in the
@@ -51,6 +52,12 @@ CRYPTO = "MB DESDE 0000000123 COMPRADOR P2P FICTICIO"
 RENT = "ALQUILER APARTAMENTO FICTICIO"
 PHONE = "TELFIC"  # made-up phone provider (see `michelito.demo.generate.PROVIDERS`)
 POWER = "ELECTRICA FICTICIA"
+# A sofa bought in 12 installments on the card (no plan yet: the discovery card proposes one) and
+# a recent large purchase that looks like a one-off (the one-off discovery card).
+INSTALLMENT = "MUEBLERIA FICTICIA"
+INSTALLMENT_FROM = 14  # the month index of the first installment
+INSTALLMENT_COUNT = 12
+RECENT_ONE_OFF = "JOYERIA FICTICIA"
 _PHONE_NAMES = ("PAGO", "IBANKING", "WB", "P")
 
 
@@ -138,6 +145,7 @@ def _month(plan_: Plan, rng: random.Random, index: int, month: date, review: dat
         _christmas(plan_, rng, month)
     _yearly(plan_, month)
     _one_offs(plan_, index, month)
+    _installment(plan_, index, month)
     if month == review:
         _to_review(plan_, month)
         _beach_trip(plan_, month)
@@ -301,9 +309,17 @@ def _one_offs(plan_: Plan, index: int, month: date) -> None:
         (7, "TIENDA ELECTRODOMESTICOS FICTICIA", "38500.00", "5722"),
         (15, "CLINICA DENTAL INVENTADA", "16500.00", "8021"),
         (20, "TALLER FICTICIO MECANICA", "9800.00", "7538"),
+        (22, RECENT_ONE_OFF, "35000.00", "5944"),
     ):
         if index == at:
             plan_.add(CARD, Row(on(month, 22), name, Decimal(amount), mcc=mcc))
+
+
+def _installment(plan_: Plan, index: int, month: date) -> None:
+    number = index - INSTALLMENT_FROM + 1
+    if 1 <= number <= INSTALLMENT_COUNT:
+        name = f"{INSTALLMENT} CUOTA {number:02d}/{INSTALLMENT_COUNT}"
+        plan_.add(CARD, Row(on(month, 3), name, Decimal("3200.00"), mcc="5712"))
 
 
 def _to_review(plan_: Plan, month: date) -> None:
