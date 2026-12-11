@@ -26,7 +26,10 @@ function isGone(state: DiscoveryState | undefined): boolean {
 
 /** Whether «See» opens a movement (the card's target is its fingerprint). */
 export function opensMovement(card: DiscoveryCard): boolean {
-  return card.target !== null && (card.id === 'shared' || card.id === 'one_off' || card.id === 'investments')
+  return (
+    card.target !== null &&
+    (card.id === 'installments' || card.id === 'shared' || card.id === 'one_off' || card.id === 'investments')
+  )
 }
 
 /** Where «See» leads: the section, or the movement or charge that fired the card. A movement
@@ -35,16 +38,16 @@ export function opensMovement(card: DiscoveryCard): boolean {
  * screen, which needs no month. */
 export function cardHref(card: DiscoveryCard, movementMonth: string | null = null): string {
   switch (card.id) {
-    case 'installments':
-      return '/installments'
     case 'recurring':
       return card.target
         ? `/recurring?${new URLSearchParams({ [HIGHLIGHT_PARAM]: card.target })}`
         : '/recurring'
+    case 'installments':
     case 'shared':
     case 'one_off':
     case 'investments':
-      if (!card.target) return '/transactions'
+      // The installments card opens the newest charge that looks like one: its plan starts there.
+      if (!card.target) return card.id === 'installments' ? '/installments' : '/transactions'
       if (!movementMonth) return `/transactions/${encodeURIComponent(card.target)}`
       return `/transactions?${new URLSearchParams({ month: movementMonth, tx: card.target })}`
     case 'reserves':

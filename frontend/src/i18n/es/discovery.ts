@@ -15,7 +15,7 @@ export const discovery = {
     other: '{count} cargos de tu tarjeta parecen cuotas: {amount} en total.',
   },
   'discovery.installments.idea': 'Michelito sigue cada plan con tus estados y te dice cuándo termina.',
-  'discovery.installments.go': 'Ver mis cuotas',
+  'discovery.installments.go': 'Ver el cargo',
   'discovery.recurring.feature': 'Pagos fijos',
   'discovery.recurring.fact': {
     one: 'Tienes {count} pago que se repite: {amount} al mes.',

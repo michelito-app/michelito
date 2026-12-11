@@ -37,8 +37,13 @@ describe('currentCard', () => {
 })
 
 describe('cardHref', () => {
-  it('lands on the section for installments, reserves and budget', () => {
-    expect(cardHref(card('installments', 'abc'))).toBe('/installments')
+  it('opens the newest installment-like charge, or the section without one', () => {
+    expect(cardHref(card('installments', 'abc'))).toBe('/transactions/abc')
+    expect(cardHref(card('installments', 'abc'), '2026-11')).toBe('/transactions?month=2026-11&tx=abc')
+    expect(cardHref(card('installments'))).toBe('/installments')
+  })
+
+  it('lands on the section for reserves and budget', () => {
     expect(cardHref(card('reserves'))).toBe('/budget#reserves')
     expect(cardHref(card('budget'))).toBe('/budget')
   })

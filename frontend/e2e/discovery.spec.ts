@@ -81,7 +81,7 @@ test('the Summary shows the first card, records it as seen and «No me interesa�
   await expect(card).toHaveAttribute('data-card', 'installments')
   await expect(card).toContainText('Descubre · Cuotas') // spanish-ui
   await expect(card).toContainText('3 cargos de tu tarjeta parecen cuotas: RD$ 7,500 en total.') // spanish-ui
-  await expect(card.getByRole('link', { name: 'Ver mis cuotas' })).toBeVisible() // spanish-ui
+  await expect(card.getByRole('link', { name: 'Ver el cargo' })).toBeVisible() // spanish-ui
   await expect.poll(async () => (await states(request)).installments).toBe('seen')
 
   await card.getByRole('button', { name: 'No me interesa' }).click() // spanish-ui
@@ -111,20 +111,16 @@ test('the card waits at the end of the Summary, after what comes next and what i
   expect(isLast).toBe(true)
 })
 
-test('«Ver mis cuotas» opens the section, whose intro shows once and then waits behind its «?»', async ({
-  page,
-  request,
-  isMobile,
-}) => {
-  const card = await openCard(page, request, 'installments')
+test('a section\'s intro shows once and then waits behind its «?»', async ({ page, request, isMobile }) => {
+  // Discovery is loaded before the visit starts, as when arriving from another screen.
+  const loaded = page.waitForResponse((response) => response.url().endsWith('/api/discovery'))
+  await page.goto('/tags')
+  await loaded
+  await visit(page, '/installments')
 
-  await card.getByRole('link', { name: 'Ver mis cuotas' }).click() // spanish-ui
-
-  await expect(page).toHaveURL(/\/installments$/)
   const intro = page.locator('[data-testid="section-intro"][data-section="installments"]')
   await expect(intro).toContainText('lo que te falta por pagar de cada compra a plazos') // spanish-ui
   await expect(page.getByTestId('intro-help')).toHaveCount(0)
-  await expect.poll(async () => (await states(request)).installments).toBe('opened')
 
   await intro.getByRole('button', { name: 'Entendido' }).click() // spanish-ui
 
@@ -179,6 +175,7 @@ test('the recurring card highlights the charge that fired it', async ({ page, re
 })
 
 for (const [id, go] of [
+  ['installments', 'Ver el cargo'], // spanish-ui
   ['shared', 'Ver el gasto'], // spanish-ui
   ['one_off', 'Ver el gasto'], // spanish-ui
   ['investments', 'Ver la transferencia'],
@@ -201,6 +198,7 @@ for (const [id, go] of [
     await expect(page).toHaveURL(new RegExp(`/transactions\\?month=\\d{4}-\\d{2}&tx=${target}$`))
     // The movement's detail is open on it.
     await expect(page.getByRole('heading', { level: 2, name: movement.merchant, exact: true })).toBeVisible()
+    await expect.poll(async () => (await states(request))[id]).toBe('opened')
   })
 }
 
