@@ -259,7 +259,7 @@ test("the month in progress: the sentence, its line, the chart and what is left 
   const left = today.room.left_cents as number
   await expect(room).toContainText(
     left < 0
-      ? t('home.calm.room.over', { amount: dop(-left), previous: monthName('2026-01') })
+      ? t('home.calm.room.over', { amount: dop(-left) })
       : t('home.calm.room.left', { amount: dop(left) }),
   )
   await expect(room).toContainText(t('home.calm.room.days', { count: today.room.days_left }))

@@ -33,7 +33,7 @@ Fingerprint = Annotated[str, Field(min_length=1, max_length=128)]
 
 class RoomOut(BaseModel):
     basis: home.Basis  # what the month is measured against
-    reference_cents: int  # the budget's caps, or last month's whole total (no one-offs)
+    reference_cents: int  # the budget's caps, or what is usual for the whole month (no one-offs)
     spent_cents: int  # so far, measured the same way
     left_cents: int  # negative: already past the reference
     days_left: int  # days of the month after today
@@ -199,7 +199,7 @@ def register(
         accounts: Annotated[str | None, Query(max_length=2000)] = None,
     ) -> HomeOut:
         """What the Summary opens with: the room left in the month (against the budget, else
-        last month), the cards about to fall due and the expenses not shown there yet."""
+        what is usual), the cards about to fall due and the expenses not shown there yet."""
         now = today()
         wanted = month or f"{now.year:04d}-{now.month:02d}"
         with connection() as conn:
@@ -213,7 +213,7 @@ def register(
                 inputs = budget_routes.load_inputs(conn, flow, now, selected)
                 found = budget_view.budget_view(inputs, wanted)
                 # With an account filter the caps are everyone's and the spending only the chosen
-                # accounts': not a pair to subtract, so the month is measured against last month.
+                # accounts': not a pair to subtract, so the month is measured against what is usual.
                 budget = found.totals if found.active and not found.filtered else None
             room = home.room(built, budget)
             pay = payday_view.detect(flow, by_month, salary_marks.load(conn), now)

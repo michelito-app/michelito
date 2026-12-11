@@ -11,6 +11,8 @@ export interface CategoryPace {
   category: string
   current_cents: number
   previous_same_day_cents: number
+  // The averaged months' mean to the same day; null when there is no month to average.
+  usual_same_day_cents: number | null
 }
 
 /** GET /api/summary/pace: cumulative spending per day against last month, up to today. */

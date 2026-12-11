@@ -3,10 +3,9 @@
 import { t } from '@/i18n'
 import type { Pace } from './homeQueries'
 import { formatDop, unbreakableDop } from './money'
-import { monthName } from './months'
 import type { Room } from './today'
-import { usualVerdict } from './usual'
-import { isEarly, mainDriver, monthSubject, oneOffsTotal, type Verdict } from './verdict'
+import { usualDriver, usualVerdict } from './usual'
+import { isEarly, monthSubject, oneOffsTotal, type Verdict } from './verdict'
 
 /** A piece of a sentence; `strong` pieces are amounts the sentence leans on. */
 export interface Segment {
@@ -65,7 +64,7 @@ export function headlineSub(pace: Pace, found: Verdict = usualVerdict(pace)): Se
     return emphasize(unbreakableDop(t('home.calm.sub.notStarted', { amount })), unbreakableDop(amount))
   }
   let line = gapLine(found.delta.cents, pace)
-  const category = found.delta.direction === 'same' ? null : mainDriver(found, pace.categories)
+  const category = usualDriver(found, pace.categories)
   if (category !== null) line = t('home.calm.sub.driver', { line, category })
   line = t('home.calm.sub.end', { line })
   if (isEarly(pace)) line = `${line} ${t('home.calm.sub.early')}`
@@ -86,7 +85,7 @@ export function oneOffLine(pace: Pick<Pace, 'one_offs'>): Segment[] | null {
 }
 
 export interface RoomLine {
-  /** "RD$ 1,845 left" or "RD$ 300 over January", and the amount in it. */
+  /** "RD$ 1,845 left" or "RD$ 300 over what is usual", and the amount in it. */
   main: string
   amount: string
   /** "RD$ 230 a day · 8 days", "8 days" (over) or "last day of the month". */
@@ -95,16 +94,15 @@ export interface RoomLine {
 }
 
 /** The "left to spend" line under the bars (null: nothing to measure against). */
-export function roomLine(room: Room | null, previousMonth: string): RoomLine | null {
+export function roomLine(room: Room | null): RoomLine | null {
   if (room === null) return null
   const over = room.left_cents < 0
   const amount = unbreakableDop(formatDop(Math.abs(room.left_cents)))
   const budget = room.basis === 'budget'
-  const previous = monthName(previousMonth)
   const main = over
     ? budget
       ? t('home.calm.room.overBudget', { amount })
-      : t('home.calm.room.over', { amount, previous })
+      : t('home.calm.room.over', { amount })
     : budget
       ? t('home.calm.room.leftBudget', { amount })
       : t('home.calm.room.left', { amount })

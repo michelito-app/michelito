@@ -30,6 +30,9 @@ class CategoryPaceOut(BaseModel):
     category: str
     current_cents: int  # without one-offs, up to `through_day`
     previous_same_day_cents: int  # last month without one-offs, up to the same day
+    # The mean of the averaged months without one-offs, up to the same day; null when there is
+    # no month to average.
+    usual_same_day_cents: int | None
 
 
 class PaceOut(BaseModel):
@@ -87,6 +90,9 @@ class PaceOut(BaseModel):
                     category=c.category,
                     current_cents=to_cents(c.current),
                     previous_same_day_cents=to_cents(c.previous_same_day),
+                    usual_same_day_cents=(
+                        None if c.usual_same_day is None else to_cents(c.usual_same_day)
+                    ),
                 )
                 for c in p.categories
             ],

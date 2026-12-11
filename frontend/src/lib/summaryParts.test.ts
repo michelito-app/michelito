@@ -214,10 +214,10 @@ describe('where it goes', () => {
   it('tones a rise by its size, a drop as good and the noise as neutral', () => {
     const rows = whereRows({
       categories: [
-        { category: 'Big', current_cents: 820_000, previous_same_day_cents: 215_000 },
-        { category: 'Some', current_cents: 776_400, previous_same_day_cents: 600_000 },
-        { category: 'Down', current_cents: 0, previous_same_day_cents: 500_000 },
-        { category: 'Flat', current_cents: 76_400, previous_same_day_cents: 63_300 },
+        { category: 'Big', current_cents: 820_000, previous_same_day_cents: 215_000, usual_same_day_cents: null },
+        { category: 'Some', current_cents: 776_400, previous_same_day_cents: 600_000, usual_same_day_cents: null },
+        { category: 'Down', current_cents: 0, previous_same_day_cents: 500_000, usual_same_day_cents: null },
+        { category: 'Flat', current_cents: 76_400, previous_same_day_cents: 63_300, usual_same_day_cents: null },
       ],
     })
     expect(rows.map((row) => row.tone)).toEqual(['over', 'watch', 'good', 'neutral'])

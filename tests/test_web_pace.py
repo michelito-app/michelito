@@ -227,6 +227,34 @@ def test_categories_compare_up_to_the_same_day_without_one_offs():
     assert sum(c.previous_same_day for c in found.categories) == found.previous_same_day
 
 
+def test_categories_carry_what_is_usual_to_the_same_day():
+    found = pace.build_pace(HISTORY, CARDS, {}, "2026-10", date(2026, 10, 10))
+    usual = {c.category: c.usual_same_day for c in found.categories}
+    # June to September up to the 10th, one-offs left out, over four months.
+    assert usual == {
+        cat.GROCERIES: Decimal(900 + 300 + 100) / 4,
+        cat.RESTAURANTS: Decimal(600 + 200) / 4,
+        cat.TRANSPORT: Decimal(50) / 4,
+        cat.HEALTH: Decimal(0),
+    }
+    assert sum(usual.values()) == found.average_same_day
+
+
+def test_a_category_only_in_usual_months_keeps_its_newest_name():
+    older = replace(movement("2026-07-02", "10"), category="Old name", category_key="k")
+    newer = replace(movement("2026-08-02", "20"), category="New name", category_key="k")
+    moves = [older, newer, movement("2026-10-02", "5")]
+    found = pace.build_pace(moves, CARDS, {}, "2026-10", date(2026, 10, 10))
+    assert "New name" in {c.category for c in found.categories}
+    assert "Old name" not in {c.category for c in found.categories}
+
+
+def test_without_a_month_to_average_categories_have_no_usual():
+    found = pace.build_pace(HISTORY, CARDS, {}, "2026-06", date(2026, 6, 10))
+    assert found.categories
+    assert all(c.usual_same_day is None for c in found.categories)
+
+
 def test_categories_of_a_finished_month_are_whole_months():
     found = pace.build_pace(HISTORY, CARDS, {}, "2026-09", date(2026, 10, 10))
     by_name = {c.category: (c.current, c.previous_same_day) for c in found.categories}

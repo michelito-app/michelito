@@ -4,7 +4,6 @@ import type { SalaryState } from './api'
 import { fillShare } from './calm'
 import { daysBetween, dueText } from './home'
 import { formatDop, unbreakableDop } from './money'
-import { monthName } from './months'
 import type { Segment } from './summaryHeadline'
 import { weekday } from './summaryTurn'
 import type { Payday, Room } from './today'
@@ -46,18 +45,18 @@ function segments(parts: ReadonlyArray<{ text: string; amount: string }>): Segme
   })
 }
 
-/** Past the reference: «RD$ 300 over January» (or over the budget), as the month-end line says
+/** Past the reference: «RD$ 300 over what is usual» (or over the budget), as the month-end line says
  * it. */
-function overText(room: Room, amount: string, previousMonth: string): string {
+function overText(room: Room, amount: string): string {
   return room.basis === 'budget'
     ? t('home.calm.room.overBudget', { amount })
-    : t('home.calm.room.over', { amount, previous: monthName(previousMonth) })
+    : t('home.calm.room.over', { amount })
 }
 
-function detailOf(payday: Payday, room: Room | null, late: boolean, previousMonth: string): Segment[] | null {
+function detailOf(payday: Payday, room: Room | null, late: boolean): Segment[] | null {
   if (room === null) return null
   const left = unbreakableDop(formatDop(Math.abs(room.left_cents)))
-  if (room.left_cents < 0) return segments([{ text: overText(room, left, previousMonth), amount: left }])
+  if (room.left_cents < 0) return segments([{ text: overText(room, left), amount: left }])
   const remaining = { text: t('home.calm.payday.left', { amount: left }), amount: left }
   if (late || payday.per_day_cents === null) return segments([remaining])
   const perDay = unbreakableDop(formatDop(payday.per_day_cents))
@@ -70,7 +69,6 @@ export function paydayLine(
   payday: Payday | null,
   room: Room | null,
   today: string,
-  previousMonth: string,
 ): PaydayLine | null {
   if (payday === null || !payday.in_month) return null
   const late = payday.days_until < 0
@@ -84,7 +82,7 @@ export function paydayLine(
     : payday.days_until === 0
       ? null
       : dueText(today, payday.next_day)
-  return { title, side, progress: progressOf(payday, today), detail: detailOf(payday, room, late, previousMonth), late }
+  return { title, side, progress: progressOf(payday, today), detail: detailOf(payday, room, late), late }
 }
 
 /** «del 25» or «del 15 y del 30». */

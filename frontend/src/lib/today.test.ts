@@ -48,7 +48,7 @@ describe('urgentCards', () => {
 describe('isOver', () => {
   it('is true only past the reference', () => {
     const room = {
-      basis: 'last_month' as const,
+      basis: 'usual' as const,
       reference_cents: 100,
       spent_cents: 100,
       left_cents: 0,

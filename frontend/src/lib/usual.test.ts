@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Pace } from './homeQueries'
-import { AXIS_ROOM, pathOf, usualChart, usualToDate, usualVerdict } from './usual'
+import { AXIS_ROOM, pathOf, usualChart, usualDriver, usualToDate, usualVerdict } from './usual'
 
 // A made-up month of 30 days, in progress on the 10th.
 function pace(patch: Partial<Pace> = {}): Pace {
@@ -52,6 +52,31 @@ describe('usualVerdict', () => {
   })
 })
 
+describe('usualDriver', () => {
+  const line = (category: string, current: number, previous: number, usual: number | null) => ({
+    category,
+    current_cents: current,
+    previous_same_day_cents: previous,
+    usual_same_day_cents: usual,
+  })
+  const above = { kind: 'compared', current: 2_000, previous: 1_000, delta: { cents: 1_000, direction: 'up', percent: 100 } } as const
+  const below = { kind: 'compared', current: 1_000, previous: 2_000, delta: { cents: -1_000, direction: 'down', percent: 50 } } as const
+  it('names the category furthest above what is usual, not above last month', () => {
+    const lines = [line('Dining', 900, 100, 850), line('Groceries', 700, 700, 200)]
+    expect(usualDriver(above, lines)).toBe('Groceries')
+  })
+  it('below what is usual, the category that dropped most', () => {
+    const lines = [line('Dining', 100, 100, 600), line('Fuel', 0, 900, 300)]
+    expect(usualDriver(below, lines)).toBe('Dining')
+  })
+  it('nothing when no category moved the way of the verdict, or without a usual to compare', () => {
+    expect(usualDriver(above, [line('Dining', 100, 0, 600)])).toBeNull()
+    expect(usualDriver(above, [line('Dining', 900, 0, null)])).toBeNull()
+    const even = { kind: 'compared', current: 1_000, previous: 1_000, delta: { cents: 0, direction: 'same', percent: 0 } } as const
+    expect(usualDriver(even, [line('Dining', 900, 0, 100)])).toBeNull()
+  })
+})
+
 describe('usualChart', () => {
   const WIDTH = 350
   const HEIGHT = 128
@@ -78,6 +103,15 @@ describe('usualChart', () => {
     }
     expect(chart.zero).toBeLessThan(chart.month[1].y)
     expect(chart.zero).toBeGreaterThan(chart.usual[29].y)
+  })
+  it('has a scale of round amounts, the top above every point', () => {
+    const chart = usualChart(pace(), WIDTH, HEIGHT)!
+    const [top, half] = chart.ticks
+    expect(half.cents * 2).toBe(top.cents)
+    expect(String(top.cents)).toMatch(/^[1-9]0*$|^[1-9][05]0*$/)
+    for (const point of [...chart.usual, ...chart.month]) expect(point.y).toBeGreaterThanOrEqual(top.y)
+    expect(half.y).toBeGreaterThan(top.y)
+    expect(half.y).toBeLessThan(chart.zero)
   })
   it('a finished month has no today', () => {
     const done = pace({ finished: true, current_cents: Array.from({ length: 30 }, () => 1) })

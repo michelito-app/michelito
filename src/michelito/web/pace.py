@@ -49,11 +49,15 @@ class OneOff:
 
 @dataclass(frozen=True)
 class CategoryPace:
-    """A category's spending without one-offs: this month against last month to the same day."""
+    """A category's spending without one-offs: this month against last month and against what
+    is usual, both to the same day."""
 
     category: str  # display name
     current: Decimal  # RD$, up to `through_day`
     previous_same_day: Decimal  # RD$, last month up to the same day (whole once finished)
+    # RD$, the mean of the months the pace averages up to the same day (whole months once
+    # finished); None when there is no month to average.
+    usual_same_day: Decimal | None = None
 
 
 @dataclass(frozen=True)
@@ -85,6 +89,9 @@ class Pace:
     # no month to average. Today's point is `average[through_day - 1]`; a month yet to start
     # (`through_day` 0) has no such point, only the whole curve to come.
     average: list[Decimal] = field(default_factory=list)
+    # The same months' mean whole total without one-offs (each month all its days, whatever the
+    # length of `month`); None when there is no month to average.
+    average_whole: Decimal | None = None
     # Every category with spending in either month, the largest change first.
     categories: tuple[CategoryPace, ...] = ()
     # Last month is on record from its first days (`_whole`) and has expenses: only then is its
@@ -174,7 +181,18 @@ def build_pace(
         average_same_day=sum(averaged, _ZERO) / len(averaged) if averaged else None,
         average_months=len(averaged),
         average=_mean_curve(curves, days_in(month), finished=finished),
-        categories=_categories(now, counted, then, same_day),
+        average_whole=sum((c[-1] for c in curves), _ZERO) / len(curves) if curves else None,
+        categories=_categories(
+            now,
+            counted,
+            then,
+            same_day,
+            # Oldest first: a renamed category keeps the newest name it has.
+            [
+                ([item for item in converted if item[0].month == other], same_day_of(other))
+                for other in reversed(usual)
+            ],
+        ),
         previous_whole=before >= first and _whole(before, covered),
     )
 
@@ -244,14 +262,22 @@ def _by_category(
     return names, totals
 
 
-def _categories(now: Dated, counted: int, then: Dated, same_day: int) -> tuple[CategoryPace, ...]:
-    """Both months per category, each up to its day; shown with its newest name."""
-    names, totals = _by_category(((then, same_day), (now, counted)))
-    lines = [
-        CategoryPace(names[ref], current, previous)
-        for ref, (previous, current) in totals.items()
-        if current or previous
-    ]
+def _categories(
+    now: Dated,
+    counted: int,
+    then: Dated,
+    same_day: int,
+    usual: Sequence[tuple[Dated, int]],
+) -> tuple[CategoryPace, ...]:
+    """Both months per category, each up to its day, and the mean of the `usual` months (each up
+    to its day); shown with its newest name."""
+    names, totals = _by_category((*usual, (then, same_day), (now, counted)))
+    lines = []
+    for ref, sides in totals.items():
+        *averaged, previous, current = sides
+        mean = sum(averaged, _ZERO) / len(averaged) if averaged else None
+        if current or previous or mean:
+            lines.append(CategoryPace(names[ref], current, previous, mean))
     lines.sort(key=lambda line: (-abs(line.current - line.previous_same_day), line.category))
     return tuple(lines)
 

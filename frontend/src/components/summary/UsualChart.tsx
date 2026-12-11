@@ -1,8 +1,9 @@
 import { type RefObject, useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { FOCUS, NOTE } from '@/components/calm/styles'
-import { t } from '@/i18n'
+import { LOCALE, t } from '@/i18n'
 import type { Pace } from '@/lib/homeQueries'
+import { unbreakableDop } from '@/lib/money'
 import { oneOffLine } from '@/lib/summaryHeadline'
 import { pathOf, usualChart } from '@/lib/usual'
 import { cn } from '@/lib/utils'
@@ -13,15 +14,20 @@ import { Segments } from './Segments'
 export const USUAL_CHART_HEIGHT = 128
 const LABEL_Y = USUAL_CHART_HEIGHT - 3
 const GAP_OPACITY = 0.12
+/** Room on the left for the amounts of the scale (px). */
+export const Y_GUTTER = 54
+const SHORT = new Intl.NumberFormat(LOCALE, { notation: 'compact', maximumFractionDigits: 1 })
 
 /** This month against what is usual: the month's cumulative spending without one-offs (solid,
- * teal) and the mean of up to six months before (dashed, soft), every day; the gap between them
+ * teal) and the mean of up to six months before (dashed, soft), every day, over a scale of round
+ * amounts; the gap between them
  * shaded up to today, today's dots with «HOY» in a month in progress, a legend that names the
  * dashed line and, under it, the one-offs left out. The plot opens the month's expenses. */
 export function UsualChart({ pace, href }: { pace: Pace; href: string }) {
   const box = useRef<HTMLDivElement>(null)
   const width = useWidth(box)
-  const chart = usualChart(pace, width, USUAL_CHART_HEIGHT)
+  const plot = Math.max(width - Y_GUTTER, 0)
+  const chart = usualChart(pace, plot, USUAL_CHART_HEIGHT)
   const month = monthSubject(pace.month)
   const oneOffs = oneOffLine(pace)
   return (
@@ -41,7 +47,19 @@ export function UsualChart({ pace, href }: { pace: Pace; href: string }) {
               aria-label={t('home.calm.chart.label')}
               className="block overflow-visible"
             >
-              <line x1={0} x2={width} y1={chart.zero} y2={chart.zero} stroke="var(--track)" />
+              {chart.ticks.map((tick) => (
+                <g key={tick.cents} data-tick={tick.cents}>
+                  <line x1={Y_GUTTER} x2={width} y1={tick.y} y2={tick.y} stroke="var(--track)" strokeDasharray="2 3" />
+                  <text x={Y_GUTTER - 6} y={tick.y} textAnchor="end" dominantBaseline="middle" className="fill-ink-soft text-[10.5px] tabular-nums">
+                    {unbreakableDop(`RD$ ${SHORT.format(tick.cents / 100)}`)}
+                  </text>
+                </g>
+              ))}
+              <text x={Y_GUTTER - 6} y={chart.zero} textAnchor="end" dominantBaseline="middle" className="fill-ink-soft text-[10.5px] tabular-nums">
+                0
+              </text>
+              <g transform={`translate(${Y_GUTTER},0)`}>
+              <line x1={0} x2={plot} y1={chart.zero} y2={chart.zero} stroke="var(--track)" />
               <path d={pathOf(chart.gap, true)} fill="var(--teal)" opacity={GAP_OPACITY} />
               <path
                 d={pathOf(chart.usual)}
@@ -64,7 +82,7 @@ export function UsualChart({ pace, href }: { pace: Pace; href: string }) {
               <circle cx={chart.end.usual.x} cy={chart.end.usual.y} r={3.5} fill="var(--card)" stroke="var(--ink-soft)" strokeWidth={1.8} />
               <circle cx={chart.end.month.x} cy={chart.end.month.y} r={5} fill="var(--teal)" stroke="var(--background)" strokeWidth={2} />
               {chart.today !== null && (
-                <text x={chart.today} y={LABEL_Y} textAnchor={todayAnchor(chart.today, width)} className="fill-ink text-[10.5px] font-bold tracking-[.04em]" data-today="">
+                <text x={chart.today} y={LABEL_Y} textAnchor={todayAnchor(chart.today, plot)} className="fill-ink text-[10.5px] font-bold tracking-[.04em]" data-today="">
                   {t('home.calm.chart.today')}
                 </text>
               )}
@@ -73,11 +91,12 @@ export function UsualChart({ pace, href }: { pace: Pace; href: string }) {
                   1
                 </text>
               )}
-              {!nearToday(chart.today, width) && (
-                <text x={width} y={LABEL_Y} textAnchor="end" className="fill-ink-soft text-[10.5px] font-bold">
+              {!nearToday(chart.today, plot) && (
+                <text x={plot} y={LABEL_Y} textAnchor="end" className="fill-ink-soft text-[10.5px] font-bold">
                   {chart.days}
                 </text>
               )}
+              </g>
             </svg>
           )}
         </div>

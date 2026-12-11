@@ -112,7 +112,7 @@ export const home = {
   // What is left to spend
   'home.calm.room.left': 'Te quedan {amount}',
   'home.calm.room.leftBudget': 'Te quedan {amount} del presupuesto',
-  'home.calm.room.over': '{amount} por encima de {previous}',
+  'home.calm.room.over': '{amount} por encima de lo usual',
   'home.calm.room.overBudget': '{amount} por encima del presupuesto',
   'home.calm.room.perDay': '{amount} por día',
   'home.calm.room.days': { one: '{count} día', other: '{count} días' },

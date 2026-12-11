@@ -299,8 +299,8 @@ describe('categoryBars', () => {
   const pace = (finished: boolean) => ({
     finished,
     categories: [
-      { category: 'Groceries', current_cents: 900_000, previous_same_day_cents: 600_000 },
-      { category: 'Health', current_cents: 100_000, previous_same_day_cents: 400_000 },
+      { category: 'Groceries', current_cents: 900_000, previous_same_day_cents: 600_000, usual_same_day_cents: null },
+      { category: 'Health', current_cents: 100_000, previous_same_day_cents: 400_000, usual_same_day_cents: null },
     ],
   })
 

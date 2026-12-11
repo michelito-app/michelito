@@ -15,7 +15,7 @@ from michelito.analysis.spending import Movement
 from michelito.web.accounts import AccountView
 from michelito.web.pace import Pace
 
-Basis = Literal["budget", "last_month"]
+Basis = Literal["budget", "usual"]
 DUE_AHEAD_DAYS = 14  # a card shows from this many days before its due date
 DUE_BEHIND_DAYS = 7  # and stays this many days after it, while nothing says it was paid
 _ZERO = Decimal(0)
@@ -27,7 +27,9 @@ class Room:
     are left out of both sides, as in the pace."""
 
     basis: Basis
-    reference: Decimal  # RD$: the sum of the budget's caps, or last month's whole total
+    # RD$: the sum of the budget's caps, or what is usual for the whole month (the mean whole
+    # total of the months the pace averages)
+    reference: Decimal
     spent: Decimal  # RD$ so far, measured the way the reference is
     left: Decimal  # reference - spent; negative: already past it
     days_left: int  # days of the month after today
@@ -37,15 +39,15 @@ class Room:
 
 def room(pace: Pace, budget: Totals | None) -> Room | None:
     """The room left in `pace.month`; None when it is not the month in progress or there is
-    nothing to measure it against (no budget, and last month is not wholly on record)."""
+    nothing to measure it against (no budget, and no earlier month wholly on record)."""
     if pace.finished or pace.through_day == 0:
         return None
     if budget is not None and budget.cap > 0:
         basis: Basis = "budget"
         reference, spent = budget.cap, budget.spent
-    elif pace.previous_whole and pace.previous and pace.previous[-1] > 0:
-        basis = "last_month"
-        reference, spent = pace.previous[-1], pace.current[-1]
+    elif pace.average_whole is not None and pace.average_whole > 0:
+        basis = "usual"
+        reference, spent = pace.average_whole, pace.current[-1]
     else:
         return None
     left = reference - spent

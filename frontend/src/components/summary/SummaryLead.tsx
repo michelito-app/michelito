@@ -71,8 +71,8 @@ export function SummaryLead({
   }
   const data = pace.data
   const found = usualVerdict(data)
-  const pay = paydayLine(payday, room, today, data.previous_month)
-  const leftLine = pay ? null : roomLine(room, data.previous_month)
+  const pay = paydayLine(payday, room, today)
+  const leftLine = pay ? null : roomLine(room)
   return (
     <div
       data-testid="summary-lead"

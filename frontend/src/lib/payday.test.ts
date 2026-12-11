@@ -5,7 +5,6 @@ import type { Segment } from './summaryHeadline'
 import type { Payday, Room } from './today'
 
 const NBSP = ' '
-const PREVIOUS = '2026-01'
 
 function pay(over: Partial<Payday> = {}): Payday {
   return {
@@ -54,7 +53,7 @@ describe('paydayLine', () => {
     // Arrange: today the 10th, the pay on Wednesday the 25th, the last one on 27 January
 
     // Act
-    const line = paydayLine(pay(), room(), '2026-02-10', PREVIOUS)
+    const line = paydayLine(pay(), room(), '2026-02-10')
 
     // Assert
     expect(line?.title).toBe('Te pagan el miércoles 25') // spanish-ui
@@ -66,11 +65,11 @@ describe('paydayLine', () => {
 
   it('fills the bar with the days gone from the last pay to the next', () => {
     // 14 of the 29 days from 27 January to 25 February
-    expect(paydayLine(pay(), room(), '2026-02-10', PREVIOUS)?.progress).toBeCloseTo((14 / 29) * 100)
+    expect(paydayLine(pay(), room(), '2026-02-10')?.progress).toBeCloseTo((14 / 29) * 100)
   })
 
   it('has no bar before any pay has arrived', () => {
-    expect(paydayLine(pay({ last_day: null }), room(), '2026-02-10', PREVIOUS)?.progress).toBeNull()
+    expect(paydayLine(pay({ last_day: null }), room(), '2026-02-10')?.progress).toBeNull()
   })
 
   it('says plainly that a late pay has not arrived, with no per-day figure', () => {
@@ -78,7 +77,7 @@ describe('paydayLine', () => {
     const late = pay({ next_day: '2026-02-15', days_until: -5, per_day_cents: null })
 
     // Act
-    const line = paydayLine(late, room(), '2026-02-20', PREVIOUS)
+    const line = paydayLine(late, room(), '2026-02-20')
 
     // Assert
     expect(line?.title).toBe('Tu pago del 15 no ha llegado') // spanish-ui
@@ -89,36 +88,36 @@ describe('paydayLine', () => {
   })
 
   it('never shows a per-day figure for a late pay, even if one came', () => {
-    const line = paydayLine(pay({ days_until: -1 }), room(), '2026-02-26', PREVIOUS)
+    const line = paydayLine(pay({ days_until: -1 }), room(), '2026-02-26')
     expect(plain(line!.detail)).toBe('quedan RD$ 18,450') // spanish-ui
   })
 
   it('reads «today» on the day itself, without a side note', () => {
-    const line = paydayLine(pay({ next_day: '2026-02-10', days_until: 0, per_day_cents: null }), room(), '2026-02-10', PREVIOUS)
+    const line = paydayLine(pay({ next_day: '2026-02-10', days_until: 0, per_day_cents: null }), room(), '2026-02-10')
     expect(line?.title).toBe('Te pagan hoy')
     expect(line?.side).toBeNull()
     expect(plain(line!.detail)).toBe('quedan RD$ 18,450') // spanish-ui
   })
 
   it('says «tomorrow» the day before', () => {
-    expect(paydayLine(pay({ next_day: '2026-02-11', days_until: 1 }), room(), '2026-02-10', PREVIOUS)?.side).toBe('mañana') // spanish-ui
+    expect(paydayLine(pay({ next_day: '2026-02-11', days_until: 1 }), room(), '2026-02-10')?.side).toBe('mañana') // spanish-ui
   })
 
   it('says how far past the reference the month is when nothing is left, as the month-end line does', () => {
     const over = { left_cents: -30_000 }
-    const budget = paydayLine(pay({ per_day_cents: null }), room(over), '2026-02-10', PREVIOUS)
-    const lastMonth = paydayLine(pay({ per_day_cents: null }), room({ ...over, basis: 'last_month' }), '2026-02-10', PREVIOUS)
+    const budget = paydayLine(pay({ per_day_cents: null }), room(over), '2026-02-10')
+    const usual = paydayLine(pay({ per_day_cents: null }), room({ ...over, basis: 'usual' }), '2026-02-10')
     expect(plain(budget!.detail)).toBe('RD$ 300 por encima del presupuesto') // spanish-ui
-    expect(plain(lastMonth!.detail)).toBe('RD$ 300 por encima de enero') // spanish-ui
+    expect(plain(usual!.detail)).toBe('RD$ 300 por encima de lo usual') // spanish-ui
   })
 
   it('has no detail when there is nothing to measure the month against', () => {
-    expect(paydayLine(pay(), null, '2026-02-10', PREVIOUS)?.detail).toBeNull()
+    expect(paydayLine(pay(), null, '2026-02-10')?.detail).toBeNull()
   })
 
   it('leaves the month-end line alone when the pay falls next month, or none was detected', () => {
-    expect(paydayLine(pay({ in_month: false, per_day_cents: null }), room(), '2026-02-27', PREVIOUS)).toBeNull()
-    expect(paydayLine(null, room(), '2026-02-10', PREVIOUS)).toBeNull()
+    expect(paydayLine(pay({ in_month: false, per_day_cents: null }), room(), '2026-02-27')).toBeNull()
+    expect(paydayLine(null, room(), '2026-02-10')).toBeNull()
   })
 })
 

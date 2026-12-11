@@ -155,12 +155,12 @@ describe('the secondary comparisons', () => {
 
 describe('movers', () => {
   const lines = [
-    { category: 'Travel', current_cents: 4_500_000, previous_same_day_cents: 0 },
-    { category: 'Groceries', current_cents: 310_000, previous_same_day_cents: 400_000 },
-    { category: 'Dining', current_cents: 820_000, previous_same_day_cents: 215_000 },
-    { category: 'Cash', current_cents: 0, previous_same_day_cents: 500_000 },
-    { category: 'Streaming', current_cents: 76_000, previous_same_day_cents: 76_000 },
-    { category: 'Taxi', current_cents: 30_000, previous_same_day_cents: 10_000 },
+    { category: 'Travel', current_cents: 4_500_000, previous_same_day_cents: 0, usual_same_day_cents: null },
+    { category: 'Groceries', current_cents: 310_000, previous_same_day_cents: 400_000, usual_same_day_cents: null },
+    { category: 'Dining', current_cents: 820_000, previous_same_day_cents: 215_000, usual_same_day_cents: null },
+    { category: 'Cash', current_cents: 0, previous_same_day_cents: 500_000, usual_same_day_cents: null },
+    { category: 'Streaming', current_cents: 76_000, previous_same_day_cents: 76_000, usual_same_day_cents: null },
+    { category: 'Taxi', current_cents: 30_000, previous_same_day_cents: 10_000, usual_same_day_cents: null },
   ]
 
   it('keeps the three categories that changed the most, up or down', () => {
@@ -201,9 +201,9 @@ function compared(pace: Pace) {
 
 describe('the destination band', () => {
   const lines = [
-    { category: 'Groceries', current_cents: 900_000, previous_same_day_cents: 400_000 },
-    { category: 'Fuel', current_cents: 100_000, previous_same_day_cents: 900_000 },
-    { category: 'Dining', current_cents: 500_000, previous_same_day_cents: 300_000 },
+    { category: 'Groceries', current_cents: 900_000, previous_same_day_cents: 400_000, usual_same_day_cents: null },
+    { category: 'Fuel', current_cents: 100_000, previous_same_day_cents: 900_000, usual_same_day_cents: null },
+    { category: 'Dining', current_cents: 500_000, previous_same_day_cents: 300_000, usual_same_day_cents: null },
   ]
   // A January as long as the 20th, so the comparison is to the same day.
   const fullJanuary = Array.from({ length: 31 }, (_, index) => (index + 1) * 200_000)

@@ -3,8 +3,9 @@
 // `todayQueries.ts`.
 import type { CurrencyCents } from './api'
 
-/** What the month is measured against: the active budget's caps, or last month's whole total. */
-export type RoomBasis = 'budget' | 'last_month'
+/** What the month is measured against: the active budget's caps, or what is usual for the whole
+ * month (where the Summary's dashed line ends). */
+export type RoomBasis = 'budget' | 'usual'
 
 export interface Room {
   basis: RoomBasis

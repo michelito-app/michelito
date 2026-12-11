@@ -37,7 +37,7 @@ def built(moves, today: date) -> pace.Pace:
 # Room.
 
 
-def test_room_measures_against_last_month_without_one_offs() -> None:
+def test_room_measures_against_what_is_usual_without_one_offs() -> None:
     moves = [
         spent("2026-09-05", "1000"),
         spent("2026-09-25", "500"),
@@ -46,9 +46,32 @@ def test_room_measures_against_last_month_without_one_offs() -> None:
     ]
     found = home.room(built(moves, date(2026, 10, 21)), None)
     assert found is not None
-    assert (found.basis, found.reference, found.spent) == ("last_month", 1500, 600)
+    # One month to average: what is usual is September's whole total.
+    assert (found.basis, found.reference, found.spent) == ("usual", 1500, 600)
     assert (found.left, found.days_left, found.per_day) == (900, 10, Decimal(90))
     assert found.set_aside == 4000  # noqa: PLR2004
+
+
+def test_room_is_the_mean_of_the_months_before_as_the_chart_ends() -> None:
+    moves = [
+        spent("2026-07-05", "900"),
+        spent("2026-08-05", "1200"),
+        spent("2026-09-05", "600"),
+        spent("2026-10-03", "500"),
+    ]
+    month = built(moves, date(2026, 10, 21))
+    found = home.room(month, None)
+    assert found is not None
+    assert (found.basis, found.reference, found.spent) == ("usual", 900, 500)
+    assert found.reference == month.average[-1]  # where the dashed line ends in a long month
+
+
+def test_room_in_a_short_month_counts_the_usual_months_whole() -> None:
+    # February has 28 days; January's spending on the 30th still belongs to a usual month.
+    moves = [spent("2026-01-05", "600"), spent("2026-01-30", "400"), spent("2026-02-03", "300")]
+    found = home.room(built(moves, date(2026, 2, 10)), None)
+    assert found is not None
+    assert (found.basis, found.reference, found.left) == ("usual", 1000, 700)
 
 
 def test_room_prefers_the_budget_when_one_is_set() -> None:
@@ -300,7 +323,7 @@ def test_home_room_uses_the_budget_only_without_an_account_filter(path: Path) ->
             budget["spent_cents"],
         )
     filtered = client.get("/api/today", params={"accounts": keys[0]}).json()["room"]
-    assert filtered is None or filtered["basis"] == "last_month"
+    assert filtered is None or filtered["basis"] == "usual"
 
 
 def test_an_empty_list_on_the_first_visit_starts_the_record_with_everything(path: Path) -> None:

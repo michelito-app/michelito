@@ -6,7 +6,6 @@ import type { Room } from './today'
 
 const NBSP = ' '
 // Month names are written by Intl (es-DO), not by the catalog.
-const JANUARY = 'enero' // spanish-ui
 const FEBRUARY = 'Febrero' // spanish-ui
 
 // February in progress on the 20th, made-up figures. What is usual grows RD$ 694.25 a day:
@@ -29,7 +28,7 @@ function pace(patch: Partial<Pace> = {}): Pace {
     average_same_day_cents: 1_388_500,
     average_months: 1,
     average_cents: Array.from({ length: 28 }, (_, index) => (index + 1) * DAILY_USUAL),
-    categories: [{ category: 'Made-up food', current_cents: 820_000, previous_same_day_cents: 215_000 }],
+    categories: [{ category: 'Made-up food', current_cents: 820_000, previous_same_day_cents: 215_000, usual_same_day_cents: 215_000 }],
     ...patch,
   }
 }
@@ -113,7 +112,7 @@ describe('emphasize', () => {
 
 describe('roomLine', () => {
   const room: Room = {
-    basis: 'last_month',
+    basis: 'usual',
     reference_cents: 1_857_300,
     spent_cents: 1_672_800,
     left_cents: 184_500,
@@ -122,7 +121,7 @@ describe('roomLine', () => {
     set_aside_cents: 0,
   }
   it('what is left, per day and for how many days', () => {
-    const line = roomLine(room, '2026-01')!
+    const line = roomLine(room)!
     expect(line.main).toBe(t('home.calm.room.left', { amount: `RD$${NBSP}1,845` }))
     expect(line.side).toBe(
       `${t('home.calm.room.perDay', { amount: `RD$${NBSP}231` })} · ${t('home.calm.room.days', { count: 8 })}`,
@@ -130,17 +129,17 @@ describe('roomLine', () => {
     expect(line.over).toBe(false)
   })
   it('over: the amount past the reference and no per-day figure', () => {
-    const line = roomLine({ ...room, left_cents: -30_000, per_day_cents: null }, '2026-01')!
-    expect(line.main).toBe(t('home.calm.room.over', { amount: `RD$${NBSP}300`, previous: JANUARY }))
+    const line = roomLine({ ...room, left_cents: -30_000, per_day_cents: null })!
+    expect(line.main).toBe(t('home.calm.room.over', { amount: `RD$${NBSP}300` }))
     expect(line.side).toBe(t('home.calm.room.days', { count: 8 }))
     expect(line.over).toBe(true)
   })
   it('names the budget and the last day', () => {
-    const line = roomLine({ ...room, basis: 'budget', days_left: 0, per_day_cents: null }, '2026-01')!
+    const line = roomLine({ ...room, basis: 'budget', days_left: 0, per_day_cents: null })!
     expect(line.main).toBe(t('home.calm.room.leftBudget', { amount: `RD$${NBSP}1,845` }))
     expect(line.side).toBe(t('home.calm.room.lastDay'))
   })
   it('nothing without a room', () => {
-    expect(roomLine(null, '2026-01')).toBeNull()
+    expect(roomLine(null)).toBeNull()
   })
 })
