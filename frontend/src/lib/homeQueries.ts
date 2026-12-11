@@ -27,10 +27,13 @@ export interface Pace {
   finished: boolean // the month is over: compared with the whole of last month
   one_offs: { fingerprint: string; day: string; merchant: string; amount_cents: number }[]
   today: string // the server's today
-  // Mean of the months before (at most three, without one-offs) to the same day; null when
+  // Mean of the months before (at most six, without one-offs) to the same day; null when
   // there is no earlier month on record (then `average_months` is 0).
   average_same_day_cents: number | null
   average_months: number
+  // Those months' mean cumulative spending without one-offs, every day of the month; empty
+  // when there is no earlier month on record.
+  average_cents: number[]
   categories: CategoryPace[] // both months per category, the largest change first
 }
 

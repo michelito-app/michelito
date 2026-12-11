@@ -38,6 +38,7 @@ const PACE: Pace = {
   today: '2026-02-20',
   average_same_day_cents: 5_000_000,
   average_months: 3,
+  average_cents: [],
   categories: [],
 }
 

@@ -23,7 +23,7 @@ export const reports = {
   // components/reports/ChangesTab.tsx
   'reports.changes.refLabel': 'Comparar con',
   'reports.changes.ref.previous': 'Mes anterior ({month})',
-  'reports.changes.ref.average': 'Promedio de 3 meses',
+  'reports.changes.ref.average': 'Promedio de 6 meses',
   'reports.changes.ref.lastYear': 'Mismo mes del año pasado',
   'reports.changes.ref.other': 'Otro mes',
   'reports.changes.name.average': {

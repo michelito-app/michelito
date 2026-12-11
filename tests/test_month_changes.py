@@ -1,4 +1,4 @@
-"""One month against a reference (another month, the average of the three before, the same
+"""One month against a reference (another month, the average of the six before, the same
 month a year earlier), per category and to the same day: `pace.month_changes`."""
 
 import re
@@ -52,16 +52,17 @@ def test_another_month_to_the_same_day_without_one_offs():
     assert sum(c.reference for c in found.categories) == found.reference_total
 
 
-def test_average_of_the_three_months_before_per_category():
+def test_average_of_the_months_before_per_category():
     found = pace.month_changes(HISTORY, CARDS, {}, "2026-10", TODAY, "average")
     home = pace.build_pace(HISTORY, CARDS, {}, "2026-10", TODAY)
-    assert found.reference_months == ("2026-09", "2026-08", "2026-07")
-    assert found.reference_total == home.average_same_day == Decimal(1250) / 3
+    # Up to six months back, but nothing is on record before June.
+    assert found.reference_months == ("2026-09", "2026-08", "2026-07", "2026-06")
+    assert found.reference_total == home.average_same_day == Decimal(2150) / 4
     by_name = {c.category: (c.current, c.reference) for c in found.categories}
-    # Restaurants: 200 (September to the 10th) + 600 (August) + 0 (July), over three months.
-    assert by_name[cat.RESTAURANTS] == (Decimal(500), Decimal(800) / 3)
-    assert by_name[cat.GROCERIES] == (Decimal(40), Decimal(400) / 3)
-    assert by_name[cat.TRANSPORT] == (Decimal(0), Decimal(50) / 3)
+    # Restaurants: 200 (September to the 10th) + 600 (August), over four months.
+    assert by_name[cat.RESTAURANTS] == (Decimal(500), Decimal(800) / 4)
+    assert by_name[cat.GROCERIES] == (Decimal(40), Decimal(1300) / 4)
+    assert by_name[cat.TRANSPORT] == (Decimal(0), Decimal(50) / 4)
     assert sum(c.reference for c in found.categories) == found.reference_total
 
 
@@ -127,8 +128,16 @@ def test_january_looks_back_over_the_year_boundary():
     previous = pace.month_changes(moves, CARDS, {}, "2026-01", today, "previous")
     assert previous.reference_months == ("2025-12",)
     average = pace.month_changes(moves, CARDS, {}, "2026-01", today, "average")
-    assert average.reference_months == ("2025-12", "2025-11", "2025-10")
-    assert average.reference_total == Decimal(60)
+    # Six months back reach July 2025 (January 2025 is on record, so they all count).
+    assert average.reference_months == (
+        "2025-12",
+        "2025-11",
+        "2025-10",
+        "2025-09",
+        "2025-08",
+        "2025-07",
+    )
+    assert average.reference_total == Decimal(180) / 6
     last_year = pace.month_changes(moves, CARDS, {}, "2026-01", today, "last_year")
     assert last_year.reference_months == ("2025-01",)
     assert last_year.reference_total == Decimal(11)

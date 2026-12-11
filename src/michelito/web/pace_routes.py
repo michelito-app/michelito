@@ -45,10 +45,13 @@ class PaceOut(BaseModel):
     one_offs: list[OneOffOut]
     finished: bool  # the month is over: compared with the whole of last month
     today: str  # ISO: the server's today (what "up to today" means)
-    # Mean of the months before (at most three, without one-offs) up to the same day; null
+    # Mean of the months before (at most six, without one-offs) up to the same day; null
     # when there is no earlier month on record.
     average_same_day_cents: int | None
     average_months: int  # how many months that mean covers
+    # Those months' mean cumulative spending without one-offs, every day of the month (day 1
+    # first); empty when there is no earlier month on record.
+    average_cents: list[int]
     categories: list[CategoryPaceOut]  # both months per category, the largest change first
 
     @classmethod
@@ -78,6 +81,7 @@ class PaceOut(BaseModel):
                 None if p.average_same_day is None else to_cents(p.average_same_day)
             ),
             average_months=p.average_months,
+            average_cents=[to_cents(v) for v in p.average],
             categories=[
                 CategoryPaceOut(
                     category=c.category,

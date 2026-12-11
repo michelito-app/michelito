@@ -255,7 +255,7 @@ READ_TOOLS: tuple[ReadTool, ...] = (
         "Month changes",
         "What changed in a month's spending against a reference, per category and in total, "
         "without one-off expenses (total_cents has them): the month before (previous, the "
-        "default), the average of the three months before (average), the same month a year "
+        "default), the average of the six months before (average), the same month a year "
         "earlier (last_year) or any other month (YYYY-MM). While either month is in progress "
         "every month counts up to the same day (through_day); finished says whole months are "
         "compared. reference_months lists the months compared with: when empty there is "

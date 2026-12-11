@@ -109,7 +109,7 @@ def test_selection_and_usd_conversion():
 
 # Four months of history for the averages and the per-category comparison (October in progress).
 HISTORY = [
-    movement("2026-06-03", "900"),  # before the three months that count
+    movement("2026-06-03", "900"),  # the first month on record
     movement("2026-07-04", "300"),
     movement("2026-07-20", "80"),
     movement("2026-08-09", "600", category=cat.RESTAURANTS),
@@ -128,11 +128,66 @@ HISTORY = [
 ]
 
 
-def test_average_of_the_three_months_before_up_to_the_same_day():
+def test_average_of_the_six_months_before_up_to_the_same_day():
     found = pace.build_pace(HISTORY, CARDS, {}, "2026-10", date(2026, 10, 10))
-    # July 300, August 600 (its one-off left out), September 350: June is too far back.
-    assert found.average_months == 3
-    assert found.average_same_day == Decimal(1250) / 3
+    # June 900, July 300, August 600 (its one-off left out), September 350: nothing on record
+    # before June, so four of the six months.
+    assert found.average_months == 4
+    assert found.average_same_day == Decimal(2150) / 4
+
+
+def test_the_average_reaches_six_months_back_and_no_further():
+    moves = [movement("2026-03-03", "7777"), movement("2026-04-03", "60"), *HISTORY]
+    found = pace.build_pace(moves, CARDS, {}, "2026-10", date(2026, 10, 10))
+    # March is the seventh month back: out. April 60, May nothing, then June to September.
+    assert found.average_months == 6
+    assert found.average_same_day == Decimal(2210) / 6
+
+
+def test_the_average_curve_covers_every_day_of_the_month_without_one_offs():
+    found = pace.build_pace(HISTORY, CARDS, {}, "2026-10", date(2026, 10, 10))
+    assert len(found.average) == 31
+    assert found.average[0] == Decimal(0)  # nothing on the 1st in any month
+    assert found.average[1] == Decimal(100) / 4  # September's 2nd, of four months
+    assert found.average[2] == Decimal(1000) / 4  # and June's 3rd
+    assert found.average[9] == found.average_same_day  # today's point is the headline's mean
+    # The whole of each month, August's one-off left out: 900 + 380 + 600 + 750.
+    assert found.average[-1] == Decimal(2630) / 4
+
+
+def test_a_shorter_month_holds_its_total_on_the_days_it_lacks():
+    moves = [movement("2026-02-28", "90"), movement("2026-03-05", "5")]
+    found = pace.build_pace(moves, CARDS, {}, "2026-03", date(2026, 3, 10))
+    assert found.average_months == 1
+    assert found.average[27:] == [Decimal(90)] * 4
+
+
+def test_a_finished_month_ends_its_curve_on_whole_months():
+    # November (30 days) is over: October's 31st counts on its last day, as in the headline.
+    moves = [movement("2026-10-30", "10"), movement("2026-10-31", "5"), movement("2026-11-02", "1")]
+    found = pace.build_pace(moves, CARDS, {}, "2026-11", date(2026, 12, 3))
+    assert found.finished
+    assert found.average[28] == Decimal(0)  # by the 29th October had spent nothing yet
+    assert found.average[-1] == found.average_same_day == Decimal(15)
+
+
+def test_the_curve_meets_the_headline_on_any_day_of_a_month_in_progress():
+    # March in progress against a shorter February and longer months: today's point is always
+    # the headline's mean, also past February's 28th.
+    moves = [movement(f"2026-0{m}-{d:02d}", "7") for m in (1, 2) for d in (3, 27, 28)]
+    moves += [
+        movement("2026-01-30", "11"),
+        movement("2026-01-31", "13"),
+        movement("2026-03-01", "1"),
+    ]
+    for day in (1, 15, 28, 29, 30):
+        found = pace.build_pace(moves, CARDS, {}, "2026-03", date(2026, 3, day))
+        assert found.average[day - 1] == found.average_same_day, day
+
+
+def test_no_month_to_average_means_no_curve():
+    found = pace.build_pace(HISTORY[10:], CARDS, {}, "2026-10", date(2026, 10, 10))
+    assert found.average == []
 
 
 def test_average_counts_only_months_since_the_first_expense():
@@ -153,7 +208,7 @@ def test_average_of_a_finished_month_uses_whole_months():
 def test_average_follows_the_selection():
     moves = [*HISTORY, movement("2026-08-02", "999", account="B")]
     found = pace.build_pace(moves, CARDS, {}, "2026-10", date(2026, 10, 10), {"A"})
-    assert found.average_same_day == Decimal(1250) / 3
+    assert found.average_same_day == Decimal(2150) / 4
 
 
 def test_categories_compare_up_to_the_same_day_without_one_offs():
@@ -244,7 +299,8 @@ def test_average_clamps_each_month_to_its_own_length():
 
 def test_january_averages_the_last_months_of_the_year_before():
     moves = [
-        movement("2025-09-05", "999"),  # too far back
+        movement("2025-06-05", "999"),  # too far back
+        movement("2025-07-05", "0.01"),
         movement("2025-10-05", "30"),
         movement("2025-11-05", "60"),
         movement("2025-12-05", "90"),
@@ -253,7 +309,9 @@ def test_january_averages_the_last_months_of_the_year_before():
     found = pace.build_pace(moves, CARDS, {}, "2026-01", date(2026, 1, 10))
     assert found.previous_month == "2025-12"
     assert found.previous_same_day == Decimal(90)
-    assert (found.average_months, found.average_same_day) == (3, Decimal(60))
+    # July 2025 to December: August and September spent nothing.
+    assert found.average_months == 6
+    assert found.average_same_day == Decimal("180.01") / 6
 
 
 def test_categories_convert_us_dollars_and_leave_out_what_has_no_rate():
@@ -277,7 +335,7 @@ def test_future_month_has_no_categories_and_a_zero_average():
     assert found.through_day == 0
     assert not found.finished
     assert found.categories == ()
-    assert (found.average_months, found.average_same_day) == (3, Decimal(0))
+    assert (found.average_months, found.average_same_day) == (5, Decimal(0))
 
 
 def test_an_empty_previous_month_still_counts_when_older_months_have_data():
@@ -339,6 +397,7 @@ def test_route_matches_the_summary_total(client: TestClient) -> None:
     newest = client.get("/api/months").json()[0]["month"]
     latest = client.get("/api/summary/pace", params={"month": newest}).json()
     assert (latest["average_months"], latest["average_same_day_cents"]) == (0, None)
+    assert latest["average_cents"] == []
 
 
 def test_route_validates_month_and_accounts(client: TestClient) -> None:

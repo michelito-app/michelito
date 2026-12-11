@@ -26,6 +26,7 @@ function pace(patch: Partial<Pace> = {}): Pace {
     today: '2026-02-20',
     average_same_day_cents: 1_388_500,
     average_months: 1,
+    average_cents: [],
     categories: [{ category: 'Made-up food', current_cents: 820_000, previous_same_day_cents: 215_000 }],
     ...patch,
   }

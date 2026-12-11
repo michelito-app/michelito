@@ -13,7 +13,7 @@ from __future__ import annotations
 import calendar
 import re
 from collections.abc import Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, timedelta
 from decimal import Decimal
 
@@ -24,8 +24,10 @@ from michelito.i18n import t
 from michelito.web.summary import selection
 
 _ZERO = Decimal(0)
-# How many months before `month` the secondary comparison averages.
-AVERAGE_MONTHS = 3
+# How many months before `month` "what is usual" averages (the Summary's pace and Reports'
+# "average" reference alike): enough that one odd month does not move it much, recent enough to
+# reflect how the person lives now.
+AVERAGE_MONTHS = 6
 # A month whose statements start within this many days of its 1st still counts as whole.
 COVERAGE_SLACK_DAYS = 3
 # What a month can be compared with besides another month (`YYYY-MM`): the month before, the
@@ -78,6 +80,11 @@ class Pace:
     # expense on record. None (and zero months) when there is no month to average.
     average_same_day: Decimal | None = None
     average_months: int = 0
+    # The same months' mean cumulative spending without one-offs, one value per day of `month`
+    # (day 1 first); a shorter month holds its total on the days it lacks. Empty when there is
+    # no month to average. Today's point is `average[through_day - 1]`; a month yet to start
+    # (`through_day` 0) has no such point, only the whole curve to come.
+    average: list[Decimal] = field(default_factory=list)
     # Every category with spending in either month, the largest change first.
     categories: tuple[CategoryPace, ...] = ()
     # Last month is on record from its first days (`_whole`) and has expenses: only then is its
@@ -135,10 +142,16 @@ def build_pace(
         return days_in(other) if finished else min(counted, days_in(other))
 
     same_day = same_day_of(before)
+    usual = [other for other in earlier if other >= first and _whole(other, covered)]
     averaged = [
         _up_to([item for item in converted if item[0].month == other], same_day_of(other), True)
-        for other in earlier
-        if other >= first and _whole(other, covered)
+        for other in usual
+    ]
+    curves = [
+        _cumulative(
+            [item for item in converted if item[0].month == other], days_in(other), regular=True
+        )
+        for other in usual
     ]
     previous = _cumulative(then, days_in(before), regular=True)
     one_offs = [
@@ -160,9 +173,25 @@ def build_pace(
         finished=finished,
         average_same_day=sum(averaged, _ZERO) / len(averaged) if averaged else None,
         average_months=len(averaged),
+        average=_mean_curve(curves, days_in(month), finished=finished),
         categories=_categories(now, counted, then, same_day),
         previous_whole=before >= first and _whole(before, covered),
     )
+
+
+def _mean_curve(curves: Sequence[Sequence[Decimal]], days: int, *, finished: bool) -> list[Decimal]:
+    """The day-by-day mean of cumulative curves over `days` days; a curve shorter than that (a
+    shorter month) holds its last value. Once the month is over its last day stands for whole
+    months, as `average_same_day` does: a longer month counts to its end there."""
+    if not curves:
+        return []
+
+    def point(curve: Sequence[Decimal], day: int) -> Decimal:
+        if finished and day == days - 1:
+            return curve[-1]
+        return curve[min(day, len(curve) - 1)]
+
+    return [sum((point(c, day) for c in curves), _ZERO) / len(curves) for day in range(days)]
 
 
 def _covered_from(
