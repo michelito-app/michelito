@@ -15,7 +15,7 @@ import socket
 import sqlite3
 from contextlib import closing
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
@@ -615,8 +615,14 @@ def test_a_statement_later_than_usual_is_listed(world: World) -> None:
         newest = conn.execute("SELECT max(period_end) FROM statements").fetchone()[0]
         end = date.fromisoformat(newest)
         assert inbox.overdue(conn, end) == []
-        late = inbox.overdue(conn, date.fromordinal(end.toordinal() + 31 + 6))
+        # A month later, past the longest delay to arrive that counts and the tolerance.
+        wait = 31 + inbox.MAX_ARRIVAL_LAG_DAYS + inbox.OVERDUE_TOLERANCE + 1
+        late = inbox.overdue(conn, end + timedelta(days=wait))
     assert [(o.bank, o.identifier) for o in late] == [("popular", "1234")]
+    # It came by email: the status says when it usually arrives, and nothing is due by hand.
+    body = state(world.alice)
+    assert body["by_hand"] == []
+    assert all(item["arrives"] >= item["expected"] for item in body["overdue"])
 
 
 def test_bank_senders_come_from_the_sources() -> None:

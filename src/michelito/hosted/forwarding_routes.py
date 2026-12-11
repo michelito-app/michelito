@@ -212,7 +212,17 @@ class OverdueOut(BaseModel):
     bank: str
     kind: str
     identifier: str
-    expected: str
+    expected: str  # ISO: the usual closing of the statement that has not arrived
+    arrives: str  # ISO: when it usually arrives (that closing plus the account's usual delay)
+
+
+class ByHandOut(BaseModel):
+    """A statement that has closed for an account whose statements only ever came by hand."""
+
+    bank: str
+    kind: str
+    identifier: str
+    closes: str  # ISO: its usual closing
 
 
 class ForwardingOut(BaseModel):
@@ -226,6 +236,7 @@ class ForwardingOut(BaseModel):
     arrivals: list[ArrivalOut]
     problems: list[ProblemOut]
     overdue: list[OverdueOut]
+    by_hand: list[ByHandOut]
 
 
 class UnlockOut(BaseModel):
@@ -487,8 +498,20 @@ def register(app: FastAPI, hooks: Hooks, connection: Connect) -> None:
                         kind=o.kind,
                         identifier=o.identifier,
                         expected=o.expected.isoformat(),
+                        arrives=o.arrives.isoformat(),
                     )
                     for o in inbox.overdue(conn, today)
+                ]
+                if found.created
+                else [],
+                by_hand=[
+                    ByHandOut(
+                        bank=b.bank,
+                        kind=b.kind,
+                        identifier=b.identifier,
+                        closes=b.closes.isoformat(),
+                    )
+                    for b in inbox.by_hand(conn, today)
                 ]
                 if found.created
                 else [],

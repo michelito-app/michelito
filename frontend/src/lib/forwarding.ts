@@ -71,7 +71,16 @@ export interface Overdue {
   bank: string
   kind: string
   identifier: string
-  expected: string
+  expected: string // ISO: the usual closing of the statement that has not arrived
+  arrives: string // ISO: when it usually arrives (that closing plus the account's usual delay)
+}
+
+/** A statement that has closed for an account whose statements only ever came by hand. */
+export interface ByHand {
+  bank: string
+  kind: string
+  identifier: string
+  closes: string // ISO: its usual closing
 }
 
 export interface Forwarding {
@@ -85,6 +94,7 @@ export interface Forwarding {
   arrivals: Arrival[]
   problems: Problem[]
   overdue: Overdue[]
+  by_hand: ByHand[]
 }
 
 export interface Unlocked {

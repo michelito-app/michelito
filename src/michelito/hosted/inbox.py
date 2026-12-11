@@ -93,7 +93,16 @@ TRUSTED_AUTHSERV = ("mx.cloudflare.net",)
 GMAIL_RECEIVER = "mx.google.com"
 SOURCE = "forwarding"
 FORWARDED_NAME = "forwarded-statement.pdf"  # the attachment's own name is never kept
-OVERDUE_TOLERANCE = 5  # days after the usual cut-off before a statement counts as late
+OVERDUE_TOLERANCE = 5  # days after the usual arrival before a statement counts as late
+# Days a statement usually takes to arrive after its closing when the account has no history of
+# arrivals by email to measure it from.
+ARRIVAL_LAG_DAYS = 5
+# Arrivals later than this after the closing are not deliveries (a statement read again, a
+# history imported late): they do not count toward an account's usual delay.
+MAX_ARRIVAL_LAG_DAYS = 45
+# Where a statement came from by hand rather than by email. A forwarded statement is stored as
+# an upload too, but under `FORWARDED_NAME`: that one came by email.
+MANUAL_SOURCES = ("imported", "uploaded")
 _FROM = re.compile(r"from:(\S+@\S+)")
 
 # Outcomes of a statement that ends with a problem -> the notice it sends.
@@ -680,37 +689,98 @@ class Overdue:
     bank: str
     kind: str
     identifier: str  # last four characters
-    expected: date  # the usual cut-off after the last statement
+    expected: date  # the usual closing after the last statement
+    arrives: date  # when it usually arrives: that closing plus the account's usual delay
 
 
-def overdue(conn: sqlite3.Connection, today: date) -> list[Overdue]:
-    """Accounts whose next statement is later than usual: the newest closing plus the median of
-    the last gaps between closings (a month when there is only one), plus `OVERDUE_TOLERANCE`
-    days."""
+@dataclass(frozen=True)
+class ByHand:
+    """An account whose statements never came by email: nothing to wait for, only a reminder
+    that a new one has closed and can be uploaded."""
+
+    account: str
+    bank: str
+    kind: str
+    identifier: str
+    closes: date  # the usual closing after the last statement
+
+
+@dataclass(frozen=True)
+class _Schedule:
+    account: str
+    bank: str
+    kind: str
+    identifier: str
+    closes: date
+    by_mail: bool
+    lag: int  # days
+
+
+def _schedules(conn: sqlite3.Connection) -> list[_Schedule]:
+    """Per account with official statements: when the next one usually closes (the newest
+    closing, or the day a printout proves it stood still, plus the median of the last gaps
+    between closings; a month when there is only one), whether any statement ever came by
+    email, and how long those usually take to arrive."""
     marks = ", ".join("?" for _ in PRINTOUT_PARSERS)
     rows = conn.execute(
-        "SELECT a.key, a.institution, a.kind, coalesce(c.last4, a.key) AS ident, s.period_end "
+        "SELECT a.key, a.institution, a.kind, coalesce(c.last4, a.key) AS ident, s.period_end, "
+        "d.source, d.filename, d.received_at "
         "FROM statements s JOIN accounts a ON a.id = s.account_id "
+        "JOIN documents d ON d.id = s.document_id "
         "LEFT JOIN cards c ON c.id = s.card_id "
         f"WHERE s.parser NOT IN ({marks}) ORDER BY a.key, s.period_end",
         PRINTOUT_PARSERS,
     ).fetchall()
     ends: dict[str, list[date]] = defaultdict(list)
+    lags: dict[str, list[int]] = defaultdict(list)
+    mailed: set[str] = set()
     about: dict[str, tuple[str, str, str]] = {}
-    for row in rows:
-        ends[row[0]].append(date.fromisoformat(row[4]))
-        about[row[0]] = (row[1], row[2], "".join(c for c in str(row[3]) if c.isalnum())[-4:])
+    for key, bank, kind, ident, end, source, filename, received in rows:
+        closing = date.fromisoformat(end)
+        ends[key].append(closing)
+        about[key] = (bank, kind, "".join(c for c in str(ident) if c.isalnum())[-4:])
+        if source in MANUAL_SOURCES and filename != FORWARDED_NAME:
+            continue
+        mailed.add(key)
+        if received:
+            lag = (date.fromisoformat(received[:10]) - closing).days
+            if 0 <= lag <= MAX_ARRIVAL_LAG_DAYS:
+                lags[key].append(lag)
     quiet = _quiet_until(conn)
     found = []
     for key, closings in ends.items():
         unique = sorted(set(closings))
         gaps = [(b - a).days for a, b in zip(unique, unique[1:], strict=False)][-6:]
         usual = int(median(gaps)) if gaps else 31
-        expected = max(unique[-1], quiet.get(key, unique[-1])) + timedelta(days=max(usual, 20))
-        if today > expected + timedelta(days=OVERDUE_TOLERANCE):
-            bank, kind, ident = about[key]
-            found.append(Overdue(key, bank, kind, ident, expected))
+        closes = max(unique[-1], quiet.get(key, unique[-1])) + timedelta(days=max(usual, 20))
+        recent = lags[key][-6:]
+        lag = int(median(recent)) if recent else ARRIVAL_LAG_DAYS
+        found.append(_Schedule(key, *about[key], closes, key in mailed, lag))
     return found
+
+
+def overdue(conn: sqlite3.Connection, today: date) -> list[Overdue]:
+    """Accounts whose statements come by email and whose next one is later than usual: its
+    usual closing plus the account's usual delay to arrive, plus `OVERDUE_TOLERANCE` days. An
+    account whose statements were only ever uploaded by hand is never late (see `by_hand`)."""
+    found = []
+    for item in _schedules(conn):
+        arrives = item.closes + timedelta(days=item.lag)
+        if item.by_mail and today > arrives + timedelta(days=OVERDUE_TOLERANCE):
+            found.append(
+                Overdue(item.account, item.bank, item.kind, item.identifier, item.closes, arrives)
+            )
+    return found
+
+
+def by_hand(conn: sqlite3.Connection, today: date) -> list[ByHand]:
+    """Accounts whose statements never came by email and whose next one has already closed:
+    one to download from the bank and upload."""
+    return [
+        ByHand(item.account, item.bank, item.kind, item.identifier, item.closes)
+        for item in _schedules(conn)
+        if not item.by_mail and today > item.closes
+    ]
 
 
 def _quiet_until(conn: sqlite3.Connection) -> dict[str, date]:

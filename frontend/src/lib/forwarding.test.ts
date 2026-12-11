@@ -44,7 +44,7 @@ describe('lines', () => {
       t('forwarding.problem.invalid', { bank: 'Popular' }),
     )
     expect(problemLine({ kind: 'statement', outcome: 'squared', bank: 'popular', at: '' })).toBeNull()
-    expect(overdueLine({ bank: 'bhd', kind: 'savings', identifier: '9876', expected: '2026-03-01' })).toContain(
+    expect(overdueLine({ bank: 'bhd', kind: 'savings', identifier: '9876', expected: '2026-03-01', arrives: '2026-03-06' })).toContain(
       shortDate('2026-03-01'),
     )
     const item = { id: 1, bank: 'bhd', state: 'password' as const, received_at: '2026-02-03' }
