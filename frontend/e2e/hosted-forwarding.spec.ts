@@ -10,6 +10,12 @@ import {
 } from './hostedServer'
 import { t } from './text'
 
+/** The part of `/api/forwarding` these tests read. */
+interface Forwarding {
+  overdue: object[]
+  by_hand: object[]
+}
+
 // Hosted mode, email forwarding (tests/e2e_hosted_server.py `deliver` plays the Email Worker with
 // synthetic emails). Desktop and phone (projects `hosted` and `hosted-mobile`); each test uses its
 // own made-up address.
@@ -128,12 +134,93 @@ test('a waiting statement opens with the typed password; quarantine is approved'
   await expect(approvals.locator('[data-approval-item]')).toHaveCount(2) // the new account's statement and the unverified one
   await expect(approvals).toContainText('unknown-sender.example')
 
-  // The statements card on the Summary: both forwarded statements arrived.
+  // The Summary: one line on top, outside the month, that leads to the statements in Settings.
+  const status = (await (await page.request.get('/api/forwarding')).json()) as Forwarding
+  expect(status.overdue.length).toBeGreaterThan(0) // the synthetic statements are from January
   await page.goto('/')
-  const card = page.getByRole('region', { name: t('forwarding.card.title') })
-  await expect(card).toBeVisible()
-  await expect(card.getByRole('list').first().getByRole('listitem')).toHaveCount(2)
-  await expect(card).toContainText('BHD')
-  // The synthetic statements are from January: later ones are overdue, and the card says so.
-  await expect(card.getByRole('list', { name: t('forwarding.card.attention') })).toBeVisible()
+  const notice = page.locator('[data-statements-notice]')
+  await expect(notice).toHaveAttribute('data-statements-notice', 'late')
+  await expect(notice).toContainText(
+    t('forwarding.notice.late', { count: status.overdue.length + status.by_hand.length }),
+  )
+  await notice.getByRole('link', { name: t('forwarding.notice.see') }).click()
+  await expect(page).toHaveURL('/settings#statements')
+  const statements = page.locator('#statements')
+  await expect(statements.getByRole('heading', { name: t('forwarding.card.title') })).toBeVisible()
+  const late = statements.getByRole('list', { name: t('forwarding.statements.late') })
+  await expect(late.getByRole('listitem')).toHaveCount(status.overdue.length)
+  // Both forwarded statements arrived: up to date.
+  const current = statements.getByRole('list', { name: t('forwarding.statements.current') })
+  await expect(current.getByRole('listitem')).toHaveCount(2)
+  await expect(current).toContainText('BHD')
+  // The statement uploaded by hand: its account never got one by email.
+  const byHand = statements.getByRole('list', { name: t('forwarding.statements.byHand') })
+  await expect(byHand.getByRole('listitem')).toHaveCount(status.by_hand.length)
+  if (status.by_hand.length > 0) {
+    await expect(byHand.getByRole('link', { name: t('forwarding.statements.upload') }).first()).toHaveAttribute(
+      'href',
+      '/import',
+    )
+  }
+})
+
+// Made-up statements, for the notice alone.
+const LATE = { bank: 'bhd', kind: 'credit_card', identifier: '1111', expected: '2026-01-28', arrives: '2026-02-03' }
+const OTHER_LATE = { ...LATE, identifier: '2222' }
+const BY_HAND = { bank: 'popular', kind: 'credit_card', identifier: '3333', closes: '2026-02-14' }
+
+/** The status the server sends, with these late and by-hand statements instead of its own. */
+async function withStatements(page: Page, overdue: object[], byHand: object[]) {
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
+  await page.route('**/api/forwarding', async (route) => {
+    const response = await route.fetch()
+    const body = (await response.json()) as Forwarding
+    await route.fulfill({ response, json: { ...body, overdue, by_hand: byHand } })
+  })
+}
+
+test('the statements notice: «Entendido» hides it until another one is late', async ({ page }, info) => {
+  await signInPastTheGate(page, info, 'notice')
+  await page.goto('/settings')
+  await automate(page).getByRole('button', { name: t('forwarding.address.create') }).click()
+  await address(page)
+
+  // Only statements to upload by hand: it says so.
+  await withStatements(page, [], [BY_HAND])
+  await page.goto('/')
+  const notice = page.locator('[data-statements-notice]')
+  await expect(notice).toContainText(t('forwarding.notice.byHand', { count: 1 }))
+
+  await withStatements(page, [LATE], [BY_HAND])
+  await page.reload()
+  await expect(notice).toContainText(t('forwarding.notice.late', { count: 2 }))
+  // It sits above the month: changing the month neither asks for it again nor redraws it.
+  const months = (await (await page.request.get('/api/months')).json()) as { month: string }[]
+  expect(months.length).toBeGreaterThan(1) // the statement spans two months
+  let asked = 0
+  page.on('request', (request) => {
+    if (request.url().endsWith('/api/forwarding')) asked += 1
+  })
+  await notice.evaluate((element) => element.setAttribute('data-same-node', ''))
+  await page.getByRole('button', { name: t('months.steps.older') }).click()
+  await expect(page).toHaveURL(`/?month=${months[1].month}`)
+  await expect(page.locator('[data-statements-notice][data-same-node]')).toBeVisible()
+  expect(asked).toBe(0)
+
+  // «Entendido» hides it, also after a reload…
+  await notice.getByRole('button', { name: new RegExp(`^${t('forwarding.notice.dismiss')}`) }).click()
+  await expect(notice).toHaveCount(0)
+  await page.reload()
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await expect(notice).toHaveCount(0)
+  // …until another statement is late.
+  await withStatements(page, [LATE, OTHER_LATE], [BY_HAND])
+  await page.reload()
+  await expect(notice).toContainText(t('forwarding.notice.late', { count: 3 }))
+  // Nothing late and nothing by hand: no notice at all.
+  await withStatements(page, [], [])
+  await page.reload()
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  await expect(notice).toHaveCount(0)
+  await page.unrouteAll({ behavior: 'ignoreErrors' })
 })

@@ -169,14 +169,6 @@ export function problemLine(problem: Problem): string | null {
   return t(key, { bank: bankName(problem.bank ?? 'other') })
 }
 
-export function overdueLine(item: Overdue): string {
-  return t('forwarding.card.overdue', {
-    bank: bankName(item.bank),
-    account: accountMask(item.kind, item.identifier),
-    date: shortDate(item.expected),
-  })
-}
-
 export function useForwarding(enabled = true) {
   return useQuery({
     queryKey: forwardingKey,

@@ -78,10 +78,9 @@ function before(text: string, name: string): string {
 
 
 test('summary: the first category opens the filtered transactions', async ({ page }) => {
-  // The calm Summary's h1 is a sentence: the month shows, and is announced, on the header's chip.
-  // The Summary names a month of the current year without the year.
-  const chip = (month: string) =>
-    page.locator('[data-app-header]').getByRole('button', { name: t('months.chipLabel', { month }) })
+  // The calm Summary's h1 is a sentence: the month shows, and is announced, on its month control
+  // (the Summary's filter row, the header elsewhere). A month of the current year has no year.
+  const chip = (month: string) => page.getByRole('button', { name: t('months.chipLabel', { month }) })
   await page.goto(`/?month=${MONTH}`)
   await expect(chip(JANUARY_TITLE.split(' ')[0])).toBeVisible()
 

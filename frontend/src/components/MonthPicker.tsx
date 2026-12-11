@@ -33,8 +33,9 @@ interface MonthPickerProps {
   /** The title's level: `h1` on a month screen; `h2` where the screen has its own title. */
   heading?: 'h1' | 'h2'
   /** `chip`: the calm header's round month pill (no heading; the screen's sentence is the h1),
-   * with the grid opening under it from the right. */
-  variant?: 'title' | 'chip'
+   * with the grid opening under it from the right. `steps`: the same, plain, between the
+   * Summary's month arrows (the pill around them is theirs), the grid opening from the left. */
+  variant?: 'title' | 'chip' | 'steps'
 }
 
 const KEY_STEPS: Record<string, number> = {
@@ -122,7 +123,7 @@ export function MonthPicker({
     if (open && next instanceof Node && !wrapper.current?.contains(next)) setOpen(false)
   }
 
-  const chip = variant === 'chip'
+  const chip = variant !== 'title'
   const button = (
     <button
       ref={trigger}
@@ -142,7 +143,9 @@ export function MonthPicker({
         close(true)
       }}
       className={cn(
-        chip
+        variant === 'steps'
+          ? 'flex min-h-11 max-w-full items-center gap-1.5 rounded-full px-1.5 text-[14.5px] font-extrabold text-ink transition-colors hover:bg-chip aria-expanded:bg-chip'
+          : chip
           ? 'flex min-h-11 max-w-full items-center gap-1.5 rounded-full bg-card px-3.5 text-[14px] font-bold text-ink shadow-control transition-colors hover:bg-chip aria-expanded:bg-chip'
           : 'flex min-h-11 max-w-full items-center gap-1.5 rounded-[10px] px-1.5 text-left transition-colors hover:bg-muted aria-expanded:bg-muted',
         FOCUS,
@@ -179,7 +182,7 @@ export function MonthPicker({
           month={month}
           year={year}
           options={options}
-          alignEnd={chip}
+          alignEnd={variant === 'chip'}
           onYear={setYear}
           onPick={(target) => {
             close(true)

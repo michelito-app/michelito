@@ -68,7 +68,9 @@ test('phone and desktop: the order under the sentence is the brief\'s', async ({
 
 test('the header\'s add button opens the cash sheet', async ({ page }) => {
   await page.goto(`/?month=${NEWEST}`)
-  const add = page.locator('[data-add-button]')
+  // In the header on phones, at the end of the filter row on desktop: one shows at a time.
+  const add = page.locator('[data-add-button]:visible')
+  await expect(add).toHaveCount(1)
   await expect(add).toHaveAccessibleName(t('cashBox.quick.label'))
   const box = (await add.boundingBox())!
   expect(box.width).toBeGreaterThanOrEqual(44)

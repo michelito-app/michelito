@@ -4,6 +4,8 @@ import { useState } from 'react'
 import { ConnectorSettings } from '@/components/connector/ConnectorSettings'
 import { ExtensionSettings } from '@/components/extension/ExtensionSettings'
 import { ForwardingSettings } from '@/components/forwarding/ForwardingSettings'
+import { StatementsSettings } from '@/components/forwarding/StatementsSettings'
+import { useForwarding } from '@/lib/forwarding'
 import { DeleteAccount } from '@/components/hosted/DeleteAccount'
 import { InvitationSettings } from '@/components/hosted/InvitationSettings'
 import { StepUpSheet } from '@/components/hosted/StepUpSheet'
@@ -44,6 +46,8 @@ function signedOut() {
  * account. */
 export function SettingsPage() {
   const me = useQuery({ queryKey: ['auth', 'me'], queryFn: fetchMe })
+  const forwarding = useForwarding()
+  const statements = forwarding.data?.created ? forwarding.data : null
   const devices = useQuery({ queryKey: ['auth', 'devices'], queryFn: fetchDevices })
   const client = useQueryClient()
   const [stepUp, setStepUp] = useState(false)
@@ -86,6 +90,7 @@ export function SettingsPage() {
       {me.data?.owner && <InvitationSettings />}
       <NotificationSettings />
       {me.data && <ForwardingSettings email={me.data.email} />}
+      {statements && <StatementsSettings data={statements} />}
       <MailboxSettings />
       {/* Folded: installing an extension by hand and connecting an AI are for the few who
           look for them; a newcomer's Settings starts with notifications and forwarding. */}

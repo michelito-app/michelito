@@ -1,5 +1,6 @@
 // The calm Summary (projects `chromium` on a desktop, `mobile` and `iphone` at phone size): the
-// sentence that leads it and its line, the two bars and «left to spend», what is coming, your
+// sentence that leads it and its line, the chart against what is usual and «left to spend», the
+// month steps, what is coming, your
 // turn, where it goes, the latest and the freshness line; each part leads to the list that
 // explains it with the month and the accounts. Read-only.
 import { expect, test, type Page } from './fixtures'
@@ -55,6 +56,8 @@ interface PaceBody {
   previous_same_day_cents: number
   total_to_date_cents: number
   average_months: number
+  average_same_day_cents: number | null
+  average_cents: number[]
   categories: { category: string; current_cents: number; previous_same_day_cents: number }[]
 }
 
@@ -75,7 +78,7 @@ test('the current month opens by default with its sentence; the chip names it', 
   expect(months[0].month).toBe(NEWEST)
   await page.goto('/')
   await ready(page)
-  await expect(headline(page)).toHaveText(t('home.calm.title.above', { previous: monthName('2026-01') }))
+  await expect(headline(page)).toHaveText(t('home.calm.title.above'))
   await expect(page.getByRole('button', { name: t('months.chipLabel', { month: monthSubject(NEWEST) }) })).toBeVisible()
   // No account has closed the month yet: the freshness line counts the statements missing.
   await expect(page.getByTestId('coverage-pill')).toContainText(t('summary.coverage.missing', { count: 4 }))
@@ -100,11 +103,11 @@ test('the freshness line opens a sheet with each account', async ({ page }) => {
 })
 
 test.describe('each part leads to the list that explains it', () => {
-  test('the bars, the categories and the latest keep the month and the accounts', async ({ page }) => {
+  test('the chart, the categories and the latest keep the month and the accounts', async ({ page }) => {
     await page.goto(`/?month=${NEWEST}&accounts=${CARD_ACCOUNT}`)
     await ready(page)
     await lead(page)
-      .getByRole('link', { name: t('home.calm.bars.label', { month: monthSubject(NEWEST) }) })
+      .getByRole('link', { name: t('home.calm.chart.link', { month: monthSubject(NEWEST) }) })
       .click()
     await expect(page).toHaveURL(`/transactions?month=${NEWEST}&kind=expense&accounts=${CARD_ACCOUNT}`)
     await page.goBack()
@@ -229,9 +232,10 @@ test('«Back» from a latest transaction returns to the same scroll position', a
   await expect.poll(() => scrollY(page)).toBe(before)
 })
 
-// The sentence: how the month is going against last month up to the same day, without one-offs.
+// The sentence: how the month is going against what is usual (the mean of the months before, day
+// by day, without one-offs) up to the same day.
 
-test("the month in progress: the sentence, its line, the bars and what is left are the API's", async ({ page }) => {
+test("the month in progress: the sentence, its line, the chart and what is left are the API's", async ({ page }) => {
   const pace = await paceOf(page, NEWEST)
   const today = await (await page.request.get(`/api/today?month=${NEWEST}`)).json()
   const current = pace.current_cents.at(-1)!
@@ -240,12 +244,17 @@ test("the month in progress: the sentence, its line, the bars and what is left a
   await expect(lead(page)).toHaveAttribute('data-verdict', 'up')
   const sub = lead(page).locator('p').first()
   await expect(sub).toContainText(
-    t('home.calm.sub.above', { amount: dop(current - pace.previous_same_day_cents), day: pace.through_day }),
+    t('home.calm.sub.above', { amount: dop(current - pace.average_same_day_cents!), day: pace.through_day }),
   )
   await expect(sub).toContainText(pace.categories[0].category)
-  const bars = lead(page).locator('[data-compare-bars]')
-  await expect(bars).toContainText(dop(current))
-  await expect(bars).toContainText(dop(pace.previous_same_day_cents))
+  // The month (solid) against what is usual (dashed, named in the legend), today marked.
+  const chart = lead(page).locator('[data-usual-chart]')
+  await expect(chart.getByRole('img', { name: t('home.calm.chart.label') })).toBeVisible()
+  await expect(chart.locator('[data-line="month"]')).toHaveCount(1)
+  await expect(chart.locator('[data-line="usual"]')).toHaveCount(1)
+  await expect(chart.locator('[data-today]')).toHaveText(t('home.calm.chart.today'))
+  await expect(chart).toContainText(t('home.calm.chart.usual', { count: pace.average_months }))
+  await expect(chart.locator('[data-one-offs]')).toHaveCount(0)
   const room = page.getByTestId('room-line')
   const left = today.room.left_cents as number
   await expect(room).toContainText(
@@ -269,20 +278,21 @@ test('the categories carry a pill with words', async ({ page }) => {
   expect(box.height).toBeGreaterThanOrEqual(44)
 })
 
-test('a finished month «closed» against the whole of the one before', async ({ page }) => {
+test('a finished month against the whole usual month, with no «HOY»', async ({ page }) => {
   await page.goto('/?month=2026-01')
   await ready(page)
-  await expect(headline(page)).toHaveText(
-    t('home.calm.title.belowWhole', { month: monthSubject('2026-01'), previous: monthName('2025-12') }),
-  )
+  await expect(headline(page)).toHaveText(t('home.calm.title.belowWhole'))
   await expect(lead(page)).toHaveAttribute('data-verdict', 'down')
+  const chart = lead(page).locator('[data-usual-chart]')
+  await expect(chart.locator('[data-line="month"]')).toHaveCount(1)
+  await expect(chart.locator('[data-today]')).toHaveCount(0)
 })
 
 test('the first month on record has nothing to compare with', async ({ page }) => {
   await page.goto('/?month=2025-12')
   await ready(page)
   await expect(headline(page)).toHaveText(t('home.calm.title.first', { month: monthSubject('2025-12') }))
-  await expect(lead(page).locator('[data-compare-bars]')).toHaveCount(0)
+  await expect(lead(page).locator('[data-usual-chart]')).toHaveCount(0)
   await expect(card(page, 'categories')).toHaveCount(0)
 })
 
@@ -292,22 +302,15 @@ test('on the 1st with almost nothing spent it is «about the same», flagged as 
     through_day: 1,
     current_cents: [20_000],
     total_to_date_cents: 20_000,
-    previous_same_day_cents: 15_000,
+    average_same_day_cents: 15_000,
+    average_cents: body.average_cents.map((cents, index) => (index === 0 ? 15_000 : cents)),
     categories: [],
   }))
   await page.goto(`/?month=${NEWEST}`)
   await ready(page)
   await expect(lead(page)).toHaveAttribute('data-verdict', 'same')
-  await expect(headline(page)).toHaveText(t('home.calm.title.same', { previous: monthName('2026-01') }))
+  await expect(headline(page)).toHaveText(t('home.calm.title.same'))
   await expect(lead(page)).toContainText(t('home.calm.sub.early'))
-})
-
-test('past the end of a shorter last month the line says it compares with all of it', async ({ page }) => {
-  await withPace(page, (body) => ({ ...body, through_day: 30, previous_cents: body.previous_cents.slice(0, 28) }))
-  await page.goto(`/?month=${NEWEST}`)
-  await ready(page)
-  const tail = t('home.calm.sub.aboveShorter', { amount: '', previous: monthName('2026-01'), days: 28 })
-  await expect(lead(page)).toContainText(tail.trim())
 })
 
 test('a month with nothing spent yet says so; a one-off is left out by name', async ({ page }) => {
@@ -316,13 +319,14 @@ test('a month with nothing spent yet says so; a one-off is left out by name', as
     through_day: 1,
     current_cents: [0],
     total_to_date_cents: 0,
-    previous_same_day_cents: 15_000,
+    average_same_day_cents: 15_000,
+    average_cents: body.average_cents.map((cents, index) => (index === 0 ? 15_000 : cents)),
   }))
   await page.goto(`/?month=${NEWEST}`)
   await ready(page)
   await expect(headline(page)).toHaveText(t('home.calm.title.notStarted', { month: monthSubject(NEWEST) }))
   await expect(lead(page)).toContainText(
-    t('home.verdict.notStartedNote', { previous: monthSubject('2026-01'), amount: dop(15_000) }),
+    t('home.calm.sub.notStarted', { amount: dop(15_000) }),
   )
   await page.unrouteAll({ behavior: 'ignoreErrors' })
 
@@ -332,9 +336,35 @@ test('a month with nothing spent yet says so; a one-off is left out by name', as
   }))
   await page.goto(`/?month=${NEWEST}`)
   await ready(page)
-  await expect(lead(page)).toContainText(
-    t('home.calm.sub.oneOff', { line: '', merchant: 'MADE-UP TRIP', amount: dop(4_500_000) }).slice(2),
+  // Left out of the comparison, and said apart under the chart.
+  await expect(lead(page).locator('[data-one-offs]')).toHaveText(
+    t('home.calm.oneOff', { merchant: 'MADE-UP TRIP', amount: dop(4_500_000) }),
   )
+})
+
+test('the arrows step through the months and stop at both ends', async ({ page }) => {
+  await page.goto('/')
+  await ready(page)
+  const older = page.getByRole('button', { name: t('months.steps.older') })
+  const newer = page.getByRole('button', { name: t('months.steps.newer') })
+  // The newest month: nothing after it.
+  await expect(newer).toBeDisabled()
+  await expect(older).toBeEnabled()
+  for (const arrow of [older, newer]) {
+    const box = (await arrow.boundingBox())!
+    expect(box.width).toBeGreaterThanOrEqual(44)
+    expect(box.height).toBeGreaterThanOrEqual(44)
+  }
+  await older.click()
+  await expect(page).toHaveURL('/?month=2026-01')
+  await ready(page)
+  await expect(newer).toBeEnabled()
+  await older.click()
+  await expect(page).toHaveURL('/?month=2025-12')
+  // The first month on record: nothing before it.
+  await expect(older).toBeDisabled()
+  await newer.click()
+  await expect(page).toHaveURL('/?month=2026-01')
 })
 
 test('amounts in the lead never break after RD$', async ({ page }) => {
