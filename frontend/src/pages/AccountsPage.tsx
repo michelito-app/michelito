@@ -72,9 +72,12 @@ export function AccountsPage() {
   ) {
     return <NoAccounts />
   }
-  // The list is built from four answers of very different heights: it waits for all of them
-  // behind one placeholder, instead of growing (and pushing what is being read) as each arrives.
-  if (worth.isPending || loans.isPending || cash.isPending) return <PageSkeleton />
+  // The list is built from four answers of very different heights, and the headline's second line
+  // from the cards that are due: it waits for all of them behind one placeholder, instead of
+  // growing (and pushing what is being read) as each arrives. A failed `due` only drops that line.
+  if (worth.isPending || loans.isPending || cash.isPending || (due.isPending && !due.isError)) {
+    return <PageSkeleton />
+  }
 
   if (worth.isError) {
     return <LoadError what={t('accounts.netWorth.loadWhat')} error={worth.error} onRetry={() => worth.refetch()} />
