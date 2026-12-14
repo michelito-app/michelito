@@ -7,6 +7,7 @@ import {
   HandCoins,
   History,
   House,
+  ListChecks,
   Lock,
   Repeat,
   Settings,
@@ -36,6 +37,8 @@ import { type NavMonthContext, navHref } from '@/lib/navMonth'
 import { linkPath, prefetchScreen } from '@/lib/navPrefetch'
 import { useScrollMemory, useScrollToTopOnNewScreen } from '@/lib/scrollMemory'
 import { useDiscoveryVisits } from '@/lib/discoveryHooks'
+import { useNavReviewCount } from '@/lib/navReview'
+import { REVIEW_PATH } from '@/lib/home'
 import { cn } from '@/lib/utils'
 
 const ICON = {
@@ -92,6 +95,12 @@ const NAV: NavItem[] = [
     label: t('shell.nav.reports'),
     icon: <ChartColumn size={18} strokeWidth={2} aria-hidden="true" />,
     group: 'main',
+  },
+  {
+    to: REVIEW_PATH,
+    label: t('shell.nav.review'),
+    icon: <ListChecks size={18} strokeWidth={2} aria-hidden="true" />,
+    group: 'money',
   },
   {
     to: '/pending',
@@ -222,7 +231,7 @@ const GROUP_LABEL: Record<Exclude<NavGroup, 'main'>, string> = {
 const GROUP_HEADING = 'px-3 pt-5 pb-1.5 text-[12px] font-bold text-ink-soft'
 
 /** A sidebar link: the active one on the chip fill in teal. */
-function SideLink({ item, navMonth }: { item: NavItem; navMonth: string | null }) {
+function SideLink({ item, navMonth, badge }: { item: NavItem; navMonth: string | null; badge?: ReactNode }) {
   const { to, label, icon } = item
   return (
     <NavLink
@@ -238,8 +247,31 @@ function SideLink({ item, navMonth }: { item: NavItem; navMonth: string | null }
     >
       {icon}
       {label}
+      {badge}
     </NavLink>
   )
+}
+
+/** How many things wait in Review, beside its link (nothing when none). */
+function CountBadge({ count }: { count: number }) {
+  if (count === 0) return null
+  return (
+    <span className="ml-auto flex">
+      <span
+        data-nav-count=""
+        aria-hidden="true"
+        className="min-w-6 rounded-full bg-teal px-1.5 text-center text-[12px] leading-6 font-bold text-on-teal tabular-nums"
+      >
+        {count}
+      </span>
+      <span className="sr-only">{t('shell.nav.reviewCount', { count })}</span>
+    </span>
+  )
+}
+
+/** The badge an item carries: only Review has one, its count. */
+function itemBadge(to: string, reviewCount: number): ReactNode {
+  return to === REVIEW_PATH ? <CountBadge count={reviewCount} /> : undefined
 }
 
 /** Sidebar + content; on phones (below `md`) a bottom bar replaces the sidebar. While Summary or Transactions
@@ -273,6 +305,7 @@ export function AppShell() {
     if (demo) countVisit(pathname)
   }, [demo, pathname])
   const hosted = isHosted(mode)
+  const reviewCount = useNavReviewCount()
   const nav = demo ? [...NAV, IMPORT_NAV] : hosted ? [...NAV, IMPORT_NAV, SETTINGS_NAV] : NAV
   const shell = (
     <div
@@ -300,7 +333,7 @@ export function AppShell() {
             {nav
               .filter((item) => item.group === group)
               .map((item) => (
-                <SideLink key={item.to} item={item} navMonth={navMonth} />
+                <SideLink key={item.to} item={item} navMonth={navMonth} badge={itemBadge(item.to, reviewCount)} />
               ))}
           </div>
         ))}
@@ -330,7 +363,7 @@ export function AppShell() {
           </HeaderSlotContext.Provider>
         </div>
       </main>
-      <BottomBar nav={nav} navMonth={navMonth} demo={demo} hosted={hosted} />
+      <BottomBar nav={nav} navMonth={navMonth} demo={demo} hosted={hosted} reviewCount={reviewCount} />
       <SaveFailedToast />
     </div>
   )
@@ -350,15 +383,18 @@ interface BottomBarProps {
   navMonth: string | null
   demo: boolean
   hosted: boolean
+  /** What waits in Review: its badge in the «More» sheet, and a dot on «More» (the sheet's link
+   * says the number to screen readers). */
+  reviewCount: number
 }
 
 const BAR_ITEM =
-  'flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-1 px-0.5 text-[12px] leading-tight font-bold no-underline transition-colors [&>svg]:size-[23px] [&>svg]:stroke-[1.8]'
+  'flex min-h-11 min-w-0 flex-1 flex-col items-center justify-center gap-1 px-0.5 text-[12px] leading-tight font-bold no-underline transition-colors [&_svg]:size-[23px] [&_svg]:stroke-[1.8]'
 
 /** Phone navigation, fixed at the bottom (above the home indicator): the four main sections and
  * "More", a sheet with the other sections in two groups. Inactive items in soft ink, the active
  * one in teal. */
-function BottomBar({ nav, navMonth, demo, hosted }: BottomBarProps) {
+function BottomBar({ nav, navMonth, demo, hosted, reviewCount }: BottomBarProps) {
   const [open, setOpen] = useState(false)
   const { pathname } = useLocation()
   const main = nav.filter((item) => item.group === 'main')
@@ -393,7 +429,12 @@ function BottomBar({ nav, navMonth, demo, hosted }: BottomBarProps) {
               onClick={() => setOpen(true)}
               className={cn(BAR_ITEM, FOCUS, 'w-full cursor-pointer', inRest ? 'text-teal' : 'text-ink-soft')}
             >
-              <Ellipsis size={18} strokeWidth={2} aria-hidden="true" />
+              <span className="relative flex">
+                <Ellipsis size={18} strokeWidth={2} aria-hidden="true" />
+                {reviewCount > 0 && (
+                  <span data-more-dot="" aria-hidden="true" className="absolute -top-0.5 -right-1 size-2 rounded-full bg-teal" />
+                )}
+              </span>
               <span className="max-w-full truncate">{t('shell.nav.more')}</span>
             </button>
           </li>
@@ -425,6 +466,7 @@ function BottomBar({ nav, navMonth, demo, hosted }: BottomBarProps) {
                       >
                         {icon}
                         <span className="truncate">{label}</span>
+                        {itemBadge(to, reviewCount)}
                       </NavLink>
                     </li>
                   ))}

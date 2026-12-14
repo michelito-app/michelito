@@ -1,6 +1,5 @@
 import { useSearchParams } from 'react-router'
-import { HeaderControls } from '@/components/calm/HeaderControls'
-import { MonthChip } from '@/components/calm/MonthChip'
+import { MonthSteps } from '@/components/calm/MonthSteps'
 import { ProposalsPanel } from '@/components/connector/ProposalsPanel'
 import { useAnsweredProposals } from '@/lib/proposals'
 import { AccountPicker } from '@/components/filters/AccountPicker'
@@ -10,16 +9,18 @@ import { ReviewScreen } from '@/components/review/ReviewScreen'
 import { Skeleton } from '@/components/ui/skeleton'
 import { t } from '@/i18n'
 import { ACCOUNTS_PARAM } from '@/lib/accountFilter'
-import { neighbors, resolveMonth, returnTarget } from '@/lib/months'
+import { localToday, neighbors, resolveMonth, returnTarget } from '@/lib/months'
 import { usePublishNavMonth } from '@/lib/navMonth'
 import { useMonths } from '@/lib/queries'
+import { chipLabel } from '@/lib/summaryLabels'
 import { useAccountSelection } from '@/lib/useAccountSelection'
 
-/** The review list (`/review?month=…`), where the Summary's «To review» card leads: a sentence
- * that says how many items wait, then every item of the month as its own card with its actions.
- * Same month and accounts as the Summary; the month chip in the header (and the sideways swipe)
- * moves between months. Under the sentence, the AI's open proposals (`?proposal=…` is the one
- * its link named); at the end, folded, what was reviewed this month and the last 12 months. */
+/** The review list (`/review?month=…`): a link of its own in the menu, and where the Summary's
+ * «To review» card leads. On top, the Summary's row of filters: «‹ month ›» (the year only outside
+ * this one) and the accounts. Then a sentence that says how many items wait and every item of the
+ * month as its own card with its actions; under the sentence, the AI's open proposals
+ * (`?proposal=…` is the one its link named); at the end, folded, what was reviewed this month and
+ * the last 12 months. */
 export function ReviewPage() {
   const [params, setParams] = useSearchParams()
   // Above the month-keyed screen, so an answered proposal keeps its outcome when the month changes.
@@ -45,21 +46,24 @@ export function ReviewPage() {
   const proposal = Number(params.get('proposal')) || null
   return (
     <>
-      <HeaderControls>
-        <MonthChip
+      <div data-testid="review-header" className="flex flex-wrap items-center gap-2">
+        <MonthSteps
           month={month}
-          label={option.label}
+          label={chipLabel(option, localToday())}
           months={months.data}
           neighbors={neighbors(months.data, month)}
           onNavigate={goTo}
         />
-      </HeaderControls>
-      <ReviewScreen key={`${month}-${selection?.join(',') ?? 'all'}`} month={month} selection={selection}>
         {accounts.length > 1 && (
-          <div className="flex px-1">
-            <AccountPicker selection={selection} accounts={accounts} onChange={select} />
-          </div>
+          <AccountPicker
+            selection={selection}
+            accounts={accounts}
+            onChange={select}
+            className="h-11 rounded-full border-0 bg-card shadow-control"
+          />
         )}
+      </div>
+      <ReviewScreen key={`${month}-${selection?.join(',') ?? 'all'}`} month={month} selection={selection}>
         <ProposalsPanel chosen={proposal} answers={answers} />
       </ReviewScreen>
     </>

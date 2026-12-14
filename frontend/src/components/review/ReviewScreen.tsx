@@ -31,7 +31,7 @@ const NONE: ReadonlySet<string> = new Set()
 interface ReviewScreenProps {
   month: string
   selection: Selection
-  /** What goes under the sentence: the account picker, the AI's open proposals. */
+  /** What goes under the sentence: the AI's open proposals. */
   children?: ReactNode
 }
 

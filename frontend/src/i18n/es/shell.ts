@@ -23,6 +23,8 @@ export const shell = {
   'shell.nav.summary': 'Resumen',
   'shell.nav.budget': 'Presupuesto',
   'shell.nav.transactions': 'Movimientos',
+  'shell.nav.review': 'Revisar',
+  'shell.nav.reviewCount': { one: '{count} por revisar', other: '{count} por revisar' },
   'shell.nav.pending': 'Pendientes',
   'shell.nav.shared': 'Compartidos',
   'shell.nav.investments': 'Inversiones',

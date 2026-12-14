@@ -239,3 +239,35 @@ test('at 390 px nothing scrolls sideways and the buttons are 44 px tall', async 
     expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   }
 })
+
+test('the menu has a Review link with how many things wait, and it opens Review', async ({ page }) => {
+  await fixedList(page)
+  await page.route('**/api/proposals', (route) => route.fulfill({ json: [] }))
+  await page.goto('/')
+  // On a phone it lives in the «More» sheet, and «More» carries a dot while something waits.
+  const phone = (page.viewportSize()?.width ?? 1280) < 768
+  if (phone) {
+    const more = page.locator('[data-bottom-bar]').getByRole('button', { name: literal(t('shell.nav.more')) })
+    await expect(more.locator('[data-more-dot]')).toBeVisible()
+    await more.click()
+  }
+  const menu = phone ? page.getByRole('dialog') : page.locator('nav[aria-label]').first()
+  const link = menu.getByRole('link', { name: literal(t('shell.nav.review')) })
+  const count = link.locator('[data-nav-count]')
+  await expect(count).toHaveText('4')
+  await expect(link).toHaveAccessibleName(`${t('shell.nav.review')} ${t('shell.nav.reviewCount', { count: 4 })}`)
+  await link.click()
+  await expect(page).toHaveURL(/\/review/)
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+})
+
+test('Review has the Summary row of filters: «‹ month ›» without the year', async ({ page }) => {
+  await fixedList(page)
+  await page.goto(URL)
+  const header = page.getByTestId('review-header')
+  await expect(header.locator('[data-month-chip]')).toHaveText(/^febrero$/i) // spanish-data
+  await expect(page.locator('[data-header-controls] [data-month-chip]')).toHaveCount(0)
+  await header.getByRole('button', { name: t('months.steps.older') }).click()
+  await expect(page).toHaveURL(/month=2026-01/)
+  await expect(header.locator('[data-month-chip]')).toHaveText(/^enero$/i) // spanish-data
+})

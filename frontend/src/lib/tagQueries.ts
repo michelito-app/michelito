@@ -72,8 +72,18 @@ export function useRenameTag() {
   )
 }
 
+/** Deleting forgets the tag's own questions first: refetched, they would answer «no such tag»
+ * and the error would replace its screen before the caller moves away from it. */
 export function useDeleteTag() {
-  return useTagWrite((id: number) => request<void>(tagPath(id), { method: 'DELETE' }))
+  const client = useQueryClient()
+  const invalidate = useInvalidateTags()
+  return useMutation({
+    mutationFn: (id: number) => request<void>(tagPath(id), { method: 'DELETE' }),
+    onSuccess: (_answer, id) => {
+      client.removeQueries({ queryKey: tagKeys.one(id) })
+      return invalidate()
+    },
+  })
 }
 
 /** Tag many transactions at once: one log entry. */
