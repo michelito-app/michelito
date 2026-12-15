@@ -78,8 +78,10 @@ def test_february_has_one_item_of_each_kind_found(client: TestClient) -> None:
         "loan_id",
         "exchange_with",
         "exchange_rate",
+        "voucher_mode",
     }
     assert third["investment_id"] is None
+    assert third["voucher_mode"] is None
     assert third["provisional"] is False
     assert third["account_label"] != third["fingerprint"] and third["month"] == FEBRUARY
     assert not any(item["reviewed"] for item in found.values())

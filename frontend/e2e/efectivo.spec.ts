@@ -31,7 +31,11 @@ test('the «+» records a cash expense that repeats every week', async ({ page }
   firstLogId = log.items.length ? log.items[0].id : 0
 
   await page.goto('/')
-  await page.getByRole('button', { name: t('cashBox.quick.label') }).click()
+  await page.getByRole('button', { name: t('vouchers.add.label'), exact: true }).click()
+  await page
+    .getByRole('dialog', { name: t('vouchers.add.title') })
+    .getByRole('button', { name: t('vouchers.add.cash') })
+    .click()
   const dialog = page.getByRole('dialog', { name: t('cashBox.quick.title') })
   await expect(dialog.getByRole('radio', { name: t('cashBox.kind.expense') })).toHaveAttribute(
     'aria-checked',
@@ -119,7 +123,7 @@ test('on a phone the «+» sits in the header: no floating button over the bar o
 }) => {
   test.skip(page.viewportSize()!.width >= 768, 'a phone thing')
   await page.goto('/')
-  const button = page.getByRole('button', { name: t('cashBox.quick.label') })
+  const button = page.getByRole('button', { name: t('vouchers.add.label'), exact: true })
   await expect(page.locator('[data-card]').last()).toBeVisible()
   await expect(page.locator('[data-quick-cash]')).toHaveCount(0)
   // In the header, above the first card, and a 44 px target.

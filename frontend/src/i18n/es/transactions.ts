@@ -149,11 +149,10 @@ export const transactions = {
   'transactions.list.pick': 'Seleccionar {day} {merchant} {amount}',
   'transactions.list.hasNote': 'Tiene nota',
   'transactions.badge.corrected': 'Corregida',
-  'transactions.badge.provisional': 'Pendiente',
-  'transactions.provisional.title': 'Pendiente de estado.',
+  'transactions.badge.provisional': 'Por confirmar',
+  'transactions.provisional.title': 'Por confirmar.',
   'transactions.provisional.detail':
     'Viene de la alerta del banco y ya cuenta en tus totales. Cuando llegue el estado se confirma y conserva lo que cambies aquí.',
-  'transactions.filters.provisional': 'Pendientes de estado',
   // TransactionDetail.tsx
   'transactions.save': 'Guardar',
   'transactions.detail.savedMerchant': 'Guardado: todo {merchant} queda en {category}',

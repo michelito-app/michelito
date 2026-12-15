@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { FOCUS } from '@/components/calm/styles'
 import { t } from '@/i18n'
 import type { QuickView } from '@/lib/transactions'
@@ -13,11 +14,13 @@ interface QuickChipsProps {
   reviewCount: number
   newCount: number
   onPick: (choice: QuickChoice) => void
+  /** First in the row (the phone's pending filter, with its count). */
+  leading?: ReactNode
 }
 
 /** One row of round chips over the list: This month (teal when on), To review · N, New · N and
  * All. It scrolls sideways when it does not fit, and that never changes the month. */
-export function QuickChips({ active, reviewCount, newCount, onPick }: QuickChipsProps) {
+export function QuickChips({ active, reviewCount, newCount, onPick, leading = null }: QuickChipsProps) {
   const chips: { choice: QuickChoice; label: string; shown: boolean; plain?: boolean }[] = [
     { choice: 'month', label: t('transactions.filters.scopeMonth'), shown: true },
     { choice: 'review', label: t('transactions.quick.review', { count: reviewCount }), shown: reviewCount > 0 },
@@ -29,8 +32,9 @@ export function QuickChips({ active, reviewCount, newCount, onPick }: QuickChips
       role="group"
       aria-label={t('transactions.filters.scope')}
       data-no-swipe=""
-      className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0"
+      className="-mx-4 flex items-center gap-2 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0"
     >
+      {leading}
       {chips
         .filter((chip) => chip.shown || chip.choice === active)
         .map((chip) => {

@@ -1,6 +1,7 @@
 import type { UseQueryResult } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
+import { AddSheet } from '@/components/add/AddSheet'
 import { AddButton } from '@/components/calm/AddButton'
 import { HeaderControls } from '@/components/calm/HeaderControls'
 import { MonthSteps } from '@/components/calm/MonthSteps'
@@ -10,7 +11,6 @@ import { useIsSetUp } from '@/lib/discoveryHooks'
 import { AccountPicker } from '@/components/filters/AccountPicker'
 import { LoadError } from '@/components/LoadError'
 import { SummaryOnboarding } from '@/components/onboarding/SummaryOnboarding'
-import { AddCashSheet } from '@/components/summary/AddCashSheet'
 import { ComingCard } from '@/components/summary/ComingCard'
 import { FreshnessLine } from '@/components/summary/FreshnessLine'
 import { RecentCard } from '@/components/summary/RecentCard'
@@ -100,9 +100,9 @@ export function SummaryPage() {
   return (
     <>
       <HeaderControls>
-        <AddButton label={t('cashBox.quick.label')} onClick={() => setAdding(true)} className="lg:hidden" />
+        <AddButton label={t('vouchers.add.label')} onClick={() => setAdding(true)} className="lg:hidden" />
       </HeaderControls>
-      {adding && <AddCashSheet onClose={() => setAdding(false)} />}
+      {adding && <AddSheet onClose={() => setAdding(false)} />}
       {forwarding.data && <StatementsNotice data={forwarding.data} />}
       <div data-testid="summary-header" className="flex flex-wrap items-center gap-2">
         <MonthSteps
@@ -121,7 +121,7 @@ export function SummaryPage() {
           />
         )}
         <AddButton
-          label={t('cashBox.quick.label')}
+          label={t('vouchers.add.label')}
           onClick={() => setAdding(true)}
           className="ml-auto hidden lg:flex"
         />

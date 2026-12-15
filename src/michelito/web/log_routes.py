@@ -267,7 +267,8 @@ def register(app: FastAPI, connection: Connection, load_flow: LoadFlow) -> None:
 
 
 def _touches_provisional(entry: changelog.Entry) -> bool:
-    return any(change.table == "provisional_decisions" for change in entry.changes)
+    """A provisional's decision or an alert row (a voucher) changed: reconcile after the undo."""
+    return any(change.table in ("provisional_decisions", "alerts") for change in entry.changes)
 
 
 def _suggested_for(

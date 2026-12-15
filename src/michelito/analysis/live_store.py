@@ -7,6 +7,8 @@
   or if it failed with an unexpected error. A resent alert (same card, currency, amount,
   merchant and status within `RESEND_MINUTES`) is stored as `'duplicate'`, not as a second
   provisional.
+- A transfer voucher (`source = VOUCHER_SOURCE`) is one more provisional, on a bank account and
+  sent (`direction = 'out'`) or received (`'in'`); `live_match` confirms it against a bank row.
 - `load` gives what `spending.load_all` needs: the provisional transactions (not discarded) and
   the aliases (the content fingerprint of a statement row that confirmed a provisional -> the
   provisional's fingerprint, `alert-<id>`), so the confirmed row keeps the provisional's
@@ -43,6 +45,8 @@ FINGERPRINT_PREFIX = "alert-"
 DAYS_BEFORE = 1
 DAYS_AFTER = 5
 UNKNOWN_TYPE = "unknown"
+# The `source` of a transfer voucher the user entered (a sent or received bank transfer).
+VOUCHER_SOURCE = "voucher"
 
 # "void": a reversal or decline alert cancelled it (`live_match`), as a logged decision.
 Decision = Literal["discard", "keep", "void"]
@@ -76,11 +80,12 @@ class Provisional:
     id: int
     account: str  # accounts.key
     institution: str
-    kind: str  # the account's kind (always a card for now)
+    kind: str  # the account's kind (a card, or a bank account for a voucher)
     day: date
     amount_cents: int
     currency: str
     merchant: str
+    direction: Literal["out", "in"] = "out"  # "in": money received (a voucher's credit)
 
     @property
     def fingerprint(self) -> str:
@@ -255,7 +260,7 @@ def _upsert_failed(
 
 _PROVISIONALS = """
 SELECT al.id, al.account_key, a.institution, a.kind, al.day, al.amount_cents, al.currency,
-       al.merchant
+       al.merchant, {direction}
 FROM alerts al
 JOIN accounts a ON a.key = al.account_key
 LEFT JOIN provisional_decisions d
@@ -272,9 +277,16 @@ def _has_tables(conn: sqlite3.Connection) -> bool:
     return row is not None
 
 
+def _direction_column(conn: sqlite3.Connection) -> str:
+    """`al.direction`, or 'out' on a database read mid-migration, before schema 41 added it."""
+    columns = {str(row[1]) for row in conn.execute("PRAGMA table_info(alerts)")}
+    return "al.direction" if "direction" in columns else "'out'"
+
+
 def load(conn: sqlite3.Connection) -> Live:
     """Nothing on a database that does not have the live-sync tables yet (an earlier schema read
-    mid-migration, as schema 19's step and its check script do)."""
+    mid-migration, as schema 19's step and its check script do); every provisional is sent
+    (`'out'`) on one that has them but not schema 41's `direction`."""
     if not _has_tables(conn):
         return NONE
     provisionals = tuple(
@@ -287,8 +299,9 @@ def load(conn: sqlite3.Connection) -> Live:
             amount_cents=row[5],
             currency=row[6],
             merchant=row[7],
+            direction=row[8],
         )
-        for row in conn.execute(_PROVISIONALS)
+        for row in conn.execute(_PROVISIONALS.format(direction=_direction_column(conn)))
     )
     aliases = {
         str(row[0]): fingerprint(int(row[1]))

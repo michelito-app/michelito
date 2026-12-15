@@ -104,3 +104,8 @@ def test_a_newer_review_kind_has_a_spanish_label_in_the_same_style(kind: str) ->
 @pytest.mark.parametrize("kind", sorted(OLD_CATEGORY_KINDS))
 def test_every_category_kind_has_its_old_label(kind: str) -> None:
     assert t(f"dossier.kind.{kind}") == OLD_CATEGORY_KINDS[kind]
+
+
+def test_a_provisional_missing_from_its_statement_is_to_confirm() -> None:
+    """The state is "to confirm" everywhere (vouchers spec, decision 11), the dossier too."""
+    assert t("dossier.review_kind.unconfirmed") == "por_confirmar"  # spanish-data

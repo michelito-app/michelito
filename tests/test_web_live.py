@@ -61,6 +61,7 @@ def test_provisional_rows_are_flagged_and_filterable(client: TestClient) -> None
     assert {r["merchant"] for r in feb if not r["provisional"]} >= {"SUPERMERCADO FICTICIO"}
     only = _rows(client, FEBRUARY, provisional="true")
     assert [r["merchant"] for r in only] == ["FARMACIA FICTICIA"]
+    assert all(r["voucher"] is None for r in rows)
 
 
 def test_a_provisional_can_be_categorized_and_noted(client: TestClient) -> None:
@@ -100,7 +101,7 @@ def test_an_unmatched_provisional_is_a_review_item_with_its_decisions(client: Te
     found = [i for i in items if i["kind"] == "unconfirmed"]
     assert len(found) == 1
     item = found[0]
-    assert item["merchant"] == "FARMACIA FICTICIA"
+    assert (item["merchant"], item["voucher_mode"]) == ("FARMACIA FICTICIA", None)
     assert item["reason"] == "No apareció en tu estado de febrero. ¿Se reversó?"  # spanish-ui
     mark = item["fingerprint"]
 

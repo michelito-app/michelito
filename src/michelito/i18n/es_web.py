@@ -143,9 +143,9 @@ MESSAGES: dict[str, str] = {
     "web.receipt.none": "sin recibo",
     "web.provisional.discarded": "descartado",
     "web.provisional.kept": "mantenido sin estado",
-    "web.provisional.pending": "pendiente de estado",
+    "web.provisional.pending": "por confirmar",
     "web.provisional.voided": "anulado por una alerta de reverso",
-    "web.provisional.unknown": "no es una transacción pendiente de estado",
+    "web.provisional.unknown": "no es una transacción por confirmar",
     "web.provisional.linked": "Quítala del grupo primero",
     "web.provisional.in_cash": "Está en tu efectivo: toca «Lo gasté directo» primero",
     "web.review.reversal_linked": (

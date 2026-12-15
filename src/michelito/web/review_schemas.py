@@ -5,6 +5,7 @@ from __future__ import annotations
 from pydantic import BaseModel, Field, StrictBool
 
 from michelito.analysis.review import Kind
+from michelito.analysis.vouchers import Mode
 from michelito.web.review import ReviewView
 from michelito.web.schemas import LinkedTxOut, _cents, to_cents
 
@@ -40,6 +41,8 @@ class ReviewItemOut(BaseModel):
     # currency exchange, and the RD$ per US$ the two imply (4 decimals).
     exchange_with: LinkedTxOut | None = None
     exchange_rate: str | None = None
+    # Unconfirmed: the transfer voucher's mode; null for a bank alert or another kind.
+    voucher_mode: Mode | None = None
 
     @classmethod
     def of(cls, view: ReviewView) -> ReviewItemOut:
@@ -72,6 +75,7 @@ class ReviewItemOut(BaseModel):
             loan_id=item.loan_id,
             exchange_with=None if pair is None else LinkedTxOut.of(pair.leg),
             exchange_rate=None if pair is None else str(pair.rate),
+            voucher_mode=item.voucher_mode,
         )
 
 

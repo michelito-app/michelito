@@ -5,6 +5,8 @@ import {
   type Proposal,
   type ProposalItem,
   type SharedItem,
+  type VoucherItem,
+  type VoucherPreview,
   afterLine,
   initialTicks,
   itemChanges,
@@ -17,6 +19,7 @@ import {
   selectableIds,
   sharedHeading,
   sharesLine,
+  voucherHeading,
   withChosenFirst,
 } from './proposals'
 import { formatMoney } from './links'
@@ -264,5 +267,66 @@ describe('scopeLabel', () => {
     expect(scopeLabel('merchant')).toBe(t('connector.proposals.rule'))
     expect(scopeLabel('brand')).toBe(t('connector.proposals.brandRule'))
     expect(new Set(['transaction', 'merchant', 'brand'].map((s) => scopeLabel(s as ProposalItem['scope']))).size).toBe(3)
+  })
+})
+
+describe('voucher proposals', () => {
+  const preview = (extra: Partial<VoucherPreview> = {}): VoucherPreview => ({
+    mode: 'in',
+    account_label: 'Savings ··4821',
+    to_account_label: null,
+    day: '2026-02-19',
+    amount_cents: 250_050,
+    currency: 'DOP',
+    counterparty: 'Fake Person',
+    reference: 'TRF-1',
+    group_name: null,
+    error: null,
+    ...extra,
+  })
+  const voucher = (id: number, extra: Partial<VoucherItem> = {}): VoucherItem => ({
+    id,
+    reason: '',
+    status: 'open',
+    message: '',
+    fingerprint: '',
+    preview: preview(),
+    ...extra,
+  })
+
+  it('ticks the vouchers that still fit and counts them', () => {
+    const stale = voucher(2, { preview: preview({ error: 'gone' }) })
+    const found: Proposal = { ...proposal(1, 'open'), kind: 'voucher', vouchers: [voucher(1), stale] }
+    expect(initialTicks(found)).toEqual([1])
+    expect(selectableIds(found)).toEqual([1, 2])
+    expect(kindLine(found)).toBe(t('vouchers.proposal.kindLine', { count: 2 }))
+  })
+
+  it('counts the recorded vouchers once answered', () => {
+    const done: Proposal = {
+      ...proposal(1, 'applied'),
+      kind: 'voucher',
+      vouchers: [voucher(1, { status: 'applied' }), voucher(2, { status: 'skipped' })],
+    }
+    expect(outcomeLine(done)).toBe(
+      `${t('connector.proposals.outcome.applied', { count: 1 })} · ${t('connector.proposals.outcome.skipped', { count: 1 })}`,
+    )
+  })
+
+  it('heads each voucher with its direction, exact amount and who', () => {
+    const amount = 'RD$ 2,500.50'
+    expect(voucherHeading(preview())).toBe(t('vouchers.proposal.in', { amount, name: 'Fake Person' }))
+    expect(voucherHeading(preview({ mode: 'out' }))).toBe(
+      t('vouchers.proposal.out', { amount, name: 'Fake Person' }),
+    )
+    expect(voucherHeading(preview({ mode: 'out', counterparty: ' ' }))).toBe(
+      t('vouchers.proposal.outUnnamed', { amount }),
+    )
+    expect(
+      voucherHeading(preview({ mode: 'own', counterparty: '', to_account_label: 'Checking ··0937' })),
+    ).toBe(t('vouchers.proposal.own', { amount, from: 'Savings ··4821', to: 'Checking ··0937' }))
+    expect(voucherHeading(preview({ mode: 'own', counterparty: '' }))).toBe(
+      t('vouchers.proposal.ownUnnamed', { amount }),
+    )
   })
 })

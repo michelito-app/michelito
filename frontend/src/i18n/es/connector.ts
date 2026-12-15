@@ -68,7 +68,7 @@ export const connector = {
   'connector.proposals.outcome.failed': { one: '{count} falló', other: '{count} fallaron' },
   'connector.proposals.undoHint': 'Puedes deshacer cada cambio en la Bitácora.',
   'connector.proposals.kind.statement': 'Estado de {account}',
-  'connector.proposals.kind.provisional': 'Cargos pendientes de estado · {account}',
+  'connector.proposals.kind.provisional': 'Cargos por confirmar · {account}',
   'connector.proposals.kind.cash': 'Efectivo',
   'connector.proposals.kind.shared': { one: 'Compartidos · {count} grupo', other: 'Compartidos · {count} grupos' },
   'connector.proposals.applyShared': { one: 'Aplicar {count} grupo', other: 'Aplicar {count} grupos' },

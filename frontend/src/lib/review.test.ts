@@ -17,6 +17,7 @@ import {
   exchangeHint,
   itemHref,
   itemKey,
+  itemTitle,
   KIND_LABELS,
   mainAmountText,
   metaText,
@@ -225,5 +226,33 @@ describe('the calm review screen', () => {
     expect(hasSpecialActions({ ...TRANSFER, kind: 'reversal', provisional: true })).toBe(true)
     expect(hasSpecialActions({ ...TRANSFER, kind: 'possible_rule', category_id: 3 })).toBe(true)
     expect(hasSpecialActions({ ...TRANSFER, kind: 'possible_contribution' })).toBe(false)
+  })
+})
+
+describe('an unconfirmed voucher', () => {
+  const unconfirmed: ReviewItem = {
+    ...TRANSFER,
+    kind: 'unconfirmed',
+    merchant: 'FAKE PERSON',
+    currency: 'DOP',
+    voucher_mode: 'out',
+  }
+
+  it('is headed by its direction and who', () => {
+    expect(itemTitle(unconfirmed)).toBe(t('vouchers.review.out', { name: 'Fake Person' }))
+    expect(itemTitle({ ...unconfirmed, voucher_mode: 'in' })).toBe(
+      t('vouchers.review.in', { name: 'Fake Person' }),
+    )
+    expect(itemTitle({ ...unconfirmed, voucher_mode: 'own' })).toBe(t('vouchers.review.own'))
+  })
+
+  it('names its buttons with the same title', () => {
+    const title = t('vouchers.review.out', { name: 'Fake Person' })
+    expect(reviewedLabel(unconfirmed)).toBe(t('review.reviewedLabel', { merchant: title }))
+  })
+
+  it('a card provisional keeps the merchant', () => {
+    expect(itemTitle({ ...unconfirmed, voucher_mode: null })).toBe('Fake Person')
+    expect(itemTitle(TRANSFER)).toBe('Transferencia a Persona') // spanish-data
   })
 })

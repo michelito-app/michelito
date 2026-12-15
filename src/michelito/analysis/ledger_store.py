@@ -1082,8 +1082,12 @@ def update_payment(
     sent: Decimal | None | object = ...,
     accepted: bool | None = None,
     day: date | None = None,
+    currency: str | None = None,
 ) -> None:
     group_id = payment_group(conn, payment_id)
+    if currency is not None:
+        _check_currency(currency)
+        conn.execute("UPDATE ledger_payments SET currency = ? WHERE id = ?", (currency, payment_id))
     if amount is not None:
         conn.execute(
             "UPDATE ledger_payments SET amount_cents = ? WHERE id = ?",

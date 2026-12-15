@@ -8,8 +8,9 @@ limited per source network (an expired but well-formed token does not count: the
 from shared addresses) and each `tools/call` per connection.
 
 JSON-RPC methods: `initialize`, `ping`, `tools/list` and `tools/call` (`hosted.mcp_tools`, the
-import tools in `hosted.mcp_import_tools`, the Shared one in `hosted.mcp_shared_tools` and the
-onboarding one in `hosted.onboarding_guide`);
+import tools in `hosted.mcp_import_tools`, the Shared one in `hosted.mcp_shared_tools`, the
+transfer vouchers one in `hosted.mcp_voucher_tool` and the onboarding one in
+`hosted.onboarding_guide`);
 notifications are accepted and answered with 202. A tool's failure is a result with
 `isError` (the AI reads why); a malformed message is a JSON-RPC error. Each call is logged with
 the tool's name and outcome only: never its arguments or answer.
@@ -39,13 +40,14 @@ from michelito.hosted import (
     mcp_reading_tool,
     mcp_shared_tools,
     mcp_tools,
+    mcp_voucher_tool,
     onboarding_guide,
     redact,
 )
 from michelito.hosted.auth import SignIn
 from michelito.hosted.connector import ACCESS_PREFIX, Caller, Connector
 from michelito.hosted.limits import Window
-from michelito.web import imports, internal, proposals, proposals_shared
+from michelito.web import imports, internal, proposals, proposals_shared, voucher_proposals
 from michelito.web.workspace import CURRENT, Resolution
 
 log = logging.getLogger(__name__)
@@ -62,7 +64,8 @@ INSTRUCTIONS = (
     "a transaction (its category, note, one-off flag or a review mark) use "
     "propose_transaction_changes; to share expenses in a group or record someone's payment, "
     "propose_shared_changes; and to bring in transactions (a statement "
-    "Michelito could not read, loose charges, cash) the import_ tools; give the person the "
+    "Michelito could not read, loose charges, cash, transfer vouchers) the import_ tools; give "
+    "the person the "
     "link they return, so they approve it in Michelito. The one thing you save directly is a "
     "month reading: when the person asks you to analyze a month, read it with "
     "get_month_dossier and save your analysis with save_month_reading. When the person wants to "
@@ -393,6 +396,39 @@ async def run_import(ctx: Context, name: str, arguments: Any) -> dict[str, Any]:
     return _saved(ctx, proposal_id, extra)
 
 
+async def run_vouchers(ctx: Context, arguments: Any) -> dict[str, Any]:
+    """`import_transfer_vouchers`: checked, accounts unmasked, saved as a `voucher` proposal."""
+    try:
+        title, explanation, given = mcp_voucher_tool.vouchers_of(arguments)
+    except mcp_tools.ToolInputError as error:
+        return _text(str(error), is_error=True)
+    keys = await _account_keys(ctx)
+    changes = []
+    for index, item in enumerate(given):
+        account = redact.unmask_key(str(item["account"]), keys)
+        to_account = item.get("to_account")
+        real_to = None if to_account is None else redact.unmask_key(str(to_account), keys)
+        if account is None or (to_account is not None and real_to is None):
+            return _text(
+                f"unknown account in vouchers[{index}]: use a key list_accounts shows",
+                is_error=True,
+            )
+        changes.append(mcp_voucher_tool.change_of(item, account, real_to))
+    source = proposals.SOURCES[ctx.caller.provider]
+
+    def save() -> int:
+        with ctx.connection() as conn:
+            return voucher_proposals.propose(
+                conn, config.local_today(), source, title, explanation, changes
+            )
+
+    try:
+        proposal_id = await anyio.to_thread.run_sync(save)
+    except proposals.ProposalError as error:
+        return _text(f"not saved: {error}", is_error=True)
+    return _saved(ctx, proposal_id, {"vouchers": len(changes)})
+
+
 async def run_reading(ctx: Context, arguments: Any) -> dict[str, Any]:
     """`save_month_reading`: through the app's own route, logged with the connection's provider
     as the author (undoable from the change log)."""
@@ -436,6 +472,8 @@ async def call_tool(ctx: Context, params: Any) -> dict[str, Any]:
         result = await run_propose(ctx, name, arguments)
     elif name == mcp_shared_tools.NAME:
         result = await run_shared(ctx, arguments)
+    elif name == mcp_voucher_tool.NAME:
+        result = await run_vouchers(ctx, arguments)
     elif name in mcp_import_tools.NAMES:
         result = await run_import(ctx, name, arguments)
     elif name == onboarding_guide.NAME:
@@ -482,6 +520,7 @@ async def handle(ctx: Context, message: Any) -> dict[str, Any] | None:
             *mcp_tools.descriptors(),
             *mcp_import_tools.descriptors(),
             mcp_shared_tools.descriptor(),
+            mcp_voucher_tool.descriptor(),
             *onboarding_guide.descriptors(),
             mcp_reading_tool.descriptor(),
         ]

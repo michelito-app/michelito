@@ -26,8 +26,11 @@ const SUMMARY_SPECS = /summary-cards\.spec\.ts$/
 const PHONE = { ...devices['Desktop Chrome'], isMobile: true, hasTouch: true }
 // Shared is mobile-first: its spec runs on the desktop project and at both phone widths too.
 const SHARED_SPECS = /shared\.spec\.ts$/
-// The cash account's «+», confirming an occurrence and the reconcile: desktop and phone too.
-const CASH_SPECS = /efectivo\.spec\.ts$/
+// The «+» (cash and transfer vouchers), confirming an occurrence and the reconcile: desktop and phone too.
+const CASH_SPECS = /(efectivo|transfer-vouchers)\.spec\.ts$/
+// Transfer vouchers in Review and against a statement (tests/e2e_vouchers.py's test routes, on
+// every base server): desktop and both phones.
+const VOUCHER_SPECS = /vouchers\.spec\.ts$/
 // The calm screens (one spec per screen): desktop and both phones.
 const CALM_SPECS = /calm-[a-z-]+\.spec\.ts$/
 // Live sync (provisional transactions from bank alerts): its own server, with made-up
@@ -188,14 +191,14 @@ export default defineConfig<Options>({
       name: 'mobile',
       workers: 1,
       use: { ...PHONE, viewport: { width: 390, height: 844 }, ...onServer(MOBILE_PORT) },
-      testMatch: [MOBILE_SPECS, SHARED_SPECS, SUMMARY_SPECS, CASH_SPECS, CALM_SPECS],
+      testMatch: [MOBILE_SPECS, SHARED_SPECS, SUMMARY_SPECS, CASH_SPECS, VOUCHER_SPECS, CALM_SPECS],
     },
     {
       // Safari's engine on an iPhone-sized screen: the phone specs again, on WebKit.
       name: 'iphone',
       workers: 1,
       use: { ...devices['iPhone 15'], ...onServer(IPHONE_PORT) },
-      testMatch: [MOBILE_SPECS, SHARED_SPECS, SUMMARY_SPECS, CASH_SPECS, CALM_SPECS],
+      testMatch: [MOBILE_SPECS, SHARED_SPECS, SUMMARY_SPECS, CASH_SPECS, VOUCHER_SPECS, CALM_SPECS],
     },
     {
       name: 'hosted',

@@ -25,6 +25,7 @@ from michelito.analysis.rates import Rate, rate_for, to_dop
 from michelito.analysis.recurring_marks import Mark
 from michelito.analysis.reserves import Reserve
 from michelito.analysis.spending import Movement
+from michelito.analysis.vouchers import Mode
 from michelito.i18n import t
 from michelito.web import ledger_view
 from michelito.web import links as links_view
@@ -107,6 +108,8 @@ class Context:
     # statement disagrees (fingerprint of the month's first payment -> the loan and the reason).
     loans: Collection[str] = frozenset()
     loan_differences: Mapping[str, tuple[int, str]] = field(default_factory=dict)
+    # Transfer vouchers (`vouchers.tags`): fingerprint -> its mode ("out", "in" or "own").
+    vouchers: Mapping[str, Mode] = field(default_factory=dict)
 
     @cached_property
     def hints(self) -> dict[str, review.Hint]:
@@ -287,6 +290,7 @@ def _unconfirmed_items(ctx: Context, mine: Sequence[Movement], month: str) -> li
                 ),
                 reviewed=ctx.decisions.get(move.fingerprint) == "keep",
                 provisional=True,
+                voucher_mode=ctx.vouchers.get(move.fingerprint),
             )
         )
     return items

@@ -342,3 +342,23 @@ def test_category_edits_skip_undone_and_undo_entries(conn) -> None:
     entries = changelog.load(conn)
     edits = changelog.category_edits(entries, changelog.undone(conn))
     assert [e.entry_id for e in edits] == [first]
+
+
+def test_alerts_rows_are_tracked(conn) -> None:
+    now = T0.isoformat()
+    with conn, changelog.track(conn, "voucher_add", "transaction", "x", "Ana") as draft:
+        cursor = conn.execute(
+            "INSERT INTO alerts (message_id, source, parser, received_at, status, account_key, "
+            "day, amount_cents, currency, merchant, keeps_identity, direction, created_at, "
+            "updated_at) VALUES ('voucher-t', 'voucher', 'voucher', ?, 'provisional', "
+            "'ficticio:checking:777-0', '2026-02-10', 100, 'DOP', 'ANA', 1, 'in', ?, ?)",
+            (now, now, now),
+        )
+    mark = f"alert-{cursor.lastrowid}"
+    entry = changelog.get(conn, draft.entry_id)
+    assert mark in entry.fingerprints
+    assert [c.table for c in entry.changes] == ["alerts"]
+    assert "ANA" in entry.after_text
+    with conn:
+        changelog.undo(conn, draft.entry_id)
+    assert conn.execute("SELECT COUNT(*) FROM alerts").fetchone()[0] == 0

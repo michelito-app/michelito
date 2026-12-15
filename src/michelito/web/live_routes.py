@@ -5,7 +5,9 @@ alert) that did not show up in its statement.
 hides it (it stops counting; the alert stays, never deleted), "Keep" leaves it counted and marks
 the review item as reviewed, `null` forgets the decision. Each one is a change-log entry, so it
 can be undone from the log. A provisional in a link (a shared group's entry, an exchange, an
-investment...) cannot be discarded: 409 until it is taken out of it.
+investment...) cannot be discarded: 409 until it is taken out of it. A transfer voucher's own
+payment in a group is no such link: discarding the voucher removes that payment too (logged in
+the same entry, so the undo brings both back), as deleting it does.
 """
 
 from __future__ import annotations
@@ -18,7 +20,7 @@ from typing import Literal
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
-from michelito.analysis import changelog, live_store
+from michelito.analysis import changelog, live_store, vouchers
 from michelito.analysis.spending import Movement
 from michelito.i18n import t
 
@@ -61,7 +63,13 @@ def register(app: FastAPI, connection: Connection, load_flow: LoadFlow) -> None:
             merchant = _merchant(conn, fingerprint)
             if merchant is None:
                 raise HTTPException(404, t("web.provisional.unknown"))
-            if body.decision == "discard" and live_store.is_linked(conn, fingerprint):
+            voucher = vouchers.find(conn, fingerprint) is not None
+            discard = body.decision == "discard"
+            if discard and (
+                vouchers.linked(conn, fingerprint)
+                if voucher
+                else live_store.is_linked(conn, fingerprint)
+            ):
                 # A group entry or a link would be left pointing at nothing.
                 if live_store.in_cash(conn, fingerprint):
                     raise HTTPException(409, t("web.provisional.in_cash"))
@@ -81,5 +89,7 @@ def register(app: FastAPI, connection: Connection, load_flow: LoadFlow) -> None:
                     fingerprints=[fingerprint],
                 ),
             ):
+                if discard and voucher:
+                    vouchers.drop_payment(conn, fingerprint)
                 live_store.decide(conn, fingerprint, body.decision, changelog.now().isoformat())
         return DecisionOut(fingerprint=fingerprint, decision=body.decision)

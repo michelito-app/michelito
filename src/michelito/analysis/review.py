@@ -62,6 +62,7 @@ from michelito.analysis.rates import Rate, to_dop
 from michelito.analysis.recurring_marks import Mark
 from michelito.analysis.report import money
 from michelito.analysis.spending import Movement
+from michelito.analysis.vouchers import Mode
 from michelito.i18n import t
 
 Kind = Literal[
@@ -124,6 +125,8 @@ class Item:
     plan_id: int | None = None  # installment off script: the plan the charge looks like
     installment_number: int | None = None  # ... and the installment it would be
     loan_id: int | None = None  # loan difference: the loan whose statement disagrees
+    # Unconfirmed: the transfer voucher's mode ("out", "in" or "own"); None for a bank alert.
+    voucher_mode: Mode | None = None
 
 
 @dataclass(frozen=True)

@@ -6,6 +6,7 @@ import type { RecurringItem, ReviewItem, ReviewKind } from './api'
 import { type Selection, transactionsHref } from './accountFilter'
 import { shortAccountLabel } from './accounts'
 import { formatMoney, rateLabel } from './links'
+import { displayName } from './displayName'
 import { formatDop, formatUsd } from './money'
 import { monthName, shortDay } from './months'
 
@@ -78,16 +79,33 @@ export function coverHref(groupId: number, paymentId: number): string {
 /** Accessible name of the link that opens the movement. */
 export function openLabel(item: ReviewItem): string {
   return t('review.openLabel', {
-    merchant: item.merchant,
+    merchant: item.voucher_mode ? itemTitle(item) : item.merchant,
     amount: amountText(item),
     day: shortDay(item.day),
     account: item.account_label,
   })
 }
 
+/** A card's name: an unconfirmed transfer voucher says which way it went (sent to someone,
+ * received from someone, between the user's accounts); everything else, the merchant (in title
+ * case). */
+export function itemTitle(item: ReviewItem): string {
+  const name = displayName(item.merchant)
+  switch (item.voucher_mode) {
+    case 'out':
+      return t('vouchers.review.out', { name })
+    case 'in':
+      return t('vouchers.review.in', { name })
+    case 'own':
+      return t('vouchers.review.own')
+    default:
+      return name
+  }
+}
+
 /** Accessible name of "Already reviewed" (or of "Not one-off" for a one-off expense). */
 export function reviewedLabel(item: ReviewItem): string {
-  const merchant = item.merchant
+  const merchant = item.voucher_mode ? itemTitle(item) : item.merchant
   if (item.kind === 'possible_rule') return t('review.dismissRuleLabel', { merchant })
   return item.kind === 'one_off'
     ? t('review.notOneOffLabel', { merchant })

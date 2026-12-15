@@ -13,7 +13,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from fastapi.testclient import TestClient
 
-from michelito import db
+from michelito import config, db
 from michelito.hosted.connector import CLAUDE_CALLBACKS, s256
 from tests.hosted_helpers import WRITE, Hosted, hosted
 from tests.test_spending import _add_bank_rows, seed
@@ -640,6 +640,83 @@ def test_a_shared_proposal_that_would_not_apply_tells_the_ai_why(
     assert "Extra inputs" in refused([{"new_group": {"name": "X"}, "expenses": [misspelled]}])
     unknown = [{"new_group": {"name": "X"}, "expenses": [{"fingerprint": "nope"}]}]
     assert refused(unknown).startswith("not saved: invalid_item")
+    assert alice.get("/api/proposals").json() == []
+
+
+# Transfer vouchers.
+
+
+def test_mcp_call_masks_accounts(h: Hosted, alice: TestClient) -> None:
+    account = h.service.store.account_by_email(ALICE)
+    workspace = h.service.workspace_of(account)
+    with closing(db.connect(workspace.database, workspace.key)) as conn, conn:
+        conn.execute("UPDATE accounts SET key = 'bhd:savings:111111111' WHERE kind = 'savings'")
+    _, token = _connect(h, alice)
+    names = {t["name"] for t in _rpc(h, token, "tools/list")["result"]["tools"]}
+    assert "import_transfer_vouchers" in names
+    voucher = {
+        "mode": "in",
+        "account": "bhd:savings:••1111",  # as list_accounts shows it
+        "day": config.local_today().isoformat(),
+        "amount_cents": 250000,
+        "currency": "DOP",
+        "counterparty": "Ana Ficticia",
+        "reference": "TRF-5821",
+    }
+
+    def call(given: dict[str, Any]) -> Any:
+        arguments = {"title": "Comprobante", "vouchers": [given]}
+        params = {"name": "import_transfer_vouchers", "arguments": arguments}
+        return _rpc(h, token, "tools/call", params)["result"]
+
+    unknown = call({**voucher, "account": "bhd:savings:••9999"})
+    assert unknown["isError"] is True and "unknown account" in unknown["content"][0]["text"]
+    pair = call({**voucher, "mode": "own", "to_account": "nope", "reference": None})
+    assert pair["isError"] is True and "unknown account" in pair["content"][0]["text"]
+    assert alice.get("/api/proposals").json() == []
+
+    sent = json.loads(call(voucher)["content"][0]["text"])
+
+    assert sent["vouchers"] == 1 and sent["link"].startswith(URL + "/review?proposal=")
+    (proposal,) = alice.get("/api/proposals").json()
+    (item,) = proposal["vouchers"]
+    assert item["preview"]["error"] is None
+    assert item["preview"]["counterparty"] == "Ana Ficticia"
+    applied = alice.post(
+        f"/api/proposals/{proposal['id']}/apply", json={"item_ids": [item["id"]]}, headers=WRITE
+    )
+    assert applied.status_code == 200, applied.text
+    assert applied.json()["vouchers"][0]["status"] == "applied"
+    with closing(db.connect(workspace.database, workspace.key)) as conn:
+        (key,) = conn.execute("SELECT account_key FROM alerts WHERE source = 'voucher'").fetchone()
+    assert key == "bhd:savings:111111111"
+    assert alice.get("/api/log").json()["items"][0]["author"] == "claude"
+
+
+def test_a_voucher_that_breaks_a_rule_tells_the_ai_which(h: Hosted, alice: TestClient) -> None:
+    _, token = _connect(h, alice)
+    card = next(
+        a["key"] for a in _tool(h, token, "list_accounts")["data"] if a["kind"] == "credit_card"
+    )
+    arguments = {
+        "title": "Comprobante",
+        "vouchers": [
+            {
+                "mode": "out",
+                "account": card,
+                "day": config.local_today().isoformat(),
+                "amount_cents": 100,
+                "currency": "DOP",
+            }
+        ],
+    }
+
+    result = _rpc(
+        h, token, "tools/call", {"name": "import_transfer_vouchers", "arguments": arguments}
+    )["result"]
+
+    assert result["isError"] is True
+    assert result["content"][0]["text"] == "not saved: account: vouchers[0]"
     assert alice.get("/api/proposals").json() == []
 
 

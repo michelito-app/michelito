@@ -72,8 +72,15 @@ test('a sentence on top, the month chip and «+» in the header, no floating but
   await expect(monthChip(page, FEBRUARY)).toBeVisible()
   await expect(page.locator('[data-quick-cash]')).toHaveCount(0)
 
-  // The header's «+» opens the cash sheet the floating button used to open.
-  await page.locator('[data-app-header]').getByRole('button', { name: t('cashBox.quick.label') }).click()
+  // The header's «+» asks what to record; «Efectivo» opens the cash sheet.
+  await page
+    .locator('[data-app-header]')
+    .getByRole('button', { name: t('vouchers.add.label'), exact: true })
+    .click()
+  await page
+    .getByRole('dialog', { name: t('vouchers.add.title') })
+    .getByRole('button', { name: t('vouchers.add.cash') })
+    .click()
   const sheet = page.getByRole('dialog', { name: t('cashBox.quick.title') })
   await expect(sheet).toBeVisible()
   await page.keyboard.press('Escape')

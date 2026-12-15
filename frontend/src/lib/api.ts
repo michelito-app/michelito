@@ -388,6 +388,76 @@ export interface Tx {
   installment?: TxInstallment | null // the installment plan it is part of ("cuota 3/6")
   loan?: TxLoan | null // the loan it pays
   tags?: TagChip[] // the tags it is in
+  voucher?: VoucherTag | null // the transfer voucher behind it (recorded by hand)
+  // Set by the list, never by the server: an own transfer's out leg shown as the one row of its
+  // pair, named "from → to" (`foldOwnPairs`).
+  own_pair?: string
+}
+
+/** How a transfer voucher moved money: sent, received or between the user's own accounts. */
+export type VoucherMode = 'out' | 'in' | 'own'
+export type VoucherCurrency = 'DOP' | 'USD'
+
+/** The transfer voucher behind a row: "open" until its statement confirms it; `pair` is the other
+ * leg of an own transfer; `counterparty` is "" when unnamed. */
+export interface VoucherTag {
+  mode: VoucherMode
+  state: 'open' | 'confirmed'
+  pair: string | null
+  reference: string | null
+  counterparty: string
+  account_label: string
+  other_account_label: string | null // the other leg's account (own transfer)
+}
+
+/** A new transfer voucher (`POST /api/vouchers`); an own transfer goes from `account` to
+ * `to_account`. */
+export interface VoucherBody {
+  mode: VoucherMode
+  account: string
+  to_account?: string
+  day: string
+  amount_cents: number
+  currency: VoucherCurrency
+  counterparty?: string
+  reference?: string
+  note?: string
+  category_id?: number
+  contact_id?: number
+  group_id?: number
+}
+
+/** An edit (`PUT /api/vouchers/{fp}`): absent is unchanged, `reference: ""` clears it. `account`
+ * is always the out leg's account and `to_account` the in leg's, whichever leg is edited. */
+export interface VoucherPatch {
+  account?: string
+  to_account?: string
+  day?: string
+  amount_cents?: number
+  currency?: VoucherCurrency
+  counterparty?: string
+  reference?: string
+}
+
+/** What a voucher write answers: its fingerprints (an own transfer: out leg, in leg). */
+export interface VoucherSaved {
+  fingerprints: string[]
+}
+
+/** A bank account a voucher can be recorded on (`GET /api/vouchers/accounts`). */
+export interface VoucherAccount {
+  key: string
+  label: string
+  kind: string
+  currencies: VoucherCurrency[]
+}
+
+/** The group a person's transfer most likely settles (`GET /api/vouchers/group-hint`). */
+export interface GroupHint {
+  group_id: number
+  name: string
+  owed_cents: number
+  currency: VoucherCurrency
 }
 
 /** «Es mi salario» in a transaction's sheet (`GET`/`PUT /api/transactions/{fp}/salary`). */
@@ -917,6 +987,7 @@ export interface ReviewItem {
   payment_id?: number | null // possible payment: the unlinked payment it reconciles
   payment_ids?: number[] // possible cover: every payment of the suggestion
   provisional?: boolean // still provisional (from a bank alert): it can be discarded
+  voucher_mode?: VoucherMode | null // unconfirmed: the transfer voucher's direction (null: a card alert)
   receipt_id?: number | null // possible receipt: the merchant receipt proposed for it
   plan_id?: number | null // installment off script: the plan the charge looks like
   loan_id?: number | null // loan difference: the loan whose statement disagrees
@@ -959,6 +1030,7 @@ export interface Transactions {
   unconverted_usd_cents: number // US$ without the month's rate
   searched?: SearchedMonths | null // the months it looked in (both included)
   next_offset?: number | null // the next page's offset when `limit` cut the list; null: the last
+  provisional_count?: number // rows still provisional (not confirmed by a statement) in the list
 }
 
 /** The months a transactions list looked in. */
@@ -1205,15 +1277,19 @@ export class ApiError extends Error {
   readonly status: number
   /** The server's machine-readable reason (`X-Michelito-Error`), when it gives one. */
   readonly code: string | null
+  /** The fingerprint of what a conflict clashes with (`X-Michelito-Existing`), when there is one. */
+  readonly existing: string | null
 
-  constructor(status: number, message: string, code: string | null = null) {
+  constructor(status: number, message: string, code: string | null = null, existing: string | null = null) {
     super(message)
     this.status = status
     this.code = code
+    this.existing = existing
   }
 }
 
 const ERROR_HEADER = 'X-Michelito-Error'
+const EXISTING_HEADER = 'X-Michelito-Existing'
 
 const WRITE_METHODS = new Set(['PATCH', 'PUT', 'POST', 'DELETE'])
 const NO_CONTENT = 204
@@ -1245,7 +1321,8 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   if (response.status === UNAUTHORIZED) window.dispatchEvent(new Event(SIGNED_OUT_EVENT))
   if (!response.ok) {
     const code = response.headers.get(ERROR_HEADER)
-    throw new ApiError(response.status, await errorDetail(response), code)
+    const existing = response.headers.get(EXISTING_HEADER)
+    throw new ApiError(response.status, await errorDetail(response), code, existing)
   }
   if (response.status === NO_CONTENT) return undefined as T
   return (await response.json()) as T

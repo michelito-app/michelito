@@ -68,7 +68,7 @@ MESSAGES: dict[str, str] = {
     "dossier.review_kind.possible_payment": "pago_posible",
     "dossier.review_kind.possible_cover": "pago_por_otros",
     # Added after the rename (live sync): no old value, the same style.
-    "dossier.review_kind.unconfirmed": "sin_estado",
+    "dossier.review_kind.unconfirmed": "por_confirmar",
     "dossier.review_kind.reversal": "reverso",
     "dossier.review_kind.possible_receipt": "recibo_posible",
     "dossier.review_kind.installment_off_script": "cuota_fuera_de_plan",

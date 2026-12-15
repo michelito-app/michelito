@@ -66,15 +66,19 @@ test('phone and desktop: the order under the sentence is the brief\'s', async ({
   await expect(page.locator('[data-quick-cash]')).toHaveCount(0)
 })
 
-test('the header\'s add button opens the cash sheet', async ({ page }) => {
+test('the header\'s add button asks transfer or cash, and opens the cash sheet', async ({ page }) => {
   await page.goto(`/?month=${NEWEST}`)
   // In the header on phones, at the end of the filter row on desktop: one shows at a time.
   const add = page.locator('[data-add-button]:visible')
   await expect(add).toHaveCount(1)
-  await expect(add).toHaveAccessibleName(t('cashBox.quick.label'))
+  await expect(add).toHaveAccessibleName(t('vouchers.add.label'))
   const box = (await add.boundingBox())!
   expect(box.width).toBeGreaterThanOrEqual(44)
   await add.click()
+  const chooser = page.getByRole('dialog', { name: t('vouchers.add.title') })
+  await expect(chooser.getByRole('button', { name: t('vouchers.add.transfer') })).toBeVisible()
+  await expect(chooser).toContainText(t('vouchers.add.imageHint'))
+  await chooser.getByRole('button', { name: t('vouchers.add.cash') }).click()
   await expect(page.getByRole('dialog', { name: t('cashBox.quick.title') })).toBeVisible()
 })
 

@@ -378,6 +378,14 @@ def _row_text(table: str, row: Row, columns: Sequence[str], whole: bool) -> str:
         return f"{row.get('name')} ({KIND_LABELS.get(kind, kind)})"
     if table == "transaction_notes":
         return ", ".join(_note_text(c, row.get(c)) for c in columns) or _NOTHING
+    if table == "alerts":
+        money = _money(row.get("amount_cents"), row.get("currency"))
+        return t(
+            "analysis.changelog_rules.voucher",
+            merchant=row.get("merchant"),
+            amount=money,
+            day=row.get("day"),
+        )
     return ", ".join(f"{c}: {row.get(c)}" for c in columns) or _NOTHING
 
 

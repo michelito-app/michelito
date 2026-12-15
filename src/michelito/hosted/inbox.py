@@ -79,6 +79,7 @@ from michelito.analysis import (
     receipt_match,
     receipt_store,
     spending,
+    vouchers,
 )
 from michelito.db import PRINTOUT_PARSERS
 from michelito.hosted import inbound_mail, inbox_store, pdf_worker, uploads
@@ -662,6 +663,7 @@ def _remove_statement(conn: sqlite3.Connection, approval: inbox_store.Approval) 
         for statement_id, _ in rows:
             conn.execute("DELETE FROM transactions WHERE statement_id = ?", (statement_id,))
         conn.execute("DELETE FROM statements WHERE document_id = ?", (document[0],))
+        vouchers.statements_removed(conn)  # their ids may be stored again
         conn.execute("DELETE FROM document_parts WHERE document_id = ?", (document[0],))
         conn.execute("DELETE FROM documents WHERE id = ?", (document[0],))
         # The account (and card) it brought, if nothing else uses them now.

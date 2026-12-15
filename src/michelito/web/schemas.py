@@ -17,6 +17,7 @@ from michelito.analysis.investments import InvestmentState, Status
 from michelito.analysis.rates import Rate
 from michelito.analysis.recurring import Cadence, PriceChange
 from michelito.analysis.recurring_marks import MarkStatus
+from michelito.analysis.vouchers import Mode, VoucherTag
 from michelito.web import accounts as accounts_view
 from michelito.web import categories as categories_view
 from michelito.web import interest as interest_view
@@ -487,6 +488,32 @@ class LoanTagOut(BaseModel):
         return cls(loan_id=v.loan_id, name=v.name)
 
 
+class VoucherTagOut(BaseModel):
+    """The transfer voucher behind a row (`vouchers.VoucherTag`): its mode, "open" until a
+    statement confirms it, the other leg's fingerprint (own transfer), the reference, the
+    counterparty ("" when unnamed) and the account labels."""
+
+    mode: Mode
+    state: Literal["open", "confirmed"]
+    pair: str | None
+    reference: str | None
+    counterparty: str
+    account_label: str
+    other_account_label: str | None
+
+    @classmethod
+    def of(cls, v: VoucherTag) -> VoucherTagOut:
+        return cls(
+            mode=v.mode,
+            state=v.state,
+            pair=v.pair,
+            reference=v.reference,
+            counterparty=v.counterparty,
+            account_label=v.account_label,
+            other_account_label=v.other_account_label,
+        )
+
+
 class ReceiptItemOut(BaseModel):
     """An item name the browser extension read from the order's page."""
 
@@ -588,7 +615,7 @@ class TxOut(BaseModel):
     cash_box_amount_cents: int | None
     # A movement entered by hand in the box: its id (null if it comes from a statement).
     cash_entry_id: int | None
-    # From a bank alert, waiting for its statement ("Pending statement").
+    # From a bank alert or a transfer voucher, waiting for its statement ("to confirm").
     provisional: bool = False
     # Hosted email forwarding: it entered because the person approved an unverified email.
     approved: bool = False
@@ -607,12 +634,14 @@ class TxOut(BaseModel):
     installment: InstallmentTagOut | None = None
     loan: LoanTagOut | None = None  # the loan it pays ("loan · Car")
     tags: list[TagChipModel] = Field(default_factory=list)  # the tags it is in
+    voucher: VoucherTagOut | None = None  # the transfer voucher behind it
 
     @classmethod
     def of(cls, v: TxView) -> TxOut:
         row = v.links
         return cls(
             fingerprint=v.fingerprint,
+            voucher=None if v.voucher is None else VoucherTagOut.of(v.voucher),
             receipts=[ReceiptOut.of(r) for r in v.receipts],
             installment=None if v.installment is None else InstallmentTagOut.of(v.installment),
             loan=None if v.loan is None else LoanTagOut.of(v.loan),
@@ -806,6 +835,9 @@ class TransactionsOut(BaseModel):
     total_cents: int  # the list's spending, only rows converted to RD$
     income_cents: int  # the list's income in RD$, as a positive number
     unconverted_usd_cents: int  # US$ spending without the month's rate: not in total_cents
+    # Provisional rows ("to confirm") in the month or range and accounts, whatever the
+    # `provisional` filter says.
+    provisional_count: int = 0
     searched: SearchedOut | None = None
     next_offset: int | None = None  # the next page's offset; None when this is the last one
 

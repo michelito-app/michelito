@@ -42,6 +42,7 @@ import { CreditPaymentSheet, SharedTxPanel } from '@/components/shared/TxShared'
 import { CashBoxSection } from './CashBoxSection'
 import { ExchangeSection } from './ExchangeSection'
 import { InvestmentSection } from './InvestmentSection'
+import { VoucherActions } from '@/components/vouchers/VoucherActions'
 import { ProvisionalNote } from './ProvisionalNote'
 import { ReceiptBox } from '@/components/receipts/ReceiptBox'
 import { SalaryCard } from './SalaryCard'
@@ -50,6 +51,7 @@ import { InstallmentSheet } from '@/components/installments/InstallmentSheet'
 import { useCardAccounts } from '@/components/installments/useCardAccounts'
 import { canBeInstallment, sharedGroupOf } from '@/lib/installments'
 import { bankName, receiptTitle } from '@/lib/receipts'
+import { voucherPerson } from '@/lib/vouchers'
 import { TagSection } from '@/components/tags/TagSection'
 import { RecurringSection } from './RecurringSection'
 import { ReserveSection } from './ReserveSection'
@@ -194,9 +196,9 @@ export function MobileDetail({
           tabIndex={-1}
           className="max-w-full text-[20px] leading-tight font-bold tracking-[-0.01em] break-words outline-none"
         >
-          {receiptTitle(tx) ?? tx.merchant}
+          {receiptTitle(tx) ?? voucherPerson(tx) ?? tx.merchant}
         </h2>
-        {bankName(tx) && (
+        {(bankName(tx) ?? voucherPerson(tx)) && (
           <span data-testid="bank-name" className="text-[13px] text-muted-foreground">
             {t('receipts.list.bankName', { name: tx.merchant })}
           </span>
@@ -278,6 +280,7 @@ export function MobileDetail({
       </div>
       {tx.note && <p className="text-[13px] break-words text-ink-2">{tx.note}</p>}
       <TagSection tx={tx} />
+      <VoucherActions tx={tx} onDeleted={onClose} />
 
       <section aria-labelledby="tx-more-actions" className="flex flex-col">
         <h3

@@ -44,3 +44,10 @@ export function formatUsd(cents: number): string {
   const sign = cents < 0 ? MINUS : ''
   return `${sign}US$ ${dollars.format(Math.abs(cents) / 100)}`
 }
+
+/** An amount to the cent, as a voucher prints it: "RD$ 2,500.00", "US$ 10.50". */
+export function formatExactMoney(cents: number, currency: string): string {
+  const sign = cents < 0 ? MINUS : ''
+  const symbol = currency === 'USD' ? 'US$' : 'RD$'
+  return `${sign}${symbol} ${dollars.format(Math.abs(cents) / 100)}`
+}

@@ -22,6 +22,7 @@ import {
 import { cn } from '@/lib/utils'
 import { ImportRowView, ItemRow, StatementView } from './ProposalRows'
 import { SharedItemRow } from './SharedItemRow'
+import { VoucherItemRow } from './VoucherItemRow'
 import { SECTION_TITLE } from '@/components/ui/surfaces'
 
 /** Review → the AI's proposals: each open batch with its changes or imported rows (ticked,
@@ -146,6 +147,15 @@ function ProposalCard({ proposal, focused, onAnswered }: CardProps) {
             {proposal.shared.map((item) => (
               <SharedItemRow key={item.id} item={item} on={ticked.has(item.id)} onChange={(on) => toggle(item.id, on)} />
             ))}
+            {(proposal.vouchers ?? []).map((item) => (
+              <VoucherItemRow
+                key={item.id}
+                item={item}
+                source={proposal.source}
+                on={ticked.has(item.id)}
+                onChange={(on) => toggle(item.id, on)}
+              />
+            ))}
           </ul>
         </>
       )}
@@ -168,7 +178,9 @@ function ProposalCard({ proposal, focused, onAnswered }: CardProps) {
                 ? t('connector.proposals.apply', { count })
                 : proposal.kind === 'shared'
                   ? t('connector.proposals.applyShared', { count })
-                  : t('connector.proposals.importRows', { count })}
+                  : proposal.kind === 'voucher'
+                    ? t('vouchers.proposal.apply', { count })
+                    : t('connector.proposals.importRows', { count })}
         </Button>
         <Button variant="ghost" className="h-11 px-4" disabled={busy} onClick={() => void act(() => dismissProposal(proposal.id))}>
           {t('connector.proposals.dismiss')}

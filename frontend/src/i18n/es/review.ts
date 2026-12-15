@@ -13,7 +13,7 @@ export const review = {
   'review.kind.possibleReserve': '¿De una reserva?',
   'review.kind.possiblePayment': '¿Te pagaron?',
   'review.kind.possibleCover': '¿Pagó por otros?',
-  'review.kind.unconfirmed': 'Sin estado',
+  'review.kind.unconfirmed': 'Por confirmar',
   'review.kind.reversal': '¿Se reversó?',
   'review.kind.possibleReceipt': '¿Es este pedido?',
   'review.cardTitle': 'Para revisar ({count})',

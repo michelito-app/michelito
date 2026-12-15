@@ -12,7 +12,6 @@ import {
   NOTE,
 } from '@/components/calm/styles'
 import { t } from '@/i18n'
-import { displayName } from '@/lib/displayName'
 import type { Selection } from '@/lib/accountFilter'
 import type { RecurringItem, ReviewItem } from '@/lib/api'
 import {
@@ -26,6 +25,7 @@ import {
   originalAmountText,
   whySentence,
   hasSpecialActions,
+  itemTitle,
 } from '@/lib/review'
 import { cn } from '@/lib/utils'
 import { SpecialActions } from './ReviewActions'
@@ -78,7 +78,7 @@ export function ReviewItemCard({
           className="line-clamp-2 min-w-0 flex-1 text-[16px] leading-[1.3] font-extrabold break-words"
           title={item.description}
         >
-          {displayName(item.merchant)}
+          {itemTitle(item)}
         </span>
         <span className={cn(AMOUNT, 'text-[17px] font-black')}>
           {isIncome ? `+${mainAmountText(item)}` : mainAmountText(item)}

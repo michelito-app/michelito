@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { errorDetail, request } from './api'
+import { ApiError, errorDetail, request } from './api'
 
 function jsonResponse(body: unknown, status = 422): Response {
   return new Response(JSON.stringify(body), { status, statusText: 'Unprocessable Entity' })
@@ -45,5 +45,26 @@ describe('request', () => {
     }
     expect(calls[0].method).toBe('DELETE')
     expect(calls[0].headers.get('X-Michelito')).toBe('1')
+  })
+
+  it('a conflict carries its code and the fingerprint it clashes with', async () => {
+    const original = globalThis.fetch
+    globalThis.fetch = async () =>
+      new Response(JSON.stringify({ detail: 'Already recorded' }), {
+        status: 409,
+        headers: { 'X-Michelito-Error': 'duplicate_reference', 'X-Michelito-Existing': 'alert-4' },
+      })
+    try {
+      const error = await request('/api/vouchers', { method: 'POST', body: '{}' }).catch((e: unknown) => e)
+      expect(error).toBeInstanceOf(ApiError)
+      expect(error).toMatchObject({
+        status: 409,
+        message: 'Already recorded',
+        code: 'duplicate_reference',
+        existing: 'alert-4',
+      })
+    } finally {
+      globalThis.fetch = original
+    }
   })
 })

@@ -91,6 +91,8 @@ TRACKED = (
     "ledger_links",
     "ledger_settings",
     "provisional_decisions",
+    # Transfer vouchers (schema 41): the user's own `alerts` rows (`source = 'voucher'`).
+    "alerts",
     # Merchant receipts (schema 24): what the person links, removes or refuses.
     "receipt_links",
     "receipt_dismissals",
@@ -273,8 +275,8 @@ def _with_parents(conn: sqlite3.Connection, changes: list[Change]) -> list[Chang
 
 
 def _fingerprints(conn: sqlite3.Connection, changes: Iterable[Change]) -> set[str]:
-    """The fingerprints the rows touch: their own, those of a manual cash box entry and those
-    of every member of a link that changed (before and now)."""
+    """The fingerprints the rows touch: their own, those of a manual cash box entry or an alert
+    (`alert-<id>`) and those of every member of a link that changed (before and now)."""
     found: set[str] = set()
     link_ids: set[int] = set()
     for change in changes:
@@ -285,6 +287,8 @@ def _fingerprints(conn: sqlite3.Connection, changes: Iterable[Change]) -> set[st
                 found.add(str(row["fingerprint"]))
             if change.table == "cash_entries":
                 found.add(f"cash-{row['id']}")
+            if change.table == "alerts":
+                found.add(f"alert-{row['id']}")
             if change.table == "links":
                 link_ids.add(int(row["id"]))
     for link_id in link_ids:

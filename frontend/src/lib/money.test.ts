@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   formatDop,
   formatDopNumber,
+  formatExactMoney,
   formatSignedDop,
   formatUsd,
   NBSP,
@@ -43,5 +44,12 @@ describe('formatDop', () => {
 describe('formatUsd', () => {
   it('shows dollars with two decimals', () => {
     expect(formatUsd(1199)).toBe('US$ 11.99')
+  })
+})
+
+describe('formatExactMoney', () => {
+  it('keeps the cents in either currency', () => {
+    expect(formatExactMoney(250_000, 'DOP')).toBe('RD$ 2,500.00')
+    expect(formatExactMoney(1_050, 'USD')).toBe('US$ 10.50')
   })
 })

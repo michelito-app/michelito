@@ -10,6 +10,7 @@ import { type LinkBadge, linkBadges } from '@/lib/links'
 import { loanTag } from '@/lib/loans'
 import { shortDay } from '@/lib/months'
 import { bankName, receiptTitle } from '@/lib/receipts'
+import { voucherPerson } from '@/lib/vouchers'
 import { type AmountTone, amountLines, amountTone, kindBadge } from '@/lib/transactions'
 import { rowQuestions } from '@/lib/transactionsCalm'
 import { useLongPress } from '@/lib/useLongPress'
@@ -49,6 +50,7 @@ export function Row({ tx, color, selected, fresh, onSelect, onLongPress }: RowPr
       type="button"
       aria-pressed={selected}
       data-fingerprint={tx.fingerprint}
+      data-pair={tx.own_pair ? (tx.voucher?.pair ?? undefined) : undefined}
       onClick={() => onSelect(tx)}
       {...press}
       className={cn(
@@ -81,6 +83,7 @@ export function PickRow({ tx, color, checked, fresh, onToggle }: PickRowProps) {
   return (
     <label
       data-fingerprint={tx.fingerprint}
+      data-pair={tx.own_pair ? (tx.voucher?.pair ?? undefined) : undefined}
       className={cn(
         ROW_EDGE,
         'relative flex min-h-11 w-full cursor-pointer items-stretch text-ink transition-colors focus-within:ring-3 focus-within:ring-ring/50 focus-within:ring-inset',
@@ -113,10 +116,12 @@ function pickLabel(tx: Tx): string {
   })
 }
 
-/** The row's title: a receipt's when it has one, else the merchant; capitals the bank printed
- * read in title case (display only: search and rules keep the stored text). */
+/** The row's title: an own transfer's two accounts when it stands for its pair, a receipt's
+ * when it has one, a confirmed voucher's person, else the merchant; capitals the bank printed read in title case (display
+ * only: search and rules keep the stored text). */
 function rowName(tx: Tx): string {
-  return displayName(receiptTitle(tx) ?? tx.merchant)
+  if (tx.own_pair) return tx.own_pair
+  return displayName(receiptTitle(tx) ?? voucherPerson(tx) ?? tx.merchant)
 }
 
 /** What a row shows (in the `GRID` of its container). */
@@ -134,8 +139,9 @@ function RowBody({ tx, color, fresh }: { tx: Tx; color: string; fresh: boolean }
             <Badges tx={tx} />
           </span>
         </span>
-        {/* A merchant receipt took the title: what the statement printed goes under it. */}
-        {bankName(tx) && (
+        {/* A merchant receipt or a voucher's person took the title: what the statement printed
+            goes under it. */}
+        {(bankName(tx) ?? voucherPerson(tx)) && (
           <span data-testid="bank-name" className="truncate text-[13px] text-ink-soft">
             {tx.merchant}
           </span>

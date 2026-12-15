@@ -25,11 +25,13 @@ import { ReceiptBox } from '@/components/receipts/ReceiptBox'
 import { SalaryCard } from './SalaryCard'
 import { InstallmentSection } from '@/components/installments/InstallmentSection'
 import { bankName, receiptTitle } from '@/lib/receipts'
+import { voucherPerson } from '@/lib/vouchers'
 import { cn } from '@/lib/utils'
 import { HistorySection } from '@/components/log/HistorySection'
 import { CashBoxSection } from './CashBoxSection'
 import { LinkSummaries } from './LinkSummaries'
 import { TagSection } from '@/components/tags/TagSection'
+import { VoucherActions } from '@/components/vouchers/VoucherActions'
 import { RecurringSection } from './RecurringSection'
 import { ReserveSection } from './ReserveSection'
 import { type Correction, useCorrection } from './useCorrection'
@@ -90,9 +92,9 @@ export function TransactionDetail({
             tabIndex={-1}
             className="text-[22px] leading-tight font-bold tracking-[-0.01em] break-words outline-none"
           >
-            {receiptTitle(tx) ?? tx.merchant}
+            {receiptTitle(tx) ?? voucherPerson(tx) ?? tx.merchant}
           </h2>
-          {bankName(tx) && (
+          {(bankName(tx) ?? voucherPerson(tx)) && (
             <span data-testid="bank-name" className="text-[13px] text-muted-foreground">
               {t('receipts.list.bankName', { name: tx.merchant })}
             </span>
@@ -180,6 +182,7 @@ export function TransactionDetail({
         <SavedStatus note={savedNote} />
       </div>
 
+      <VoucherActions tx={tx} onDeleted={onClose} />
       <LinkSummaries tx={tx} />
       <InstallmentSection tx={tx} />
       <RecurringSection tx={tx} />

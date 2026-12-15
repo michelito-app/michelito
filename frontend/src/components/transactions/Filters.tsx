@@ -46,8 +46,9 @@ interface FiltersProps {
   children?: ReactNode
   /** Phone: the search stays visible; the rest goes into a sheet behind "Filters (N)". */
   mobile?: boolean
-  /** The month has provisional transactions (from bank alerts): offers their filter. */
-  hasProvisional?: boolean
+  /** How many listed rows are pending (bank alerts or vouchers): above zero a desktop offers
+   * their filter, with the count (a phone shows `ProvisionalToggle` in its quick chips). */
+  provisionalCount?: number
 }
 
 /** Search, filters, grouping and sort of the list; all of it lives in the URL. */
@@ -59,7 +60,7 @@ export function Filters({
   chips,
   children,
   mobile = false,
-  hasProvisional = false,
+  provisionalCount = 0,
 }: FiltersProps) {
   if (mobile) {
     return (
@@ -69,7 +70,6 @@ export function Filters({
         onChange={onChange}
         onSearch={onSearch}
         chips={chips}
-        hasProvisional={hasProvisional}
       >
         {children}
       </MobileFilters>
@@ -83,7 +83,7 @@ export function Filters({
           filters={filters}
           categories={categories}
           onChange={onChange}
-          hasProvisional={hasProvisional}
+          provisionalCount={provisionalCount}
         />
         {children}
       </div>
@@ -101,10 +101,10 @@ function MobileFilters({
   onSearch,
   chips,
   children,
-  hasProvisional,
 }: FiltersProps) {
   const [open, setOpen] = useState(false)
-  const count = activeFilterCount(filters)
+  // The pending toggle sits over the list (TransactionsPage), not in the sheet: not counted here.
+  const count = activeFilterCount(filters) - (filters.provisional ? 1 : 0)
   return (
     <div role="search" className="flex flex-col gap-3">
       <div className="flex items-center gap-2">
@@ -126,7 +126,7 @@ function MobileFilters({
                 filters={filters}
                 categories={categories}
                 onChange={onChange}
-                hasProvisional={hasProvisional}
+                provisionalCount={null}
               />
             </div>
             <Button className="h-11 rounded-full text-sm font-bold" onClick={() => setOpen(false)}>
@@ -140,11 +140,15 @@ function MobileFilters({
   )
 }
 
-type FilterFieldsProps = Pick<FiltersProps, 'filters' | 'categories' | 'onChange' | 'hasProvisional'>
+interface FilterFieldsProps extends Pick<FiltersProps, 'filters' | 'categories' | 'onChange'> {
+  /** The pending rows' count for their toggle; null leaves the toggle out (the phone shows it
+   * over the list, not in the sheet). */
+  provisionalCount: number | null
+}
 
-/** Kind, category, grouping, sort, the provisional filter (when the month has provisionals or it
- * is on) and the shared filter (when set). */
-function FilterFields({ filters, categories, onChange, hasProvisional }: FilterFieldsProps) {
+/** Kind, category, grouping, sort, the pending filter with its count (on a desktop) and the
+ * shared filter (when set). */
+function FilterFields({ filters, categories, onChange, provisionalCount }: FilterFieldsProps) {
   return (
     <>
       <SelectField
@@ -195,16 +199,8 @@ function FilterFields({ filters, categories, onChange, hasProvisional }: FilterF
           </option>
         ))}
       </SelectField>
-      {(hasProvisional || filters.provisional) && (
-        <button
-          type="button"
-          aria-pressed={filters.provisional}
-          onClick={() => onChange({ provisional: !filters.provisional })}
-          className={toggleClass(filters.provisional)}
-        >
-          <Clock size={15} aria-hidden="true" />
-          {t('transactions.filters.provisional')}
-        </button>
+      {provisionalCount !== null && (
+        <ProvisionalToggle count={provisionalCount} on={filters.provisional} onChange={onChange} />
       )}
       {filters.shared === 'pending' && (
         <button
@@ -218,6 +214,29 @@ function FilterFields({ filters, categories, onChange, hasProvisional }: FilterF
         </button>
       )}
     </>
+  )
+}
+
+interface ProvisionalToggleProps {
+  count: number
+  on: boolean
+  onChange: (patch: Partial<TxFilters>) => void
+}
+
+/** The pending filter with its count: only the rows still waiting for their statement. Shown
+ * when there are some or it is on. */
+export function ProvisionalToggle({ count, on, onChange }: ProvisionalToggleProps) {
+  if (count === 0 && !on) return null
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={() => onChange({ provisional: !on })}
+      className={toggleClass(on)}
+    >
+      <Clock size={15} aria-hidden="true" />
+      {t('vouchers.filter.count', { count })}
+    </button>
   )
 }
 

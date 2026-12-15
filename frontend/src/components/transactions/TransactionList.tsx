@@ -20,8 +20,9 @@ import {
   outOfView,
   type SortBy,
 } from '@/lib/transactions'
-import { calmDayLabel, dayTotal } from '@/lib/transactionsCalm'
+import { calmDayLabel, type DayTotal, dayTotals } from '@/lib/transactionsCalm'
 import { cn } from '@/lib/utils'
+import { foldOwnPairs } from '@/lib/vouchers'
 import { Dot, PickRow, Row } from './TransactionRow'
 
 const NOTHING_NEW: ReadonlySet<string> = new Set()
@@ -61,10 +62,10 @@ export interface Picking {
 }
 
 /** List grouped by day, category or merchant; each row is a button that opens the detail (or,
- * in selection mode, a checkbox). */
+ * in selection mode, a checkbox). An own transfer whose two legs are listed is one row. */
 export function TransactionList({
-  items,
-  selected,
+  items: listed,
+  selected: chosen,
   ranking,
   stale,
   group,
@@ -78,10 +79,15 @@ export function TransactionList({
   wholeHistory = false,
   footer = null,
 }: TransactionListProps) {
+  const items = useMemo(() => foldOwnPairs(listed), [listed])
+  // From the listed rows: folding a pair into one row does not change its day's total.
+  const totals = useMemo(() => dayTotals(listed), [listed])
+  const selected = rowOf(items, chosen)
   const rowProps = { selected, ranking, fresh, onSelect, picking, onLongPress }
   const section = useRef<HTMLElement>(null)
   // On a phone a new list (the whole merchant, say) also brings the chosen row into view.
-  const phoneItems = compact ? items : null
+  // The rows as listed, not folded: a new array only when the list itself changes.
+  const phoneItems = compact ? listed : null
   // When the chosen row changes (also when arriving from the Summary, Pending or "Back") the list
   // brings it into view if it is not visible; folding or unfolding a group does not move it.
   useEffect(() => {
@@ -106,7 +112,12 @@ export function TransactionList({
     [items, group, sort, wholeHistory],
   )
   const renderDay = (day: DayGroup) => (
-    <DayCard key={day.day} day={day} label={calmDayLabel(day.day, today, wholeHistory)}>
+    <DayCard
+      key={day.day}
+      day={day}
+      total={totals.get(day.day) ?? null}
+      label={calmDayLabel(day.day, today, wholeHistory)}
+    >
       <Rows items={day.items} {...rowProps} />
     </DayCard>
   )
@@ -145,16 +156,23 @@ export function TransactionList({
   )
 }
 
+/** The row that shows the chosen transaction: itself, or the out leg its own pair is folded
+ * into (a link to the in leg). */
+function rowOf(items: readonly Tx[], chosen: string | null): string | null {
+  if (chosen === null || items.some((tx) => tx.fingerprint === chosen)) return chosen
+  return items.find((tx) => tx.own_pair && tx.voucher?.pair === chosen)?.fingerprint ?? chosen
+}
+
 interface DayCardProps {
   day: DayGroup
+  total: DayTotal | null
   label: string
   children: ReactNode
 }
 
 /** One card per day; above it, the day ("AYER · JUE 19", stuck on top while its rows scroll by)
  * and the day's total at the right (with a plus, in the good ink, on a day of income). */
-function DayCard({ day, label, children }: DayCardProps) {
-  const total = dayTotal(day.items)
+function DayCard({ day, total, label, children }: DayCardProps) {
   return (
     <div role="group" aria-label={day.label} className="flex flex-col">
       <div

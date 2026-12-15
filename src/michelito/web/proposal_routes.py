@@ -14,6 +14,9 @@
   `POST /api/cash-box/entries` as `claude`, one entry each; a `shared` item (a group with its
   expenses and payments, `web.proposals_shared`) is one `POST /api/shared/batch` as `claude`
   (one change in the log, all or nothing). An open `shared` item is shown with a dry run of it.
+  A `voucher` item (`web.voucher_proposals`) is one `POST /api/vouchers` as `claude`: recorded
+  (its fingerprint kept), skipped when it clashes with what is stored by then (a 409: the same
+  reference recorded meanwhile, or a statement that has it), failed otherwise.
 - `POST /api/proposals/{id}/dismiss`: answer it without changing anything.
 
 409 if the proposal was already answered or is being applied (it is claimed first, so two
@@ -37,9 +40,10 @@ from michelito.analysis import accounts as account_data
 from michelito.analysis import cash_box, catalog, changelog
 from michelito.analysis.spending import Movement
 from michelito.i18n import t
-from michelito.web import imports, internal, proposals, proposals_shared
+from michelito.web import imports, internal, proposals, proposals_shared, voucher_proposals
 from michelito.web.proposals_shared import SharedItemOut
 from michelito.web.schemas import EDITS_MAX
+from michelito.web.voucher_proposals import VoucherItemOut
 from michelito.web.workspace import CURRENT
 
 Connection = Callable[[], AbstractContextManager[sqlite3.Connection]]
@@ -114,6 +118,7 @@ class ProposalOut(BaseModel):
     rows: list[RowOut]
     statement: StatementOut | None
     shared: list[SharedItemOut] = []
+    vouchers: list[VoucherItemOut] = []
 
     @classmethod
     def of(
@@ -403,6 +408,42 @@ async def _apply_shared(
     return outcomes
 
 
+async def _apply_vouchers(
+    app: Any, request: Request, chosen: Sequence[proposals.VoucherItem], author: str
+) -> tuple[Outcomes, dict[int, str]]:
+    """Each chosen voucher through the voucher route (one change in the log each): the outcomes
+    and the fingerprint each recorded one got."""
+    workspace = CURRENT.get()
+    if workspace is None:
+        raise HTTPException(401, t("web.no_session"))
+    host = request.headers.get("host", "localhost")
+    outcomes: Outcomes = {}
+    made: dict[int, str] = {}
+    for item in chosen:
+        plan = voucher_proposals.plan_of(item)
+        if plan is None:
+            outcomes[item.id] = ("failed", t("web.proposals.failed"))
+            continue
+        answer = await internal.call(
+            app,
+            workspace,
+            host,
+            "POST",
+            "/api/vouchers",
+            body=plan.model_dump(mode="json", exclude_none=True),
+            author=author,
+        )
+        marks = answer.body.get("fingerprints") if isinstance(answer.body, dict) else None
+        if answer.status == 201 and isinstance(marks, list) and marks:
+            outcomes[item.id] = ("applied", "")
+            made[item.id] = str(marks[0])
+        elif answer.status == 409:
+            outcomes[item.id] = ("skipped", _detail(answer))
+        else:
+            outcomes[item.id] = ("failed", _detail(answer))
+    return outcomes, made
+
+
 def register(
     app: FastAPI,
     connection: Connection,
@@ -427,10 +468,26 @@ def register(
             for item in found.shared
         ]
 
+    def vouchers_out(conn: sqlite3.Connection, found: proposals.Proposal) -> list[VoucherItemOut]:
+        is_open = found.status == "open"
+        return [
+            VoucherItemOut(
+                id=item.id,
+                reason=item.reason,
+                status=item.status,
+                message=item.message,
+                fingerprint=item.fingerprint,
+                preview=voucher_proposals.preview(conn, item, today()) if is_open else None,
+            )
+            for item in found.vouchers
+        ]
+
     def out(conn: sqlite3.Connection, found: proposals.Proposal) -> ProposalOut:
         shown = ProposalOut.of(found, catalog.load(conn), labels(conn))
         if found.kind == "shared":
             return shown.model_copy(update={"shared": shared_out(conn, found)})
+        if found.kind == voucher_proposals.KIND:
+            return shown.model_copy(update={"vouchers": vouchers_out(conn, found)})
         if shown.statement is None:
             return shown
         summaries = imports.section_summaries(
@@ -502,6 +559,9 @@ def register(
         if found.kind == "shared":
             chosen_shared = [i for i in found.shared if i.id in wanted]
             return await _apply_shared(app, request, chosen_shared, author), {}
+        if found.kind == voucher_proposals.KIND:
+            chosen_vouchers = [i for i in found.vouchers if i.id in wanted]
+            return await _apply_vouchers(app, request, chosen_vouchers, author)
         rows = [r for r in found.rows if r.id in wanted]
         if found.kind == "cash":
             return await _apply_cash(app, request, rows, author), {}
@@ -517,7 +577,10 @@ def register(
         found = await anyio.to_thread.run_sync(read_open, proposal_id)
         wanted = set(body.item_ids)
         known_ids = (
-            {i.id for i in found.items} | {r.id for r in found.rows} | {s.id for s in found.shared}
+            {i.id for i in found.items}
+            | {r.id for r in found.rows}
+            | {s.id for s in found.shared}
+            | {v.id for v in found.vouchers}
         )
         if not wanted <= known_ids:
             raise HTTPException(422, t("web.proposals.unknown_item"))

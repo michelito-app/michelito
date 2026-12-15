@@ -6,6 +6,7 @@ import { useQuery } from '@tanstack/react-query'
 import { t } from '@/i18n'
 import { type ReviewKind, request } from '@/lib/api'
 import { formatMoney } from '@/lib/links'
+import { formatExactMoney } from '@/lib/money'
 import { KIND_LABELS } from '@/lib/review'
 import type { Entry, Member, Payment } from '@/lib/sharedApi'
 
@@ -99,7 +100,32 @@ export interface SharedItem {
   preview: SharedPreview | null // only while the proposal is open
 }
 
-export type ProposalKind = 'category' | 'statement' | 'provisional' | 'cash' | 'shared'
+/** What a voucher item would record, from a dry run on the server (`error`: it no longer
+ * fits). Its names come from the AI's reading of an image: text. */
+export interface VoucherPreview {
+  mode: 'out' | 'in' | 'own'
+  account_label: string
+  to_account_label: string | null // the account an own transfer goes into
+  day: string
+  amount_cents: number
+  currency: string
+  counterparty: string
+  reference: string | null
+  group_name: string | null // the group it would be a payment in
+  error: string | null
+}
+
+/** One transfer voucher of a `voucher` proposal, recorded on its own when ticked. */
+export interface VoucherItem {
+  id: number
+  reason: string
+  status: ItemStatus
+  message: string
+  fingerprint: string // the voucher it became once applied ("" before)
+  preview: VoucherPreview | null // only while the proposal is open
+}
+
+export type ProposalKind = 'category' | 'statement' | 'provisional' | 'cash' | 'shared' | 'voucher'
 
 export interface Proposal {
   id: number
@@ -115,6 +141,7 @@ export interface Proposal {
   rows: ImportRow[]
   statement: StatementInfo | null
   shared: SharedItem[]
+  vouchers?: VoucherItem[]
 }
 
 export function useProposals() {
@@ -141,6 +168,7 @@ export function openProposals(all: readonly Proposal[]): Proposal[] {
 export function selectableIds(proposal: Proposal): number[] {
   if (proposal.kind === 'category') return proposal.items.map((i) => i.id)
   if (proposal.kind === 'shared') return proposal.shared.map((i) => i.id)
+  if (proposal.kind === 'voucher') return (proposal.vouchers ?? []).map((i) => i.id)
   return proposal.rows.map((r) => r.id)
 }
 
@@ -149,6 +177,9 @@ export function selectableIds(proposal: Proposal): number[] {
 export function initialTicks(proposal: Proposal): number[] {
   if (proposal.kind === 'category') return proposal.items.map((i) => i.id)
   if (proposal.kind === 'shared') return proposal.shared.filter((i) => !i.preview?.error).map((i) => i.id)
+  if (proposal.kind === 'voucher') {
+    return (proposal.vouchers ?? []).filter((i) => !i.preview?.error).map((i) => i.id)
+  }
   return proposal.rows.filter((r) => !r.duplicate_of).map((r) => r.id)
 }
 
@@ -164,6 +195,8 @@ export function kindLine(proposal: Proposal): string {
       return t('connector.proposals.kind.cash')
     case 'shared':
       return t('connector.proposals.kind.shared', { count: proposal.shared.length })
+    case 'voucher':
+      return t('vouchers.proposal.kindLine', { count: proposal.vouchers?.length ?? 0 })
     default:
       return t('connector.proposals.changes', { count: proposal.items.length })
   }
@@ -194,7 +227,7 @@ export function outcomeLine(proposal: Proposal): string {
       ? t('connector.proposals.statementAlready')
       : t('connector.proposals.statementSaved')
   }
-  const all = [...proposal.items, ...proposal.rows, ...(proposal.shared ?? [])]
+  const all = [...proposal.items, ...proposal.rows, ...(proposal.shared ?? []), ...(proposal.vouchers ?? [])]
   const count = (status: ItemStatus) => all.filter((i) => i.status === status).length
   return [
     t('connector.proposals.outcome.applied', { count: count('applied') }),
@@ -252,6 +285,23 @@ export function itemChanges(item: ProposalItem): ItemChange[] {
     lines.push({ kind: 'review', text })
   }
   return lines
+}
+
+/** A voucher item's heading: «Recibiste RD$ 2,500.00 de Ana», «Enviaste … a …» or «Moviste …
+ * de … a …» (without a name, or an own transfer without its target, only the amount). */
+export function voucherHeading(preview: VoucherPreview): string {
+  const amount = formatExactMoney(preview.amount_cents, preview.currency)
+  const name = preview.counterparty.trim()
+  if (preview.mode === 'own') {
+    const to = preview.to_account_label
+    return to
+      ? t('vouchers.proposal.own', { amount, from: preview.account_label, to })
+      : t('vouchers.proposal.ownUnnamed', { amount })
+  }
+  if (preview.mode === 'in') {
+    return name ? t('vouchers.proposal.in', { amount, name }) : t('vouchers.proposal.inUnnamed', { amount })
+  }
+  return name ? t('vouchers.proposal.out', { amount, name }) : t('vouchers.proposal.outUnnamed', { amount })
 }
 
 /** A shared item's heading: a new group or the existing one it adds to. */

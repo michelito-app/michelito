@@ -62,6 +62,14 @@ export function dayTotal(items: readonly Tx[]): DayTotal | null {
   return incoming > 0 ? { cents: incoming, income: true } : null
 }
 
+/** Each day's total, from the rows as listed (before an own transfer's two legs are folded
+ * into one row: the pair still nets to nothing on its day). */
+export function dayTotals(rows: readonly Tx[]): Map<string, DayTotal | null> {
+  const byDay = new Map<string, Tx[]>()
+  for (const tx of rows) byDay.set(tx.day, [...(byDay.get(tx.day) ?? []), tx])
+  return new Map([...byDay].map(([day, items]) => [day, dayTotal(items)]))
+}
+
 /** The headline: "February, so far" for the month in progress, otherwise the month's name
  * (with the year when it is not `today`'s). */
 export function headlineTitle(month: string, today: string): string {

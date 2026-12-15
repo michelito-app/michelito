@@ -31,7 +31,7 @@ from michelito.analysis import (
 )
 from michelito.parsers.common import Section, Statement, Transaction
 from michelito.web.app import create_app
-from tests import e2e_live, e2e_receipts, e2e_reset
+from tests import e2e_live, e2e_receipts, e2e_reset, e2e_vouchers
 from tests.ledger_helpers import pay, share
 from tests.test_spending import seed
 
@@ -687,6 +687,8 @@ def main() -> None:
         app = create_app(path, cli.STATIC_DIR, today=lambda: DEMO_TODAY)
         # Every spec file starts from this same database (`frontend/e2e/fixtures.ts`).
         e2e_reset.register(app, path, build)
+        # Test-only voucher routes (a proposal, a statement): only the vouchers spec calls them.
+        e2e_vouchers.register(app, path, DEMO_TODAY)
         if args.live:
             e2e_live.register(app, path)
         uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")

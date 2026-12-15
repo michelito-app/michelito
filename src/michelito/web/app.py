@@ -34,6 +34,7 @@ from michelito.analysis import (
     rates,
     review_marks,
     spending,
+    vouchers,
 )
 from michelito.analysis import exchanges as exchange_math
 from michelito.analysis import one_off_dismissals as dismissals
@@ -75,6 +76,7 @@ from michelito.web import (
     tag_routes,
     tag_view,
     transactions,
+    voucher_routes,
 )
 from michelito.web import categories as categories_view
 from michelito.web import installments as installments_view
@@ -455,27 +457,34 @@ def create_app(
             chosen = (
                 month or first or default_month(summary.month_options(movements, infos, selected))
             )
+            filters = transactions.Filters(
+                chosen,
+                account,
+                category,
+                q,
+                kind,
+                selected,
+                categories_view.filter_ref(known, category, category_id),
+                shared,
+                provisional,
+                last if first else None,
+            )
             views = tx_views(
                 conn,
                 known,
                 movements,
                 infos,
-                transactions.Filters(
-                    chosen,
-                    account,
-                    category,
-                    q,
-                    kind,
-                    selected,
-                    categories_view.filter_ref(known, category, category_id),
-                    shared,
-                    provisional,
-                    last if first else None,
-                ),
+                filters,
                 # The suggestions, with the same history as the Summary card.
                 only(movements, selected),
                 suggest=not whole,
             )
+            # Each own transfer's legs, for counting a pair the list shows as one row once.
+            pairs = {
+                mark: tag.pair
+                for mark, tag in vouchers.tags(conn).items()
+                if tag.mode == "own" and tag.pair
+            }
         items = [TxOut.of(v) for v in views]
         spent = [i for i in items if i.kind == "expense"]
         end = len(items) if limit is None else offset + limit
@@ -485,6 +494,7 @@ def create_app(
             total_cents=sum(i.amount_dop_cents or 0 for i in spent),
             income_cents=-sum(i.amount_dop_cents or 0 for i in items if i.kind == "income"),
             unconverted_usd_cents=sum(i.amount_cents for i in spent if i.amount_dop_cents is None),
+            provisional_count=transactions.provisional_count(movements, filters, pairs),
             searched=SearchedOut(first=chosen, last=last or chosen),
             next_offset=end if end < len(items) else None,
         )
@@ -536,7 +546,8 @@ def create_app(
         loans = loans_view.tags(conn)
         whole = load_flow(conn, known)
         chips = tag_view.row_chips(tag_view.context(conn, whole, today()), whole)
-        if not approved and not linked and not plans and not loans and not chips:
+        sent = vouchers.tags(conn)
+        if not approved and not linked and not plans and not loans and not chips and not sent:
             return views
         return [
             dc_replace(
@@ -546,6 +557,7 @@ def create_app(
                 installment=plans.get(v.fingerprint),
                 loan=loans.get(v.fingerprint),
                 tags=chips.get(v.fingerprint, ()),
+                voucher=sent.get(v.fingerprint),
             )
             for v in views
         ]
@@ -1074,6 +1086,7 @@ def create_app(
     home_routes.register(app, connection, load_flow, parse_accounts, today)
     payday_routes.register(app, connection, load_flow, today)
     live_routes.register(app, connection, load_flow)
+    voucher_routes.register(app, connection, load_flow, today)
     receipt_routes.register(app, connection, load_flow)
     installment_pick_routes.register(app, connection, load_flow)
     installment_routes.register(app, connection, load_flow, today)

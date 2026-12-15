@@ -6,12 +6,12 @@ import { createPortal } from 'react-dom'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { AccountPicker } from '@/components/filters/AccountPicker'
 import { LoadError } from '@/components/LoadError'
-import { QuickCashDialog } from '@/components/cashBox/QuickCash'
+import { AddSheet } from '@/components/add/AddSheet'
 import { AddButton } from '@/components/calm/AddButton'
 import { HeaderControls } from '@/components/calm/HeaderControls'
 import { MonthChip } from '@/components/calm/MonthChip'
 import { BUTTON_PRIMARY, BUTTON_QUIET, CARD, FOCUS, NOTE } from '@/components/calm/styles'
-import { Filters } from '@/components/transactions/Filters'
+import { Filters, ProvisionalToggle } from '@/components/transactions/Filters'
 import { HistoryTotals } from '@/components/transactions/HistoryTotals'
 import { MobileDetail } from '@/components/transactions/MobileDetail'
 import { type QuickChoice, QuickChips } from '@/components/transactions/QuickChips'
@@ -286,9 +286,9 @@ export function TransactionsPage() {
             onNavigate={goTo}
           />
         )}
-        <AddButton label={t('cashBox.quick.label')} onClick={() => setAdding(true)} />
+        <AddButton label={t('vouchers.add.label')} onClick={() => setAdding(true)} />
       </HeaderControls>
-      {adding && <QuickCashDialog onClose={() => setAdding(false)} />}
+      {adding && <AddSheet onClose={() => setAdding(false)} />}
 
       <div className="flex min-w-0 flex-col gap-4">
         <TxHeadline
@@ -313,13 +313,22 @@ export function TransactionsPage() {
           onChange={changeFilters}
           onSearch={onSearch}
           mobile={mobile}
-          hasProvisional={(summary.data?.provisional_cents ?? 0) > 0}
+          provisionalCount={list.data?.provisional_count ?? 0}
           chips={
             <QuickChips
               active={history ? 'all' : (view ?? 'month')}
               reviewCount={reviewCount}
               newCount={newCount}
               onPick={pickQuick}
+              leading={
+                mobile && (
+                  <ProvisionalToggle
+                    count={list.data?.provisional_count ?? 0}
+                    on={filters.provisional}
+                    onChange={changeFilters}
+                  />
+                )
+              }
             />
           }
         >

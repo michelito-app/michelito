@@ -34,22 +34,13 @@ function detail(page: Page): Locator {
   return isPhone(page) ? page.locator('[data-mobile-detail]') : page.getByRole('complementary')
 }
 
-/** Turns on the pending-statement filter: in the search row on a desktop, in the sheet on a phone. */
-async function onlyProvisional(page: Page): Promise<void> {
-  const search = page.getByRole('search')
-  const name = t('transactions.filters.provisional')
-  if (isPhone(page)) {
-    await search
-      .getByRole('button', { name: new RegExp(`^${escapeRegExp(t('transactions.filters.title'))}`) })
-      .click()
-    const sheet = page.getByRole('dialog', { name: t('transactions.filters.title') })
-    await sheet.getByRole('button', { name }).click()
-    await expect(sheet.getByRole('button', { name })).toHaveAttribute('aria-pressed', 'true')
-    await sheet.getByRole('button', { name: t('transactions.filters.done') }).click()
-    await expect(sheet).toHaveCount(0)
-  } else {
-    await search.getByRole('button', { name }).click()
-  }
+/** Turns on the pending filter (with its count): in the search row on a desktop, over the list
+ * among the quick chips on a phone (never inside the filters sheet). */
+async function onlyProvisional(page: Page, count: number): Promise<void> {
+  const toggle = page.getByRole('search').getByRole('button', { name: t('vouchers.filter.count', { count }) })
+  await expect(toggle).toBeVisible()
+  await toggle.click()
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true')
 }
 
 test('provisional rows carry the badge and the filter leaves only them', async ({ page }) => {
@@ -61,7 +52,7 @@ test('provisional rows carry the badge and the filter leaves only them', async (
   await expect(statementRow).toHaveCount(1)
   await expect(statementRow).not.toContainText(PENDING)
 
-  await onlyProvisional(page)
+  await onlyProvisional(page, 3)
   await expect(page).toHaveURL(/provisional=1/)
   await expect(list(page).locator('[data-fingerprint]')).toHaveCount(3)
 })

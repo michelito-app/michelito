@@ -218,12 +218,7 @@ def load_all(
     known = known or catalog.load(conn)
     cards = list(conn.execute(_CARD_TRANSACTIONS))
     # Before counting occurrences: a repeated printout row must not shift the fingerprints.
-    covered = coverage.bank_coverage(conn)
-    banks = [
-        row
-        for row in conn.execute(_BANK_TRANSACTIONS)
-        if covered.keeps(row["statement_id"], date.fromisoformat(row["transacted_on"]))
-    ]
+    banks = _bank_rows(conn)
     learned = categories.learn_merchants(
         (row["description"], row["mcc"]) for row in cards if not _is_payment(row)
     )
@@ -589,12 +584,7 @@ def statement_fingerprints(
     if not wanted:
         return frozenset()
     cards = list(conn.execute(_CARD_TRANSACTIONS))
-    covered = coverage.bank_coverage(conn)
-    banks = [
-        row
-        for row in conn.execute(_BANK_TRANSACTIONS)
-        if covered.keeps(row["statement_id"], date.fromisoformat(row["transacted_on"]))
-    ]
+    banks = _bank_rows(conn)
     aliases = live_store.load(conn).aliases
     seen: Counter[tuple[object, ...]] = Counter()
     found = set()
@@ -607,28 +597,50 @@ def statement_fingerprints(
     return frozenset(found)
 
 
-def card_fingerprints(conn: sqlite3.Connection) -> list[tuple[sqlite3.Row, str]]:
-    """Every card statement row with its content fingerprint, counted like `load_all` (the
-    same order and occurrences), for matching alerts against statements (`live_match`)."""
+def _bank_rows(conn: sqlite3.Connection) -> list[sqlite3.Row]:
+    """The bank account rows `load_all` keeps: portal printouts don't repeat days already
+    covered (`coverage`)."""
+    covered = coverage.bank_coverage(conn)
+    return [
+        row
+        for row in conn.execute(_BANK_TRANSACTIONS)
+        if covered.keeps(row["statement_id"], date.fromisoformat(row["transacted_on"]))
+    ]
+
+
+def _with_fingerprints(rows: Iterable[sqlite3.Row]) -> list[tuple[sqlite3.Row, str]]:
     seen: Counter[tuple[object, ...]] = Counter()
     found = []
-    for row in conn.execute(_CARD_TRANSACTIONS):
+    for row in rows:
         identity = tuple(row[key] for key in _IDENTITY)
         found.append((row, _fingerprint(row, seen[identity])))
         seen[identity] += 1
     return found
 
 
+def card_fingerprints(conn: sqlite3.Connection) -> list[tuple[sqlite3.Row, str]]:
+    """Every card statement row with its content fingerprint, counted like `load_all` (the
+    same order and occurrences), for matching alerts against statements (`live_match`)."""
+    return _with_fingerprints(conn.execute(_CARD_TRANSACTIONS))
+
+
+def bank_fingerprints(conn: sqlite3.Connection) -> list[tuple[sqlite3.Row, str]]:
+    """Every bank account row `load_all` keeps with its content fingerprint (the same filter,
+    order and occurrences), for matching provisionals and vouchers (`live_match`)."""
+    return _with_fingerprints(_bank_rows(conn))
+
+
 def _provisional(
     item: live_store.Provisional, learned: dict[str, str], fixes: corrections.Corrections
 ) -> Movement:
-    """A provisional purchase as a card debit: the same categorization (merchant rules, MCC
-    learned from the statements) and corrections by its own fingerprint."""
+    """A provisional as the statement row it will be (a debit, or a credit for a received
+    voucher): the same categorization (merchant rules, MCC learned from the statements) and
+    corrections by its own fingerprint."""
     row = {
         "transacted_on": item.day.isoformat(),
         "description": item.merchant,
         "amount_cents": item.amount_cents,
-        "direction": "debit",
+        "direction": CREDIT if item.direction == "in" else "debit",
         "currency": item.currency,
         "mcc": None,
         "institution": item.institution,

@@ -1,21 +1,24 @@
 import { Clock, ShieldAlert } from 'lucide-react'
 import { t } from '@/i18n'
 import type { Tx } from '@/lib/api'
+import { noteDetail } from '@/lib/vouchers'
 
-/** In the detail: the movement comes from a bank alert and its statement has not arrived yet.
- * It counts like any other; the statement confirms it (keeping the edits) when it arrives. */
+/** In the detail: the movement comes from a bank alert or a transfer voucher and its statement
+ * has not arrived yet. It counts like any other; the statement confirms it (keeping the edits)
+ * when it arrives. */
 export function ProvisionalNote({ tx }: { tx: Tx }) {
   const approved = tx.approved ? <ApprovedNote /> : null
   if (!tx.provisional) return approved
   return (
     <>
-      <Pending />
+      <Pending tx={tx} />
       {approved}
     </>
   )
 }
 
-function Pending() {
+function Pending({ tx }: { tx: Tx }) {
+  const detail = tx.voucher ? noteDetail(tx) : t('transactions.provisional.detail')
   return (
     <p
       data-testid="provisional-note"
@@ -24,7 +27,7 @@ function Pending() {
       <Clock size={15} aria-hidden="true" className="mt-0.5 shrink-0" />
       <span>
         <strong className="font-semibold">{t('transactions.provisional.title')}</strong>{' '}
-        {t('transactions.provisional.detail')}
+        {detail}
       </span>
     </p>
   )

@@ -13,6 +13,9 @@ does not depend on the version it runs at.
   fingerprint) and, with `keeps_identity`, that row takes the alert's fingerprint, so everything
   linked to the provisional stays linked. `failure` is the data-free structural fingerprint of an
   alert that could not be read (JSON).
+  Since schema 41 (`migrations_v41`) the table also holds transfer vouchers: `direction`,
+  `reference`, `pair_id` and `excluded_fingerprint` are added there, not in `SCHEMA` (and
+  `after_statement` since schema 42, `migrations_v42`).
 - `provisional_decisions`: what the user said about a provisional that did not show up in its
   statement ("Discard" or "Keep"), by fingerprint; recorded in the change log.
 """

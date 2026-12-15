@@ -27,6 +27,7 @@ from michelito.analysis import (
     receipt_match,
     receipt_store,
     review_marks,
+    vouchers,
 )
 from michelito.analysis import one_off_dismissals as dismissals
 from michelito.analysis import recurring_marks as marks
@@ -88,6 +89,7 @@ def register(
             decisions=live_store.decisions(conn),
             reversals=live_store.reversals(conn),
             receipts=_receipt_proposals(conn, flow),
+            vouchers={mark: tag.mode for mark, tag in vouchers.tags(conn).items()},
             **_installments(conn, flow),
             **_loans(conn, flow),
         )

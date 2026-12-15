@@ -6,7 +6,7 @@ approves it:
 - `import_statement`: a whole statement of an existing account, with its printed totals; it is
   refused unless it squares like a PDF does (the answer says what did not, to read it again);
 - `import_provisional_charges`: loose charges of an existing account (a CSV, a screenshot),
-  pending their statement;
+  to confirm when their statement arrives;
 - `import_cash_entries`: cash entries (paper receipts, cash payments or income).
 
 `runner` turns checked arguments into the call `mcp_routes` makes; names and descriptions are
@@ -150,9 +150,9 @@ DESCRIPTIONS = {
     ),
     PROVISIONAL: (
         "Propose loose charges of one account (from a CSV, a screenshot or a list) that have no "
-        "statement yet. Approved, each one is 'pending statement' and is confirmed when the "
-        "statement arrives. Only charges (money out). Rows that look like transactions already "
-        "stored are flagged as possible duplicates."
+        "statement yet. Approved, each one counts at once as a charge to confirm and is confirmed "
+        "when the statement arrives. Only charges (money out). Rows that look like transactions "
+        "already stored are flagged as possible duplicates."
     ),
     CASH: (
         "Propose cash entries (paper receipts, cash payments, cash received) for the person's "

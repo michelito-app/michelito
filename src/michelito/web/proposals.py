@@ -135,6 +135,20 @@ class SharedItem:
 
 
 @dataclass(frozen=True)
+class VoucherItem:
+    """An item of a `voucher` proposal (schema 41): a transfer voucher the AI read (`plan`, the
+    JSON of `web.voucher_schemas.VoucherBody`; see `web.voucher_proposals`) and, once applied,
+    the voucher it became (`fingerprint`)."""
+
+    id: int
+    reason: str
+    plan: str
+    status: ItemStatus
+    message: str
+    fingerprint: str
+
+
+@dataclass(frozen=True)
 class StatementSummary:
     """The statement of a `statement` proposal, without its rows."""
 
@@ -160,6 +174,7 @@ class Proposal:
     rows: tuple[ImportRow, ...] = ()
     statement: StatementSummary | None = None
     shared: tuple[SharedItem, ...] = ()
+    vouchers: tuple[VoucherItem, ...] = ()
 
 
 def plain(text: str, limit: int) -> str:
@@ -364,6 +379,7 @@ def _build(conn: sqlite3.Connection, found: Sequence[sqlite3.Row]) -> list[Propo
     rows: dict[int, list[ImportRow]] = {i: [] for i in ids}
     statements: dict[int, StatementSummary] = {}
     shared: dict[int, list[SharedItem]] = {i: [] for i in ids}
+    voucher_items: dict[int, list[VoucherItem]] = {i: [] for i in ids}
     if ids:
         marks = ",".join("?" * len(ids))
         for row in conn.execute(
@@ -381,6 +397,21 @@ def _build(conn: sqlite3.Connection, found: Sequence[sqlite3.Row]) -> list[Propo
         ):
             shared[row["proposal_id"]].append(
                 SharedItem(row["id"], row["reason"], row["plan"], row["status"], row["message"])
+            )
+        for row in conn.execute(
+            "SELECT id, proposal_id, reason, plan, status, message, fingerprint "
+            f"FROM ai_voucher_items WHERE proposal_id IN ({marks}) ORDER BY id",
+            ids,
+        ):
+            voucher_items[row["proposal_id"]].append(
+                VoucherItem(
+                    row["id"],
+                    row["reason"],
+                    row["plan"],
+                    row["status"],
+                    row["message"],
+                    row["fingerprint"],
+                )
             )
         for row in conn.execute(
             "SELECT proposal_id, period_start, period_end, currencies, transactions, "
@@ -409,6 +440,7 @@ def _build(conn: sqlite3.Connection, found: Sequence[sqlite3.Row]) -> list[Propo
             tuple(rows[r["id"]]),
             statements.get(r["id"]),
             tuple(shared[r["id"]]),
+            tuple(voucher_items[r["id"]]),
         )
         for r in found
     ]
@@ -474,7 +506,7 @@ def finish(
     made: Mapping[int, str] | None = None,
 ) -> None:
     """Record the answer: the batch's status and each item's (or loose row's) outcome, the
-    rest skipped; `made`: the fingerprint each applied loose row became."""
+    rest skipped; `made`: the fingerprint each applied loose row or voucher became."""
     with conn:
         conn.execute(
             "UPDATE ai_proposals SET status = ?, decided_at = ? WHERE id = ? "
@@ -498,6 +530,19 @@ def finish(
         conn.executemany(
             "UPDATE ai_shared_items SET status = ?, message = ? WHERE id = ? AND proposal_id = ?",
             [(state, message, item, proposal_id) for item, (state, message) in outcomes.items()],
+        )
+        conn.execute(
+            "UPDATE ai_voucher_items SET status = 'skipped' WHERE proposal_id = ? "
+            "AND status = 'open'",
+            (proposal_id,),
+        )
+        conn.executemany(
+            "UPDATE ai_voucher_items SET status = ?, message = ?, fingerprint = ? WHERE id = ? "
+            "AND proposal_id = ?",
+            [
+                (state, message, (made or {}).get(item, ""), item, proposal_id)
+                for item, (state, message) in outcomes.items()
+            ],
         )
         conn.execute(
             "UPDATE ai_import_rows SET status = 'skipped' WHERE proposal_id = ? "

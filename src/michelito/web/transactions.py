@@ -16,6 +16,7 @@ from michelito.analysis.accounts import AccountInfo, account_label
 from michelito.analysis.categories import Kind
 from michelito.analysis.rates import Rate
 from michelito.analysis.spending import Movement
+from michelito.analysis.vouchers import VoucherTag
 from michelito.i18n import t
 from michelito.web.installments import Tag
 from michelito.web.links import RowLinks
@@ -66,6 +67,7 @@ class TxView:
     installment: Tag | None = None  # the installment plan it is part of (`web.installments`)
     loan: LoanTag | None = None  # the loan it pays (`web.loans`)
     tags: tuple[TagChip, ...] = ()  # the tags it is in (`web.tag_view`)
+    voucher: VoucherTag | None = None  # the transfer voucher behind it (`vouchers.tags`)
 
     @property
     def suggested_one_off(self) -> bool:
@@ -172,6 +174,30 @@ def list_transactions(
         )
         for m in selected
     ]
+
+
+def provisional_count(
+    movements: Sequence[Movement], filters: Filters, pairs: Mapping[str, str] | None = None
+) -> int:
+    """The provisional rows of the month (or range) and accounts, ignoring every other filter
+    (the provisional one too): what the "to confirm" filter would show. `pairs` maps each leg of
+    an own transfer to the other one: a pending in leg (a credit) whose out leg is also in scope
+    and pending is one row with it in the list, so it is not counted again. Once its statement
+    confirmed the out leg, the in leg is a row of its own, still to confirm."""
+    in_scope = [
+        m
+        for m in movements
+        if filters.month <= m.month <= filters.last
+        and (filters.account is None or m.account == filters.account)
+        and (filters.accounts is None or m.account in filters.accounts)
+    ]
+    pending = {m.fingerprint for m in in_scope if m.provisional}
+    partners = pairs or {}
+    return sum(
+        1
+        for m in in_scope
+        if m.provisional and not (m.amount < 0 and partners.get(m.fingerprint) in pending)
+    )
 
 
 def _in_shared(row: RowLinks | None, wanted: SharedFilter) -> bool:

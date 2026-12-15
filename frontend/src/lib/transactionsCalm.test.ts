@@ -3,10 +3,12 @@ import { t } from '@/i18n'
 import type { Transactions, Tx } from './api'
 import { formatDop, formatUsd } from './money'
 import { parseFilters, toParams } from './transactions'
+import { foldOwnPairs } from './vouchers'
 import {
   calmDayLabel,
   chipLabel,
   dayTotal,
+  dayTotals,
   headlineTitle,
   inSet,
   quickRows,
@@ -156,5 +158,31 @@ describe('quick chips', () => {
     expect(filters.view).toBe('new')
     expect(toParams(filters).toString()).toBe('month=2026-02&view=new')
     expect(parseFilters(new URLSearchParams('view=other')).view).toBeNull()
+  })
+})
+
+describe('dayTotals', () => {
+  it('a day with an own pair folded into one row keeps the total of both legs', () => {
+    const own = (fingerprint: string, pair: string, cents: number) =>
+      tx({
+        fingerprint,
+        kind: 'transfer',
+        amount_cents: cents,
+        amount_dop_cents: cents,
+        account_label: fingerprint,
+        voucher: {
+          mode: 'own',
+          state: 'open',
+          pair,
+          reference: null,
+          counterparty: '',
+          account_label: fingerprint,
+          other_account_label: pair,
+        },
+      })
+    const listed = [tx({ fingerprint: 'e1', amount_dop_cents: 250_00 }), own('out', 'in', 15_000_00), own('in', 'out', -15_000_00)]
+    expect(foldOwnPairs(listed)).toHaveLength(2)
+    expect(dayTotals(listed).get('2026-02-19')).toEqual({ cents: 250_00, income: false })
+    expect(dayTotals(listed).get('2026-02-19')).toEqual(dayTotal(listed))
   })
 })
