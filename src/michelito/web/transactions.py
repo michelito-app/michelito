@@ -113,14 +113,18 @@ def list_transactions(
     dismissed: Collection[str] = (),
     known: catalog.Catalog | None = None,
     link_rows: Callable[[Collection[str]], Mapping[str, RowLinks]] | None = None,
+    names: Mapping[str, str] | None = None,
 ) -> list[TxView]:
     """The transactions of the month (or range), newest first (load order within a day).
 
     `suggested`: reasons of the rows suggested as one-off, by fingerprint; `dismissed`:
     fingerprints whose suggestion the user dismissed; `known`, the catalog (for each
-    category's id); `link_rows`, the link data of some fingerprints (`web.links.row_links`).
+    category's id); `link_rows`, the link data of some fingerprints (`web.links.row_links`);
+    `names`, one more text the search looks at, by fingerprint (a confirmed transfer voucher's
+    person, whose row shows the statement's text).
     """
     reasons = suggested or {}
+    also = names or {}
     labels = {info.key: info.label for info in accounts}
     cards = {info.key for info in accounts if info.kind == CARD_KIND}
     needle = _fold(filters.q or "").strip()
@@ -137,7 +141,7 @@ def list_transactions(
         and (filters.accounts is None or m.account in filters.accounts)
         and _in_category(m, filters.category_ref, category)
         and _of_kind(m, filters.kind)
-        and (not needle or _matches(m, needle))
+        and (not needle or _matches(m, needle, also.get(m.fingerprint, "")))
         and (not filters.provisional or m.provisional)
     ]
     selected.sort(key=lambda m: m.day, reverse=True)  # stable: keeps the load order
@@ -208,9 +212,11 @@ def _in_shared(row: RowLinks | None, wanted: SharedFilter) -> bool:
     return wanted == "shared" or found.entry.pending > 0
 
 
-def _matches(item: Movement, needle: str) -> bool:
-    """The search looks at the merchant, the description and the note."""
-    return any(needle in _fold(text) for text in (item.merchant, item.description, item.note))
+def _matches(item: Movement, needle: str, name: str = "") -> bool:
+    """The search looks at the merchant, the description, the note and `name` (a voucher's
+    person)."""
+    texts = (item.merchant, item.description, item.note, name)
+    return any(needle in _fold(text) for text in texts)
 
 
 def _in_category(item: Movement, ref: str | None, name: str | None) -> bool:

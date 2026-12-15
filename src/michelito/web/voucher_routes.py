@@ -195,8 +195,11 @@ def register(
                     ) as entry,
                 ):
                     made = vouchers.unconfirm(conn, fingerprint, now)
+                    # Another stored row may be it: taken in the same entry, so the undo
+                    # puts the voucher back on the row it had.
+                    live_match.confirm_voucher(conn, fingerprint, now)
                     _name(conn, entry, fingerprint)
-                with conn:  # another stored row may be it (`vouchers.unconfirm`)
+                with conn:
                     live_match.reconcile(conn, now)
             except (vouchers.Conflict, vouchers.Unknown) as error:
                 raise _refusal(error) from None

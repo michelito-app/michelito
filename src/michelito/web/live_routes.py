@@ -7,7 +7,8 @@ the review item as reviewed, `null` forgets the decision. Each one is a change-l
 can be undone from the log. A provisional in a link (a shared group's entry, an exchange, an
 investment...) cannot be discarded: 409 until it is taken out of it. A transfer voucher's own
 payment in a group is no such link: discarding the voucher removes that payment too (logged in
-the same entry, so the undo brings both back), as deleting it does.
+the same entry, so the undo brings both back), as deleting it does; clearing the Discard or
+turning it into Keep brings it back (`vouchers.restore_payment`).
 """
 
 from __future__ import annotations
@@ -91,5 +92,7 @@ def register(app: FastAPI, connection: Connection, load_flow: LoadFlow) -> None:
             ):
                 if discard and voucher:
                     vouchers.drop_payment(conn, fingerprint)
+                elif voucher and before == "discard":
+                    vouchers.restore_payment(conn, fingerprint)
                 live_store.decide(conn, fingerprint, body.decision, changelog.now().isoformat())
         return DecisionOut(fingerprint=fingerprint, decision=body.decision)

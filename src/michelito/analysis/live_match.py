@@ -393,12 +393,11 @@ def stored_match(conn: sqlite3.Connection, open_: Open) -> str | None:
     return None if found is None else found.fingerprint
 
 
-def _confirm(
-    conn: sqlite3.Connection, visible: set[int], new_statements: frozenset[int], now: str
-) -> int:
-    opens = [_open(row) for row in conn.execute(_OPENS)]
-    if not opens:
-        return 0
+def _found(
+    conn: sqlite3.Connection, opens: list[Open], new_statements: frozenset[int]
+) -> dict[int, Candidate]:
+    """Each open's row (by alert id): card alerts and the other provisionals first, then the
+    vouchers (see the module)."""
     candidates = _candidates(conn)
     # Card alerts (and other provisionals) first, over every unclaimed row; vouchers then, only
     # over the still unclaimed rows of the statements stored after each one (`match`).
@@ -411,7 +410,35 @@ def _confirm(
         if row.fingerprint not in used
         and (row.statement_id in new_statements or row.fingerprint not in kept)
     ]
-    found |= match((o for o in opens if o.voucher), left)
+    return found | match((o for o in opens if o.voucher), left)
+
+
+def confirm_voucher(conn: sqlite3.Connection, mark: str, now: str) -> bool:
+    """Step 4 for that one provisional voucher alone, in the caller's transaction (and its
+    `changelog.track`, so an undo of "not this transaction" also undoes the row it took
+    next): whether a row confirmed it. The other provisionals wait for `reconcile`."""
+    alert_id = live_store.alert_id(mark)
+    opens = [_open(row) for row in conn.execute(_OPENS)]
+    if alert_id is None or not any(o.id == alert_id and o.voucher for o in opens):
+        return False
+    row = _found(conn, opens, frozenset()).get(alert_id)
+    if row is None:
+        return False
+    conn.execute(
+        "UPDATE alerts SET status = 'confirmed', statement_fingerprint = ?, keeps_identity = 1, "
+        "updated_at = ? WHERE id = ?",
+        (row.fingerprint, now, alert_id),
+    )
+    return True
+
+
+def _confirm(
+    conn: sqlite3.Connection, visible: set[int], new_statements: frozenset[int], now: str
+) -> int:
+    opens = [_open(row) for row in conn.execute(_OPENS)]
+    if not opens:
+        return 0
+    found = _found(conn, opens, new_statements)
     decisions = live_store.decisions(conn)
     merchants = {alert.id: alert.merchant for alert in opens}
     voucher_ids = {alert.id for alert in opens if alert.voucher}

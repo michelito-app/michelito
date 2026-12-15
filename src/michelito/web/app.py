@@ -537,6 +537,11 @@ def create_app(
             dismissals.load(conn),
             known,
             lambda fingerprints: links_view.row_links(ctx, fingerprints),
+            {
+                mark: tag.counterparty
+                for mark, tag in vouchers.tags(conn).items()
+                if tag.counterparty
+            },
         )
         # Laid over the rows, never part of a movement: what entered because the person
         # approved it (hosted email forwarding) and the merchant receipts linked to each one.

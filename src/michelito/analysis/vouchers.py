@@ -49,6 +49,7 @@ from michelito.analysis import (
     accounts,
     catalog,
     categories,
+    changelog,
     corrections,
     ledger,
     ledger_store,
@@ -693,6 +694,80 @@ def drop_payment(conn: sqlite3.Connection, mark: str) -> None:
     payment = _payment_id(conn, mark)
     if payment is not None:
         ledger_store.delete_payment(conn, payment)
+
+
+def restore_payment(conn: sqlite3.Connection, mark: str) -> None:
+    """Clearing the voucher's Discard (or turning it into Keep) brings back the person's payment
+    in a group that Discard took away (inside the caller's `changelog.track`, so undoing that
+    change takes it away again), as undoing the Discard does: in the group and with the person
+    the Discard took it from, with the voucher's amount and day as they are now. Not when the
+    group is gone or the person is no longer in it, nor when the group already has a payment
+    with that person of the same amount and day (the user entered it by hand meanwhile)."""
+    found = find(conn, mark)
+    if found is None or _payment_id(conn, mark) is not None:
+        return
+    done = changelog.undone(conn)
+    discard = next(
+        (
+            entry
+            for entry in changelog.load(conn, mark, "provisional")
+            if entry.id not in done and entry.undoes is None
+        ),
+        None,
+    )
+    gone = (
+        None
+        if discard is None
+        else next(
+            (
+                c.before
+                for c in discard.changes
+                if c.table == "ledger_payments" and c.after is None and c.before is not None
+            ),
+            None,
+        )
+    )
+    if gone is None:
+        return
+    group_id = int(gone["group_id"])
+    me = ledger_store.ensure_me(conn)
+    received = found.direction == "in"
+    person = gone["from_contact"] if received else gone["to_contact"]
+    if person is None or not _member(conn, group_id, int(person)):
+        return
+    clash = conn.execute(
+        "SELECT 1 FROM ledger_payments WHERE group_id = ? AND from_contact = ? AND to_contact = ? "
+        "AND amount_cents = ? AND currency = ? AND day = ?",
+        (
+            group_id,
+            person if received else me,
+            me if received else person,
+            found.amount_cents,
+            found.currency,
+            found.day.isoformat(),
+        ),
+    ).fetchone()
+    if clash is not None:
+        return
+    ledger_store.add_payment(
+        conn,
+        group_id,
+        from_contact=int(person) if received else me,
+        to_contact=me if received else int(person),
+        amount=Decimal(found.amount_cents).scaleb(-2),
+        currency=found.currency,
+        day=found.day,
+        fingerprint=mark,
+    )
+
+
+def _member(conn: sqlite3.Connection, group_id: int, contact_id: int) -> bool:
+    """The person is still in the group (and the group still exists)."""
+    row = conn.execute(
+        "SELECT 1 FROM ledger_members WHERE group_id = ? AND contact_id = ?",
+        (group_id, contact_id),
+    ).fetchone()
+    return row is not None
 
 
 def statements_removed(conn: sqlite3.Connection) -> None:

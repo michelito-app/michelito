@@ -838,3 +838,102 @@ def test_unconfirmed_voucher_review_item_has_its_mode(client: TestClient, path: 
 
 def test_the_pending_label_is_to_confirm() -> None:
     assert t("web.provisional.pending") == "por confirmar"  # spanish-ui
+
+
+def test_undo_of_unconfirm_after_another_row_confirmed_it(client: TestClient, path: Path) -> None:
+    mark = _made(client)
+    _march_statement(
+        path,
+        ("2026-03-04", "TRANSF DE ANA FICTICIA", "2500.00", "credit"),
+        ("2026-03-07", "TRANSF DE ANA FICTICIA", "2500.00", "credit"),
+    )
+    first = _statement_row(path, mark)
+    assert client.post(f"/api/vouchers/{mark}/unconfirm", headers=WRITE).status_code == 200
+    assert _statement_row(path, mark) not in (None, first)
+    entry = next(e for e in _entries(client, mark) if e["kind"] == "voucher_unconfirm")
+    response = client.post(f"/api/log/{entry['id']}/undo", headers=WRITE)
+    assert response.status_code in (200, 201), response.text
+    assert _status(path, mark) == "confirmed"
+    assert _statement_row(path, mark) == first
+    rows = _rows(client)
+    assert first not in rows and not rows[mark]["provisional"]
+
+
+@pytest.mark.parametrize("decision", [None, "keep"])
+def test_clearing_a_discard_brings_the_payment_back(
+    client: TestClient, path: Path, decision: str | None
+) -> None:
+    group, ana = _group(path)
+    mark = _made(client, amount_cents=100000, contact_id=ana, group_id=group)
+    discard = {"decision": "discard"}
+    assert client.put(f"/api/provisional/{mark}", json=discard, headers=WRITE).status_code == 200
+    assert _payments(path, mark) == []
+    response = client.put(f"/api/provisional/{mark}", json={"decision": decision}, headers=WRITE)
+    assert response.status_code == 200, response.text
+    assert mark in _rows(client)
+    assert _payments(path, mark) == [(100000, "2026-03-04")]
+    assert _owed(path, group, ana) == Decimal("500.00")
+    # Undoing that change takes the payment away again, as the discard had left it.
+    entry = _entries(client, mark)[0]
+    assert client.post(f"/api/log/{entry['id']}/undo", headers=WRITE).status_code in (200, 201)
+    assert _payments(path, mark) == []
+    assert _owed(path, group, ana) == Decimal("1500.00")
+
+
+def test_search_finds_a_confirmed_voucher_by_its_person(client: TestClient, path: Path) -> None:
+    mark = _made(client, counterparty="Prima Lucia")
+    _march_statement(path, ("2026-03-05", "TRANSF DE ANA FICTICIA", "2500.00", "credit"))
+    assert _status(path, mark) == "confirmed"
+    accented = "lucía"  # spanish-data
+    response = client.get("/api/transactions", params={"month": MARCH, "q": accented})
+    assert [r["fingerprint"] for r in response.json()["items"]] == [mark]
+
+
+def test_clearing_a_discard_follows_the_voucher_and_never_doubles(
+    client: TestClient, path: Path
+) -> None:
+    group, ana = _group(path)
+    mark = _made(client, amount_cents=100000, contact_id=ana, group_id=group)
+    discard = {"decision": "discard"}
+    assert client.put(f"/api/provisional/{mark}", json=discard, headers=WRITE).status_code == 200
+    edit = {"amount_cents": 120000, "day": "2026-03-05"}
+    assert client.put(f"/api/vouchers/{mark}", json=edit, headers=WRITE).status_code == 200
+    clear = {"decision": None}
+    assert client.put(f"/api/provisional/{mark}", json=clear, headers=WRITE).status_code == 200
+    assert _payments(path, mark) == [(120000, "2026-03-05")]
+    # Discarded again, and the same payment entered by hand in the group: no second one.
+    assert client.put(f"/api/provisional/{mark}", json=discard, headers=WRITE).status_code == 200
+    with closing(db.connect(path)) as conn, conn:
+        me = ledger_store.ensure_me(conn)
+        ledger_store.add_payment(
+            conn,
+            group,
+            from_contact=ana,
+            to_contact=me,
+            amount=Decimal("1200.00"),
+            currency="DOP",
+            day=date(2026, 3, 5),
+        )
+    assert client.put(f"/api/provisional/{mark}", json=clear, headers=WRITE).status_code == 200
+    assert _payments(path, mark) == []
+    assert _owed(path, group, ana) == Decimal("300.00")
+
+
+def test_undo_of_unconfirm_after_another_voucher_took_its_row(
+    client: TestClient, path: Path
+) -> None:
+    first = _made(client)
+    _march_statement(path, ("2026-03-05", "TRANSF DE ANA FICTICIA", "2500.00", "credit"))
+    row = _statement_row(path, first)
+    assert row is not None
+    second = _made(client, reference="TRF-TWIN", day="2026-03-05")
+    with closing(db.connect(path)) as conn, conn:  # it may look at March's statement too
+        conn.execute("UPDATE alerts SET after_statement = 0 WHERE id = ?", (int(second[6:]),))
+    assert _status(path, second) == "provisional"
+    assert client.post(f"/api/vouchers/{first}/unconfirm", headers=WRITE).status_code == 200
+    assert _statement_row(path, second) == row  # the reconcile after it handed the row over
+    entry = next(e for e in _entries(client, first) if e["kind"] == "voucher_unconfirm")
+    response = client.post(f"/api/log/{entry['id']}/undo", headers=WRITE)
+    assert response.status_code == 409  # the row is the other voucher's now: never two on it
+    assert _status(path, first) == "provisional"
+    assert _statement_row(path, second) == row
