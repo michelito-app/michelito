@@ -9,7 +9,7 @@ import { LoadError } from '@/components/LoadError'
 import { AddSheet } from '@/components/add/AddSheet'
 import { AddButton } from '@/components/calm/AddButton'
 import { HeaderControls } from '@/components/calm/HeaderControls'
-import { MonthChip } from '@/components/calm/MonthChip'
+import { MonthSteps } from '@/components/calm/MonthSteps'
 import { BUTTON_PRIMARY, BUTTON_QUIET, CARD, FOCUS, NOTE } from '@/components/calm/styles'
 import { Filters, ProvisionalToggle } from '@/components/transactions/Filters'
 import { HistoryTotals } from '@/components/transactions/HistoryTotals'
@@ -278,12 +278,13 @@ export function TransactionsPage() {
     <>
       <HeaderControls>
         {!history && (
-          <MonthChip
+          <MonthSteps
             month={month}
             label={chipLabel(month, quick.today)}
             months={months.data}
             neighbors={neighbors(months.data, month)}
             onNavigate={goTo}
+            alignEnd
           />
         )}
         <AddButton label={t('vouchers.add.label')} onClick={() => setAdding(true)} />

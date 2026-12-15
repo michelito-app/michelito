@@ -66,6 +66,46 @@ test('transactions: the month chip changes the month and keeps the search and th
   await expect(page.getByRole('search').getByLabel(t('transactions.filters.kind'))).toHaveValue('income')
 })
 
+test('transactions: the header arrows step between months, keep the filters and stop at the ends', async ({
+  page,
+}) => {
+  await page.goto('/transactions?month=2026-01&q=DEPOSITO&kind=income')
+  await expect(page.getByRole('heading', { level: 1, name: txHeadline('2026-01') })).toBeVisible()
+  const header = page.locator('[data-app-header]')
+  const older = header.getByRole('button', { name: t('months.steps.older') })
+  const newer = header.getByRole('button', { name: t('months.steps.newer') })
+
+  await older.click()
+  await expect(page.getByRole('heading', { level: 1, name: txHeadline('2025-12') })).toBeVisible()
+  await expect(monthChip(page, '2025-12')).toBeVisible()
+  const url = new URL(page.url())
+  expect(url.searchParams.get('month')).toBe('2025-12')
+  expect(url.searchParams.get('q')).toBe('DEPOSITO')
+  expect(url.searchParams.get('kind')).toBe('income')
+  await expect(older).toBeDisabled() // December 2025 is the oldest month with data
+
+  await newer.click()
+  await expect(monthChip(page, '2026-01')).toBeVisible()
+  await newer.click()
+  await expect(page.getByRole('heading', { level: 1, name: txHeadline('2026-02') })).toBeVisible()
+  await expect(newer).toBeDisabled()
+  expect(new URL(page.url()).searchParams.get('q')).toBe('DEPOSITO')
+})
+
+test('transactions: the grid opens under the header month from its right edge, inside the window', async ({
+  page,
+}) => {
+  await page.goto('/transactions?month=2026-01')
+  await monthChip(page, '2026-01').click()
+  // Measured once its zoom-in has finished.
+  await grid(page).evaluate((el) => Promise.all(el.getAnimations().map((animation) => animation.finished)))
+  const box = (await grid(page).boundingBox())!
+  const anchor = (await page.locator('[data-app-header] [data-month-chip]').boundingBox())!
+  expect(box.x).toBeGreaterThanOrEqual(0)
+  expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+  expect(Math.abs(box.x + box.width - (anchor.x + anchor.width))).toBeLessThanOrEqual(1)
+})
+
 test('transactions: «Back to …» returns to the default (current) month and keeps the search', async ({
   page,
 }) => {
@@ -210,6 +250,28 @@ test('Budget and Reports receive the month too and pass it on', async ({ page })
   ).toBeVisible()
   await expect(nav(page).getByRole('link', { name: t('shell.nav.summary') })).toHaveAttribute('href', '/?month=2026-01')
 })
+
+for (const route of ['/reports', '/budget']) {
+  test(`${route}: arrows beside the month show that it moves and step between months`, async ({ page }) => {
+    await page.goto(`${route}?month=2026-01`)
+    const monthButton = (month: string) =>
+      page.getByRole('button', { name: t('months.chipLabel', { month: monthTitle(month) }) })
+    const older = page.getByRole('button', { name: t('months.steps.older') })
+    const newer = page.getByRole('button', { name: t('months.steps.newer') })
+    await expect(monthButton('2026-01')).toBeVisible()
+    for (const button of [older, newer]) {
+      expect((await button.boundingBox())!.width).toBeGreaterThanOrEqual(44)
+    }
+
+    await older.click()
+    await expect(page).toHaveURL(new RegExp(`${route}\\?month=2025-12$`))
+    await expect(monthButton('2025-12')).toBeVisible()
+    await expect(older).toBeDisabled() // December 2025 is the oldest month with data
+    await newer.click()
+    await expect(monthButton('2026-01')).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  })
+}
 
 test('at 390 px: no sideways scroll and the grid as a bottom sheet', async ({
   page,

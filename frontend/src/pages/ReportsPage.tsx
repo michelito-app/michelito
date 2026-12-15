@@ -1,7 +1,7 @@
 import { useCallback } from 'react'
 import { useSearchParams } from 'react-router'
 import { HeaderControls } from '@/components/calm/HeaderControls'
-import { MonthChip } from '@/components/calm/MonthChip'
+import { MonthSteps } from '@/components/calm/MonthSteps'
 import { AccountPicker } from '@/components/filters/AccountPicker'
 import { LoadError } from '@/components/LoadError'
 import { BreakdownTab } from '@/components/reports/BreakdownTab'
@@ -37,8 +37,8 @@ const FILTER_CHIP =
 
 /** Reports, one question per tab: «Compare» (what changed in the month's spending against a
  * reference), «Trends» (the last months and the months table), «Breakdown» (the month in detail)
- * and «Net worth». The header holds the account filter; the month tabs show their month chip
- * over the sentence, and a sideways swipe moves between months. The tab, the month, the
+ * and «Net worth». The header holds the account filter; the month tabs show their month steps
+ * (‹ month ›) over the sentence, and a sideways swipe moves between months. The tab, the month, the
  * reference, the chart's span and the table's range live in the URL (`tab`, `month`, `vs`,
  * `span`, `view`, `from`, `to`). */
 export function ReportsPage() {
@@ -101,7 +101,7 @@ export function ReportsPage() {
       ) : (
         <>
           <div className="-mb-2 flex min-w-0 items-center">
-            <MonthChip
+            <MonthSteps
               month={month}
               label={option.label}
               months={months.data}

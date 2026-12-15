@@ -36,6 +36,9 @@ interface MonthPickerProps {
    * with the grid opening under it from the right. `steps`: the same, plain, between the
    * Summary's month arrows (the pill around them is theirs), the grid opening from the left. */
   variant?: 'title' | 'chip' | 'steps'
+  /** From `sm` up, open the grid from the right edge (for a control at the right of its row).
+   * By default only the `chip` does. */
+  alignEnd?: boolean
 }
 
 const KEY_STEPS: Record<string, number> = {
@@ -95,6 +98,7 @@ export function MonthPicker({
   title,
   heading: Heading = 'h1',
   variant = 'title',
+  alignEnd = variant === 'chip',
 }: MonthPickerProps) {
   const [open, setOpen] = useState(false)
   const [year, setYear] = useState(() => yearOf(month))
@@ -182,7 +186,7 @@ export function MonthPicker({
           month={month}
           year={year}
           options={options}
-          alignEnd={variant === 'chip'}
+          alignEnd={alignEnd}
           onYear={setYear}
           onPick={(target) => {
             close(true)

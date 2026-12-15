@@ -15,6 +15,9 @@ interface MonthStepsProps {
   months: readonly MonthOption[]
   neighbors: Neighbors
   onNavigate: (month: string) => void
+  /** From `sm` up, the month grid opens from the right (for the steps at the right of a row, as
+   * in the shell's header); by default from the left, as on the Summary. */
+  alignEnd?: boolean
 }
 
 const ARROW = cn(
@@ -25,7 +28,7 @@ const ARROW = cn(
 /** «‹ Marzo ›»: the month between a step back and a step forward (each 44 px, named for screen
  * readers, disabled with no month that way), the name opening the month grid to jump far. A
  * sideways swipe on the page still moves to the neighbour months. */
-export function MonthSteps({ month, label, months, neighbors, onNavigate }: MonthStepsProps) {
+export function MonthSteps({ month, label, months, neighbors, onNavigate, alignEnd = false }: MonthStepsProps) {
   useMonthSwipeTarget(neighbors, onNavigate)
   const { older, newer } = neighbors
   return (
@@ -41,7 +44,7 @@ export function MonthSteps({ month, label, months, neighbors, onNavigate }: Mont
         <ChevronLeft size={17} strokeWidth={2.4} aria-hidden="true" />
       </button>
       <div data-month-chip="" className="min-w-0">
-        <MonthPicker month={month} label={label} options={months} onNavigate={onNavigate} variant="steps" />
+        <MonthPicker month={month} label={label} options={months} onNavigate={onNavigate} variant="steps" alignEnd={alignEnd} />
       </div>
       <button
         type="button"

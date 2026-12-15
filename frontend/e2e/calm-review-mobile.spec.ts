@@ -2,7 +2,7 @@ import { expect, test } from './fixtures'
 import { swipe } from './swipe'
 
 // Review follows the month like the other screens: a sideways swipe moves to the neighbour
-// month and the header's month chip shows it (src/lib/monthSwipe, components/calm/MonthChip).
+// month and the header's month chip shows it (src/lib/monthSwipe, components/calm/MonthSteps).
 
 
 test('swiping Review moves to the previous month and the month chip shows it', async ({ page }) => {

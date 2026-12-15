@@ -1,5 +1,5 @@
 // The calm Transactions screen on a phone (projects `mobile`, `iphone` and `mobile-360`): the
-// sentence on top, the header's month chip and «+», the quick chips, one card per day and the
+// sentence on top, the header's month steps (‹ chip ›) and «+», the quick chips, one card per day and the
 // month swipe. Made-up data from tests/e2e_server.py (today 2026-02-20, a visit on record with
 // three new expenses since). Read-only: «New» would mark them as seen, so that request is answered
 // here without reaching the server.
@@ -178,6 +178,35 @@ test('the month chip opens the grid as a bottom sheet and changes the month', as
   await expect(monthChip(page, JANUARY)).toBeVisible()
 })
 
+
+test('the header arrows show that the month moves and step to the neighbour month', async ({ page }) => {
+  await page.goto(`/transactions?month=${MONTH}&q=FICTICIO`)
+  const header = page.locator('[data-app-header]')
+  const older = header.getByRole('button', { name: t('months.steps.older') })
+  const newer = header.getByRole('button', { name: t('months.steps.newer') })
+  await expect(older).toBeVisible()
+  await expect(newer).toBeDisabled() // February is the newest month with data
+  // The steps, the chip and «+» fit in the header without sideways scroll.
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  for (const button of [older, newer]) {
+    const box = await button.boundingBox()
+    expect(box!.width).toBeGreaterThanOrEqual(44)
+  }
+
+  await older.click()
+  await expect(page).toHaveURL(/month=2026-01/)
+  await expect(page).toHaveURL(/q=FICTICIO/)
+  await expect(monthChip(page, JANUARY)).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1 })).toContainText(JANUARY)
+  await newer.click()
+  await expect(monthChip(page, FEBRUARY)).toBeVisible()
+
+  // The longest names, with the year, fit whole: on a phone the header keeps only the logo's mark.
+  await page.goto('/transactions?month=2025-12')
+  const name = page.locator('[data-app-header] [data-month-chip] button span').first()
+  await expect(name).toHaveText(/2025/)
+  expect(await name.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true)
+})
 
 test('a sideways swipe on the list moves to the neighbour month and the chip follows', async ({ page }) => {
   await page.goto(`/transactions?month=${MONTH}`)

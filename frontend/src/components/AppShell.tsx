@@ -216,7 +216,14 @@ function Logo({ name, compact = false }: { name: string; compact?: boolean }) {
         />
         <circle cx="20" cy="9" r="2.6" fill="var(--logo-plate)" stroke="var(--logo-ring)" strokeWidth="1.6" />
       </svg>
-      <span className="font-wordmark text-[20px] leading-none font-extrabold tracking-[0.04em] text-ink uppercase">
+      <span
+        className={cn(
+          'font-wordmark text-[20px] leading-none font-extrabold tracking-[0.04em] text-ink uppercase',
+          // On a phone, a header that carries the month steps (‹ month ›) keeps only the mark, so
+          // the month's name fits; the name stays for screen readers.
+          compact && 'max-sm:group-has-[[data-month-steps]]/header:sr-only',
+        )}
+      >
         {name}
       </span>
     </div>
@@ -347,7 +354,7 @@ export function AppShell() {
             and, at the right, the controls the screen puts there (`HeaderControls`). */}
         <div
           data-app-header=""
-          className="-mb-2 flex min-h-11 items-center justify-between gap-2 md:has-[>[data-header-controls]:empty]:hidden"
+          className="group/header -mb-2 flex min-h-11 items-center justify-between gap-2 md:has-[>[data-header-controls]:empty]:hidden"
         >
           <div data-testid="phone-wordmark" className="min-w-0 md:hidden">
             <Logo name={productName(mode)} compact />

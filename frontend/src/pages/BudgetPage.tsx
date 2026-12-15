@@ -3,7 +3,7 @@ import { BudgetHeadline, InactiveHeadline } from '@/components/budget/BudgetHead
 import { CategoryBudget } from '@/components/budget/CategoryBudget'
 import { ReservesSection } from '@/components/budget/ReservesSection'
 import { HeaderControls } from '@/components/calm/HeaderControls'
-import { MonthChip } from '@/components/calm/MonthChip'
+import { MonthSteps } from '@/components/calm/MonthSteps'
 import { AccountPicker } from '@/components/filters/AccountPicker'
 import { LoadError } from '@/components/LoadError'
 import { HostedEmpty } from '@/components/onboarding/HostedEmpty'
@@ -20,7 +20,7 @@ import { useCategories, useMonths } from '@/lib/queries'
 import { useAccountSelection } from '@/lib/useAccountSelection'
 import { cn } from '@/lib/utils'
 
-/** Budget screen: the month (`?month=`, the header's month chip, which also takes the sideways
+/** Budget screen: the month (`?month=`, the header's month steps ‹ month ›, which also take the sideways
  * swipe) and the chosen accounts. A sentence on how the whole budget goes, then the categories
  * (caps and spending) and the reserves. */
 export function BudgetPage() {
@@ -53,12 +53,13 @@ export function BudgetPage() {
   return (
     <>
       <HeaderControls>
-        <MonthChip
+        <MonthSteps
           month={month}
           label={option.label}
           months={months.data}
           neighbors={neighbors(months.data, month)}
           onNavigate={goTo}
+          alignEnd
         />
       </HeaderControls>
       <div
