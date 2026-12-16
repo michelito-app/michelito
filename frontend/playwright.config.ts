@@ -35,7 +35,8 @@ const VOUCHER_SPECS = /vouchers\.spec\.ts$/
 const CALM_SPECS = /calm-[a-z-]+\.spec\.ts$/
 // Live sync (provisional transactions from bank alerts): its own server, with made-up
 // provisionals and a test-only route (tests/e2e_live.py), so the other specs' figures stay the
-// same. Desktop and phone; ports from 8640 (8598-8600 and 8636 are taken).
+// same. Desktop, phone and WebKit at an iPhone's size; ports from 8640 (8598-8600 and 8636 are
+// taken).
 const LIVE_PORT = Number(process.env.E2E_LIVE_PORT ?? 8640)
 const LIVE_SPECS = /live\.spec\.ts$/
 // Merchant receipts (made-up Amazon charges and the emails about them, tests/e2e_receipts.py):
@@ -72,6 +73,7 @@ const MOBILE_PORT = PORT + SIBLING_STRIDE
 const IPHONE_PORT = PORT + 2 * SIBLING_STRIDE
 const MOBILE_360_PORT = PORT + 3 * SIBLING_STRIDE
 const LIVE_MOBILE_PORT = LIVE_PORT + SIBLING_STRIDE
+const LIVE_IPHONE_PORT = LIVE_PORT + 2 * SIBLING_STRIDE
 const RECEIPTS_MOBILE_PORT = RECEIPTS_PORT + SIBLING_STRIDE
 const RECEIPTS_IPHONE_PORT = RECEIPTS_PORT + 2 * SIBLING_STRIDE
 const INSTALLMENTS_IPHONE_PORT = INSTALLMENTS_PORT + SIBLING_STRIDE
@@ -91,6 +93,7 @@ const PORTS = [
   ...HOSTED_PORTS.map(hostedDemoPort),
   LIVE_PORT,
   LIVE_MOBILE_PORT,
+  LIVE_IPHONE_PORT,
   RECEIPTS_PORT,
   RECEIPTS_MOBILE_PORT,
   RECEIPTS_IPHONE_PORT,
@@ -241,6 +244,12 @@ export default defineConfig<Options>({
       testMatch: LIVE_SPECS,
     },
     {
+      name: 'live-iphone',
+      workers: 1,
+      use: { ...devices['iPhone 15'], ...onServer(LIVE_IPHONE_PORT) },
+      testMatch: LIVE_SPECS,
+    },
+    {
       name: 'receipts',
       workers: 1,
       use: { ...devices['Desktop Chrome'], ...onServer(RECEIPTS_PORT) },
@@ -291,6 +300,7 @@ export default defineConfig<Options>({
     e2eServer(HOUSEHOLD_PORT, 'household'),
     e2eServer(LIVE_PORT, 'live'),
     e2eServer(LIVE_MOBILE_PORT, 'live'),
+    e2eServer(LIVE_IPHONE_PORT, 'live'),
     e2eServer(RECEIPTS_PORT, 'receipts'),
     e2eServer(RECEIPTS_MOBILE_PORT, 'receipts'),
     e2eServer(RECEIPTS_IPHONE_PORT, 'receipts'),

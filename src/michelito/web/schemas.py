@@ -30,7 +30,7 @@ from michelito.web.installments import Tag
 from michelito.web.loans import Tag as LoanTag
 from michelito.web.receipts import ReceiptView
 from michelito.web.recurring_schemas import GroupKey
-from michelito.web.transactions import TxView
+from michelito.web.transactions import NearAlert, TxView
 
 _RATE_QUANTUM = Decimal("0.0001")
 
@@ -562,6 +562,27 @@ class ReceiptOut(BaseModel):
         )
 
 
+class NearAlertOut(BaseModel):
+    """The unconfirmed provisional a statement row shadows: the row counts in its place until
+    the person says whether it is that one ("is it your alert of …?")."""
+
+    fingerprint: str
+    day: str
+    merchant: str
+    amount_cents: int
+    currency: str
+
+    @classmethod
+    def of(cls, v: NearAlert) -> NearAlertOut:
+        return cls(
+            fingerprint=v.fingerprint,
+            day=v.day.isoformat(),
+            merchant=v.merchant,
+            amount_cents=v.amount_cents,
+            currency=v.currency,
+        )
+
+
 class TxOut(BaseModel):
     fingerprint: str
     day: str
@@ -635,6 +656,7 @@ class TxOut(BaseModel):
     loan: LoanTagOut | None = None  # the loan it pays ("loan · Car")
     tags: list[TagChipModel] = Field(default_factory=list)  # the tags it is in
     voucher: VoucherTagOut | None = None  # the transfer voucher behind it
+    near_alert: NearAlertOut | None = None  # the unconfirmed provisional this row shadows
 
     @classmethod
     def of(cls, v: TxView) -> TxOut:
@@ -642,6 +664,7 @@ class TxOut(BaseModel):
         return cls(
             fingerprint=v.fingerprint,
             voucher=None if v.voucher is None else VoucherTagOut.of(v.voucher),
+            near_alert=None if v.near_alert is None else NearAlertOut.of(v.near_alert),
             receipts=[ReceiptOut.of(r) for r in v.receipts],
             installment=None if v.installment is None else InstallmentTagOut.of(v.installment),
             loan=None if v.loan is None else LoanTagOut.of(v.loan),

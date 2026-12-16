@@ -17,6 +17,7 @@ import {
   exchangeHint,
   itemHref,
   itemKey,
+  markChangesTotals,
   itemTitle,
   KIND_LABELS,
   mainAmountText,
@@ -254,5 +255,18 @@ describe('an unconfirmed voucher', () => {
   it('a card provisional keeps the merchant', () => {
     expect(itemTitle({ ...unconfirmed, voucher_mode: null })).toBe('Fake Person')
     expect(itemTitle(TRANSFER)).toBe('Transferencia a Persona') // spanish-data
+  })
+})
+
+describe('what a review mark changes', () => {
+  it('changes the totals for a provisional kept or un-kept (it may count again)', () => {
+    expect(markChangesTotals('unconfirmed')).toBe(true)
+    expect(markChangesTotals('reversal')).toBe(true)
+  })
+
+  it('changes only the review lists and the marks for the other kinds', () => {
+    for (const kind of ['one_off', 'duplicate', 'price_up', 'possible_rule', 'unusual_income'] as const) {
+      expect(markChangesTotals(kind)).toBe(false)
+    }
   })
 })

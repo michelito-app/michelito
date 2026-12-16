@@ -79,6 +79,12 @@ ORDER BY t.transacted_on, s.period_end, s.currency, t.sequence
 """
 _CARD_TRANSACTIONS = _TRANSACTIONS.format(kinds="= 'credit_card'")
 _BANK_TRANSACTIONS = _TRANSACTIONS.format(kinds="IN ('savings', 'checking')")
+# One account's rows between two dates (`window_fingerprints`). Fingerprints count identical rows
+# of the same account and day, so a date-bounded read gives the same ones as reading them all.
+_WINDOW_TRANSACTIONS = _TRANSACTIONS.format(
+    kinds="IN ('credit_card', 'savings', 'checking') AND a.key = ? "
+    "AND t.transacted_on BETWEEN ? AND ?"
+)
 
 # A statement row, or the dict that stands for a provisional one (`_provisional`).
 RowLike = Mapping[str, Any] | sqlite3.Row
@@ -232,7 +238,12 @@ def load_all(
         # A statement row that confirmed a provisional keeps the provisional's identity.
         movements.append(_movement(row, learned, fixes, live.aliases.get(mark, mark)))
         seen[identity] += 1
-    movements.extend(_provisional(item, learned, fixes) for item in live.provisionals)
+    hidden = _shadowed(conn) if live.provisionals else {}
+    movements.extend(
+        _provisional(item, learned, fixes)
+        for item in live.provisionals
+        if item.fingerprint not in hidden
+    )
     infos = accounts.account_infos(conn)
     detected = transfers.detect_transfers(
         movements, infos, holders, card_last4=transfers.last4_by_card_account(conn)
@@ -618,6 +629,22 @@ def _with_fingerprints(rows: Iterable[sqlite3.Row]) -> list[tuple[sqlite3.Row, s
     return found
 
 
+def window_fingerprints(
+    conn: sqlite3.Connection, account: str, first: date, last: date
+) -> list[tuple[sqlite3.Row, str]]:
+    """The rows `load_all` keeps of one account dated `first` to `last` (inclusive), with the
+    same content fingerprints (near statement matches, `live_near`)."""
+    rows = list(conn.execute(_WINDOW_TRANSACTIONS, (account, first.isoformat(), last.isoformat())))
+    if rows and rows[0]["kind"] != "credit_card":
+        covered = coverage.bank_coverage(conn)
+        rows = [
+            row
+            for row in rows
+            if covered.keeps(row["statement_id"], date.fromisoformat(row["transacted_on"]))
+        ]
+    return _with_fingerprints(rows)
+
+
 def card_fingerprints(conn: sqlite3.Connection) -> list[tuple[sqlite3.Row, str]]:
     """Every card statement row with its content fingerprint, counted like `load_all` (the
     same order and occurrences), for matching alerts against statements (`live_match`)."""
@@ -628,6 +655,16 @@ def bank_fingerprints(conn: sqlite3.Connection) -> list[tuple[sqlite3.Row, str]]
     """Every bank account row `load_all` keeps with its content fingerprint (the same filter,
     order and occurrences), for matching provisionals and vouchers (`live_match`)."""
     return _with_fingerprints(_bank_rows(conn))
+
+
+def _shadowed(conn: sqlite3.Connection) -> Mapping[str, str]:
+    """Unmatched provisionals a near statement row stands for while the user decides
+    (`live_near`): they do not count, the row does."""
+    # Imported here: `live_near` reads statement rows through `live_match`, which uses this
+    # module's fingerprints.
+    from michelito.analysis import live_near  # noqa: PLC0415
+
+    return live_near.shadowed(conn)
 
 
 def _provisional(

@@ -10,6 +10,7 @@ from decimal import Decimal
 from functools import cached_property
 
 from michelito.analysis import (
+    categories,
     exchanges,
     investments,
     ledger,
@@ -21,6 +22,8 @@ from michelito.analysis import (
 from michelito.analysis import links as link_data
 from michelito.analysis.accounts import BANK_KINDS, AccountInfo
 from michelito.analysis.changelog_rules import RuleSuggestion
+from michelito.analysis.live_match import Candidate
+from michelito.analysis.live_store import Provisional
 from michelito.analysis.rates import Rate, rate_for, to_dop
 from michelito.analysis.recurring_marks import Mark
 from michelito.analysis.reserves import Reserve
@@ -110,6 +113,10 @@ class Context:
     loan_differences: Mapping[str, tuple[int, str]] = field(default_factory=dict)
     # Transfer vouchers (`vouchers.tags`): fingerprint -> its mode ("out", "in" or "own").
     vouchers: Mapping[str, Mode] = field(default_factory=dict)
+    # Near statement rows of the unmatched provisionals (`live_near`), best first, and the
+    # shadowed provisionals: a near row counts instead, so they are not in `flow`.
+    near: Mapping[str, Sequence[Candidate]] = field(default_factory=dict)
+    shadowed: Sequence[Provisional] = ()
 
     @cached_property
     def hints(self) -> dict[str, review.Hint]:
@@ -264,15 +271,79 @@ def _reserve_items(ctx: Context, mine: Sequence[Movement], month: str) -> list[r
     return items
 
 
+@dataclass(frozen=True)
+class _Waiting:
+    """A provisional the Unconfirmed item is about: from the flow, or a shadowed one."""
+
+    fingerprint: str
+    day: date
+    merchant: str
+    description: str
+    account: str
+    amount: Decimal  # positive
+    currency: str
+
+    @property
+    def month(self) -> str:
+        return self.day.isoformat()[:7]
+
+
+def _waiting(ctx: Context, mine: Sequence[Movement]) -> list[_Waiting]:
+    found = [
+        _Waiting(
+            m.fingerprint, m.day, m.merchant, m.description, m.account, abs(m.amount), m.currency
+        )
+        for m in mine
+    ]
+    for item in ctx.shadowed:
+        if ctx.selected is not None and item.account not in ctx.selected:
+            continue
+        merchant = (
+            categories.bank_merchant_key(item.merchant)
+            if item.kind in BANK_KINDS
+            else categories.merchant_key(item.merchant)
+        )
+        amount = Decimal(item.amount_cents) / 100
+        found.append(
+            _Waiting(
+                item.fingerprint,
+                item.day,
+                merchant,
+                item.merchant,
+                item.account,
+                amount,
+                item.currency,
+            )
+        )
+    return found
+
+
+def _near_rows(rows: Sequence[Candidate], amount: Decimal) -> tuple[review.NearRow, ...]:
+    cents = int(amount * 100)
+    return tuple(
+        review.NearRow(
+            fingerprint=row.fingerprint,
+            day=row.day,
+            description=row.description,
+            amount_cents=row.amount_cents,
+            currency=row.currency,
+            difference_cents=row.amount_cents - cents,
+        )
+        for row in rows
+    )
+
+
 def _unconfirmed_items(ctx: Context, mine: Sequence[Movement], month: str) -> list[review.Item]:
-    """ "It did not show up in your <month> statement. Was it reversed?" for each provisional of
-    the month missing from its statement; one already kept comes out as reviewed."""
+    """For each provisional of the month missing from its statement (also a shadowed one, out
+    of the flow): its near rows (`live_near`) and "Is it this one?", or, without any, "it was
+    probably never charged". One already kept comes out as reviewed."""
     items = []
-    for move in mine:
+    for move in _waiting(ctx, mine):
         closing = ctx.unmatched.get(move.fingerprint)
         if closing is None or move.month != month:
             continue
-        amount = abs(move.amount)
+        near = _near_rows(ctx.near.get(move.fingerprint, ()), move.amount)
+        key = "web.review.unconfirmed_near_reason" if near else "web.review.unconfirmed_none_reason"
         items.append(
             review.Item(
                 kind="unconfirmed",
@@ -281,16 +352,14 @@ def _unconfirmed_items(ctx: Context, mine: Sequence[Movement], month: str) -> li
                 merchant=move.merchant,
                 description=move.description,
                 account=move.account,
-                amount=amount,
+                amount=move.amount,
                 currency=move.currency,
-                amount_dop=to_dop(amount, move.currency, rate_for(ctx.rates, month)),
-                reason=t(
-                    "web.review.unconfirmed_reason",
-                    month=reserves.month_name(closing.strftime("%Y-%m")),
-                ),
+                amount_dop=to_dop(move.amount, move.currency, rate_for(ctx.rates, month)),
+                reason=t(key, month=reserves.month_name(closing.strftime("%Y-%m"))),
                 reviewed=ctx.decisions.get(move.fingerprint) == "keep",
                 provisional=True,
                 voucher_mode=ctx.vouchers.get(move.fingerprint),
+                near=near,
             )
         )
     return items

@@ -36,6 +36,18 @@ ListKind = Literal["income", "expense", "transfer", "neutral", "third_party"]
 
 
 @dataclass(frozen=True)
+class NearAlert:
+    """The unconfirmed provisional a statement row shadows (`live_near`): the row counts in its
+    place while the person decides whether it is that one ("it is this one")."""
+
+    fingerprint: str
+    day: date
+    merchant: str
+    amount_cents: int
+    currency: str
+
+
+@dataclass(frozen=True)
 class TxView:
     fingerprint: str
     day: date
@@ -68,6 +80,7 @@ class TxView:
     loan: LoanTag | None = None  # the loan it pays (`web.loans`)
     tags: tuple[TagChip, ...] = ()  # the tags it is in (`web.tag_view`)
     voucher: VoucherTag | None = None  # the transfer voucher behind it (`vouchers.tags`)
+    near_alert: NearAlert | None = None  # the provisional this row shadows (`live_near`)
 
     @property
     def suggested_one_off(self) -> bool:

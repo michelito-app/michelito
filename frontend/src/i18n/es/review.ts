@@ -55,6 +55,12 @@ export const review = {
   'review.row.discard': 'Descartar',
   'review.row.keepLabel': 'Mantener sin estado: {merchant}',
   'review.row.keep': 'Mantener',
+  // An unconfirmed alert's near statement rows (another amount): "Es este" links one.
+  'review.near.listLabel': 'Cargos parecidos en tu estado: {merchant}',
+  'review.near.this': 'Es este',
+  'review.near.thisLabel': 'Es este: {description}, {amount}',
+  'review.near.difference': '{amount} respecto al aviso',
+  'review.near.gone': 'Ese cargo ya no está disponible.',
   // The calm screen (/review): headline, the why sentence, buttons that say what they do.
   'review.headline.waiting': {
     one: 'Una cosa espera tu visto bueno.',

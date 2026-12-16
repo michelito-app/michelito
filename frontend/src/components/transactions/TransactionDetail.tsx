@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { FOCUS } from '@/components/summary/styles'
 import { t } from '@/i18n'
 import { CategoryOptions } from './Filters'
+import { NearAlertSection } from './NearAlertSection'
 import { ProvisionalNote } from './ProvisionalNote'
 import { NewCategoryDialog } from '@/components/categories/NewCategoryDialog'
 import type { Category, Tx } from '@/lib/api'
@@ -130,6 +131,7 @@ export function TransactionDetail({
         <span className="font-mono text-[13px] break-all text-ink-2">{tx.description}</span>
       </div>
 
+      <NearAlertSection tx={tx} onLinked={onClose} onDecided={onSaved} />
       <SalaryCard tx={tx} />
       <ReceiptBox tx={tx} />
 

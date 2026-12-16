@@ -4,10 +4,33 @@ from __future__ import annotations
 
 from pydantic import BaseModel, Field, StrictBool
 
-from michelito.analysis.review import Kind
+from michelito.analysis.review import Kind, NearRow
 from michelito.analysis.vouchers import Mode
 from michelito.web.review import ReviewView
 from michelito.web.schemas import LinkedTxOut, _cents, to_cents
+
+
+class NearRowOut(BaseModel):
+    """Unconfirmed: a statement row that is probably the provisional with another amount;
+    `difference_cents` is the row's amount minus the provisional's (signed)."""
+
+    fingerprint: str
+    day: str
+    description: str
+    amount_cents: int
+    currency: str
+    difference_cents: int
+
+    @classmethod
+    def of(cls, row: NearRow) -> NearRowOut:
+        return cls(
+            fingerprint=row.fingerprint,
+            day=row.day.isoformat(),
+            description=row.description,
+            amount_cents=row.amount_cents,
+            currency=row.currency,
+            difference_cents=row.difference_cents,
+        )
 
 
 class ReviewItemOut(BaseModel):
@@ -43,6 +66,8 @@ class ReviewItemOut(BaseModel):
     exchange_rate: str | None = None
     # Unconfirmed: the transfer voucher's mode; null for a bank alert or another kind.
     voucher_mode: Mode | None = None
+    # Unconfirmed: the statement rows that are probably it ("it is this one"), best first.
+    near: list[NearRowOut] = Field(default_factory=list)
 
     @classmethod
     def of(cls, view: ReviewView) -> ReviewItemOut:
@@ -76,6 +101,7 @@ class ReviewItemOut(BaseModel):
             exchange_with=None if pair is None else LinkedTxOut.of(pair.leg),
             exchange_rate=None if pair is None else str(pair.rate),
             voucher_mode=item.voucher_mode,
+            near=[NearRowOut.of(row) for row in item.near],
         )
 
 

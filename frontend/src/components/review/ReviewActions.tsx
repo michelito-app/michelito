@@ -6,9 +6,17 @@ import { useLinkToReserve } from '@/lib/budgetQueries'
 import { itemPayments } from '@/lib/coverPlan'
 import { useChangeInstallmentLink } from '@/lib/installmentQueries'
 import { loanAccountKey } from '@/lib/loans'
-import { useChangeInvestment, useDecideProvisional, useDecideReceipt, useEditTransaction } from '@/lib/queries'
+import { formatExactMoney } from '@/lib/money'
+import {
+  useChangeInvestment,
+  useDecideProvisional,
+  useDecideReceipt,
+  useEditTransaction,
+  useLinkProvisional,
+} from '@/lib/queries'
 import { coverHref, hasSpecialActions, reviewedLabel } from '@/lib/review'
 import { confirmPossiblePayment, ledger, useLedgerWrite } from '@/lib/sharedQueries'
+import { NearLine } from './NearLine'
 
 /** A save error under the buttons, on its own line. */
 const ERROR = 'basis-full text-[13px] text-over-ink'
@@ -168,34 +176,78 @@ function RuleActions({ item, busy, onReviewed, onDone }: SpecialActionsProps) {
 }
 
 /** A provisional (from a bank alert) missing from its statement: "Discard" removes it (it was
- * reversed or never charged; undoable from the log); "Keep" leaves it counted and reviewed. */
+ * reversed or never charged; undoable from the log); "Keep" leaves it counted and reviewed. When
+ * the statement has rows like it with another amount (`near`), each one is listed with "It is this one"
+ * (it links the alert to that row) as the primary choice, and Discard and Keep step back. */
 function UnconfirmedActions({ item, busy, onReviewed, onDone }: SpecialActionsProps) {
   const decide = useDecideProvisional()
-  const pending = busy || decide.isPending
+  const link = useLinkProvisional()
+  const pending = busy || decide.isPending || link.isPending
+  const near = item.near ?? []
+  const merchant = item.merchant
   return (
     <>
+      {near.length > 0 && (
+        <ul className="flex basis-full flex-col gap-2" aria-label={t('review.near.listLabel', { merchant })}>
+          {near.map((row) => (
+            <li key={row.fingerprint}>
+              <NearLine
+                day={row.day}
+                description={row.description}
+                amount_cents={row.amount_cents}
+                currency={row.currency}
+                difference_cents={row.difference_cents}
+                testId="near-row"
+              >
+                <Choice
+                  className={BUTTON_PRIMARY}
+                  label={t('review.near.thisLabel', {
+                    description: row.description,
+                    amount: formatExactMoney(row.amount_cents, row.currency),
+                  })}
+                  disabled={pending}
+                  onClick={() => {
+                    decide.reset()
+                    link.mutate(
+                      { fingerprint: item.fingerprint, row: row.fingerprint },
+                      { onSuccess: () => onDone?.(item) },
+                    )
+                  }}
+                >
+                  {t('review.near.this')}
+                </Choice>
+              </NearLine>
+            </li>
+          ))}
+        </ul>
+      )}
       <Choice
-        className={BUTTON_PRIMARY}
-        label={t('review.row.discardLabel', { merchant: item.merchant })}
+        className={near.length > 0 ? BUTTON_GHOST : BUTTON_PRIMARY}
+        label={t('review.row.discardLabel', { merchant })}
         disabled={pending}
-        onClick={() =>
+        onClick={() => {
+          link.reset()
           decide.mutate(
             { fingerprint: item.fingerprint, decision: 'discard' },
             { onSuccess: () => onDone?.(item) },
           )
-        }
+        }}
       >
         {t('review.row.discard')}
       </Choice>
       <Choice
         className={BUTTON_GHOST}
-        label={t('review.row.keepLabel', { merchant: item.merchant })}
+        label={t('review.row.keepLabel', { merchant })}
         disabled={pending}
-        onClick={() => onReviewed(item, true)}
+        onClick={() => {
+          link.reset()
+          decide.reset()
+          onReviewed(item, true)
+        }}
       >
         {t('review.row.keep')}
       </Choice>
-      <SaveError error={decide.error} />
+      <SaveError error={decide.error ?? link.error} />
     </>
   )
 }

@@ -117,6 +117,13 @@ export function reviewPath(kind: ReviewKind, fingerprint: string): string {
   return `/api/review/${kind}/${encodeURIComponent(fingerprint)}`
 }
 
+/** Whether marking an item of `kind` reviewed (or undoing it) can change the totals: on a
+ * provisional missing from its statement it is "Keep", which can make an alert a near statement
+ * row stood in for count again (and undoing it, stop counting). */
+export function markChangesTotals(kind: ReviewKind): boolean {
+  return kind === 'unconfirmed' || kind === 'reversal'
+}
+
 /** Stable key of an item: the same fingerprint can show up with two kinds. */
 export function itemKey(item: Pick<ReviewItem, 'kind' | 'fingerprint'>): string {
   return `${item.kind}:${item.fingerprint}`

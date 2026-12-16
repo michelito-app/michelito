@@ -136,7 +136,12 @@ MESSAGES: dict[str, str] = {
     "web.review.rule_proposed": "regla propuesta",
     "web.review.rule_discarded": "descartada",
     "web.review.rule_allowed": "se puede proponer",
-    "web.review.unconfirmed_reason": "No apareció en tu estado de {month}. ¿Se reversó?",
+    "web.review.unconfirmed_near_reason": (
+        "Tu estado de {month} trae un cargo parecido con otro monto. ¿Es este?"
+    ),
+    "web.review.unconfirmed_none_reason": (
+        "No hay ningún cargo parecido en tu estado de {month}: probablemente no se cobró."
+    ),
     "web.review.receipt_reason": "¿Es este el cargo de tu pedido {order} de {merchant}?",
     "web.receipt.unknown": "ese recibo no existe",
     "web.receipt.not_proposed": "ese recibo no se propuso para esta transacción",
@@ -146,6 +151,8 @@ MESSAGES: dict[str, str] = {
     "web.provisional.pending": "por confirmar",
     "web.provisional.voided": "anulado por una alerta de reverso",
     "web.provisional.unknown": "no es una transacción por confirmar",
+    "web.provisional.linked_row": "confirmado con el estado",
+    "web.provisional.not_near": "ese cargo ya no se parece a este aviso; recarga la página",
     "web.provisional.linked": "Quítala del grupo primero",
     "web.provisional.in_cash": "Está en tu efectivo: toca «Lo gasté directo» primero",
     "web.review.reversal_linked": (

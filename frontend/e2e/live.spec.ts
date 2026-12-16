@@ -1,13 +1,23 @@
+import type { APIRequestContext } from '@playwright/test'
 import { expect, test, type Locator, type Page } from './fixtures'
 import { escapeRegExp, t } from './text'
 
 // Live sync on its own server (tests/e2e_server.py --live, see tests/e2e_live.py): the base data
-// plus three made-up provisional purchases on the synthetic Popular card in February. Runs on a
-// desktop and on a phone; each test starts from the same database (reset route).
+// plus four made-up provisional purchases on the synthetic Popular card in February. Runs on a
+// desktop, on a phone and on WebKit at an iPhone's size; each test starts from the same database
+// (reset route).
 const MONTH = '2026-02'
 const COLMADO = /COLMADO FICTICIO/i
 const BOOKSTORE = /LIBRERIA FICTICIA/i
 const SHOES = /ZAPATERIA FICTICIA/i
+// spanish-data: begin (made-up merchants, as tests/e2e_live.py stores them)
+const ICE = /HELADOS INVENTADOS/i
+const ICE_ALERT = 'HELADOS INVENTADOS'
+const ICE_ROW = 'HELADOS INVENTADOS SANTO DOMINGO'
+// spanish-data: end
+// The ice cream shop: alerted for RD$ 900, charged RD$ 1,150 on the statement.
+const ICE_DIFFERENCE = t('review.near.difference', { amount: '+RD$ 250.00' })
+const ICE_QUESTION = t('transactions.question.nearAlert', { amount: 'RD$ 900' })
 const HEALTH = 'Salud' // spanish-data
 const WRITE = { 'X-Michelito': '1' }
 const PENDING = t('transactions.badge.provisional')
@@ -45,16 +55,16 @@ async function onlyProvisional(page: Page, count: number): Promise<void> {
 
 test('provisional rows carry the badge and the filter leaves only them', async ({ page }) => {
   await page.goto(`/transactions?month=${MONTH}`)
-  for (const name of [COLMADO, BOOKSTORE, SHOES]) {
+  for (const name of [COLMADO, BOOKSTORE, SHOES, ICE]) {
     await expect(row(page, name)).toContainText(PENDING)
   }
   const statementRow = row(page, /SUPERMERCADO FICTICIO/i)
   await expect(statementRow).toHaveCount(1)
   await expect(statementRow).not.toContainText(PENDING)
 
-  await onlyProvisional(page, 3)
+  await onlyProvisional(page, 4)
   await expect(page).toHaveURL(/provisional=1/)
-  await expect(list(page).locator('[data-fingerprint]')).toHaveCount(3)
+  await expect(list(page).locator('[data-fingerprint]')).toHaveCount(4)
 })
 
 test('a provisional can be categorized and its detail says it is pending', async ({ page }) => {
@@ -115,8 +125,122 @@ test('a statement confirms one; the one it lacks is to review and can be discard
 
 test('the Summary says how much of the month is still without a statement', async ({ page }) => {
   await page.goto(`/?month=${MONTH}`)
-  // RD$ 845 + RD$ 1,230 + RD$ 990, on the freshness line at the end.
+  // RD$ 845 + RD$ 1,230 + RD$ 990 + RD$ 900, on the freshness line at the end.
   await expect(page.getByTestId('coverage-pill')).toContainText(
-    t('home.calm.fresh.provisional', { amount: 'RD$ 3,065' }),
+    t('home.calm.fresh.provisional', { amount: 'RD$ 3,965' }),
   )
+})
+
+/** The month's expenses as the Summary counts them (RD$ cents). */
+async function spent(request: APIRequestContext): Promise<number> {
+  const summary = await request.get(`/api/summary?month=${MONTH}`)
+  expect(summary.ok()).toBe(true)
+  return ((await summary.json()) as { total_cents: number }).total_cents
+}
+
+// What the statement adds to February while the ice cream shop is undecided: its RD$ 250 more
+// (the row's RD$ 1,150 instead of the alert's RD$ 900, never both). Its other new row is in January.
+const STATEMENT_ADDS = 250_00
+
+test('Review offers the near statement row under its alert and "it is this one" links them', async ({
+  page,
+  request,
+}) => {
+  const before = await spent(request)
+  expect((await request.post('/e2e/live/statement', { headers: WRITE })).ok()).toBe(true)
+  expect(await spent(request)).toBe(before + STATEMENT_ADDS)
+
+  await page.goto(`/review?month=${MONTH}`)
+  const review = page.locator('section[aria-labelledby="review-title"]')
+  const item = review.locator('[data-review-item="unconfirmed"]').filter({ hasText: ICE })
+  await expect(item).toHaveCount(1)
+  const near = item.getByTestId('near-row')
+  await expect(near).toHaveCount(1)
+  await expect(near).toContainText(ICE_ROW)
+  await expect(near).toContainText('RD$ 1,150.00')
+  await expect(near).toContainText(ICE_DIFFERENCE)
+  // Discard and Keep are still there, as second choices.
+  const merchant = ICE_ALERT
+  await expect(item.getByRole('button', { name: t('review.row.discardLabel', { merchant }) })).toBeVisible()
+  await expect(item.getByRole('button', { name: t('review.row.keepLabel', { merchant }) })).toBeVisible()
+  // The shoe store has no near row: nothing is listed under it.
+  const shoes = review.locator('[data-review-item="unconfirmed"]').filter({ hasText: SHOES })
+  await expect(shoes).toHaveCount(1)
+  await expect(shoes.getByTestId('near-row')).toHaveCount(0)
+
+  const label = t('review.near.thisLabel', { description: ICE_ROW, amount: 'RD$ 1,150.00' })
+  await near.getByRole('button', { name: label }).click()
+  await expect(item).toHaveCount(0)
+
+  await page.goto(`/transactions?month=${MONTH}`)
+  const linked = row(page, ICE)
+  await expect(linked).toHaveCount(1)
+  await expect(linked).toContainText('RD$ 1,150')
+  await expect(linked).not.toContainText(ICE_QUESTION)
+  await expect(linked).not.toContainText(PENDING)
+  expect(await spent(request)).toBe(before + STATEMENT_ADDS) // counted once, at the statement's amount
+})
+
+test('the statement row asks about its alert; "keep both" shows the alert again', async ({
+  page,
+  request,
+}) => {
+  expect((await request.post('/e2e/live/statement', { headers: WRITE })).ok()).toBe(true)
+  await page.goto(`/transactions?month=${MONTH}`)
+  const statementRow = row(page, ICE)
+  await expect(statementRow).toHaveCount(1) // the alert is hidden while the row stands in for it
+  await expect(statementRow).toContainText(ICE_QUESTION)
+  await expect(statementRow).not.toContainText(PENDING)
+  const fingerprint = await statementRow.getAttribute('data-fingerprint')
+
+  await statementRow.click()
+  const section = detail(page).getByTestId('near-alert')
+  await expect(section).toContainText(ICE_ALERT)
+  await expect(section).toContainText('RD$ 900.00')
+  await expect(section).toContainText(t('transactions.near.difference', { amount: '+RD$ 250.00' }))
+
+  await section.getByRole('button', { name: t('transactions.near.keepLabel', { merchant: ICE_ALERT }) }).click()
+  await expect(section).toHaveCount(0)
+  if (isPhone(page)) await detail(page).getByRole('button', { name: t('transactions.detail.back') }).click()
+  // Another charge: the alert shows (and counts) again, and the row asks nothing.
+  await expect(row(page, ICE)).toHaveCount(2)
+  await expect(list(page).locator(`[data-fingerprint="${fingerprint}"]`)).not.toContainText(ICE_QUESTION)
+  await expect(row(page, ICE).filter({ hasText: PENDING })).toHaveCount(1)
+})
+
+test('"yes, it is this one" in the detail links the alert to the statement row', async ({ page, request }) => {
+  const before = await spent(request)
+  expect((await request.post('/e2e/live/statement', { headers: WRITE })).ok()).toBe(true)
+  await page.goto(`/transactions?month=${MONTH}`)
+  await row(page, ICE).click()
+  const section = detail(page).getByTestId('near-alert')
+  await section.getByRole('button', { name: t('transactions.near.yesLabel', { merchant: ICE_ALERT }) }).click()
+
+  // The detail closes (the row now carries the alert's identity) and the list keeps one row.
+  await expect(section).toHaveCount(0)
+  const linked = row(page, ICE)
+  await expect(linked).toHaveCount(1)
+  await expect(linked).not.toContainText(ICE_QUESTION)
+  await expect(linked).not.toContainText(PENDING)
+  expect(await spent(request)).toBe(before + STATEMENT_ADDS)
+})
+
+test('"keep" in Review makes the alert count again next to its near row', async ({ page, request }) => {
+  const before = await spent(request)
+  expect((await request.post('/e2e/live/statement', { headers: WRITE })).ok()).toBe(true)
+  await page.goto(`/review?month=${MONTH}`)
+  const review = page.locator('section[aria-labelledby="review-title"]')
+  const item = review.locator('[data-review-item="unconfirmed"]').filter({ hasText: ICE })
+  await item.getByRole('button', { name: t('review.row.keepLabel', { merchant: ICE_ALERT }) }).click()
+  await expect(item).toHaveCount(0)
+  expect(await spent(request)).toBe(before + STATEMENT_ADDS + 900_00) // another charge: both count
+
+  // In the app, without loading the page again: the shoe store's card opens Transactions, where
+  // the alert shows again next to the row, which asks nothing now.
+  const shoes = review.locator('[data-review-item="unconfirmed"]').filter({ hasText: SHOES })
+  await shoes.getByRole('link').first().click()
+  await expect(page).toHaveURL(/\/transactions\?/)
+  if (isPhone(page)) await detail(page).getByRole('button', { name: t('transactions.detail.back') }).click()
+  await expect(row(page, ICE)).toHaveCount(2)
+  await expect(row(page, ICE).filter({ hasText: ICE_QUESTION })).toHaveCount(0)
 })

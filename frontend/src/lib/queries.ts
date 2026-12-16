@@ -64,7 +64,8 @@ import { dismissPath } from './oneOffs'
 import { type Dossier, dossierPath, hashFrom, pastedBody } from './claude'
 import { insightPath } from './insights'
 import { type Range, rangeQuery } from './reports'
-import { reviewPath } from './review'
+import { linkError } from './near'
+import { markChangesTotals, reviewPath } from './review'
 import { apiPath, type ListFilters, searchesHistory } from './transactions'
 
 /** Root of the budget and reserve keys (`budgetQueries.budgetKeys.all`). */
@@ -434,12 +435,16 @@ export function useMarkReviewed() {
         method: 'PUT',
         body: JSON.stringify({ reviewed }),
       }),
-    onSuccess: () =>
-      Promise.all([
-        client.invalidateQueries({ queryKey: queryKeys.reviewAll }),
-        client.invalidateQueries({ queryKey: queryKeys.oneOffsAll }),
-        client.invalidateQueries({ queryKey: queryKeys.transactions }),
-      ]),
+    // "Keep" on a provisional can make it count again (it was shadowed by a near statement row):
+    // every figure may change, as with "Discard".
+    onSuccess: (_answer, { kind }) =>
+      markChangesTotals(kind)
+        ? client.invalidateQueries()
+        : Promise.all([
+            client.invalidateQueries({ queryKey: queryKeys.reviewAll }),
+            client.invalidateQueries({ queryKey: queryKeys.oneOffsAll }),
+            client.invalidateQueries({ queryKey: queryKeys.transactions }),
+          ]),
   })
 }
 
@@ -468,6 +473,28 @@ export function useDecideProvisional() {
         { method: 'PUT', body: JSON.stringify({ decision }) },
       ),
     onSuccess: () => client.invalidateQueries(),
+  })
+}
+
+/** "It is this one": the unconfirmed alert `fingerprint` is confirmed by the near statement row
+ * `row`, which takes the alert's identity (category, note, links). Totals change as with
+ * "Discard": everything is refetched, after a failure too. A row no longer near answers 409,
+ * said in words. */
+export function useLinkProvisional() {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ fingerprint, row }: { fingerprint: string; row: string }) => {
+      try {
+        return await request<{ fingerprint: string; row: string }>(
+          `/api/provisional/${encodeURIComponent(fingerprint)}/link`,
+          { method: 'POST', body: JSON.stringify({ row }) },
+        )
+      } catch (error) {
+        throw linkError(error)
+      }
+    },
+    // On a refusal too: the row may be gone or claimed, so the stale card or section refreshes.
+    onSettled: () => client.invalidateQueries(),
   })
 }
 

@@ -20,6 +20,7 @@ from michelito.analysis import (
     installment_store,
     ledger_store,
     links,
+    live_near,
     live_store,
     loan_review,
     loan_store,
@@ -80,6 +81,7 @@ def register(
             selected=parse_accounts(accounts, infos),
             links=linked,
             rules=rules,
+            **_near(conn),
             # Link suggestions do not depend on today's date (only on the due dates).
             reserve_hints=budget_view.link_hints(
                 load_inputs(conn, flow, date.today(), with_marks=True), linked.fingerprints
@@ -130,6 +132,10 @@ def register(
         with connection() as conn:
             flow = load_flow(conn)
             target = next((m for m in flow if m.fingerprint == fingerprint), None)
+            if target is None and kind == "unconfirmed":
+                # Shadowed by a near statement row (`live_near`): not in the flow, still Keep-able.
+                keep_shadowed(conn, fingerprint, body.reviewed)
+                return ReviewMarkOut(kind=kind, fingerprint=fingerprint, reviewed=body.reviewed)
             if target is None:
                 raise HTTPException(404, t("web.unknown_transaction"))
             if kind == "possible_rule":
@@ -168,6 +174,28 @@ def register(
                 else:
                     review_marks.set_reviewed(conn, fingerprint, kind, body.reviewed)
         return ReviewMarkOut(kind=kind, fingerprint=fingerprint, reviewed=body.reviewed)
+
+    def keep_shadowed(conn: sqlite3.Connection, fingerprint: str, reviewed: bool) -> None:
+        """ "Keep" (or forget it) on a provisional a near row shadows, logged like any other."""
+        alert = live_near.load(conn).alerts.get(fingerprint)
+        if alert is None:
+            raise HTTPException(404, t("web.unknown_transaction"))
+        with (
+            conn,
+            changelog.track(
+                conn,
+                "reviewed",
+                "transaction",
+                fingerprint,
+                alert.merchant,
+                before=t("web.review.reviewed") if not reviewed else t("web.to_review"),
+                after=t("web.review.reviewed") if reviewed else t("web.to_review"),
+                merchant=alert.merchant,
+                fingerprints=[fingerprint],
+            ),
+        ):
+            now = changelog.now().isoformat()
+            live_store.decide(conn, fingerprint, "keep" if reviewed else None, now)
 
     def refuse_installment(
         conn: sqlite3.Connection, target: Movement, flow: Sequence[Movement]
@@ -337,3 +365,12 @@ def _loans(conn: sqlite3.Connection, flow: Sequence[Movement]) -> dict:
         "loans": frozenset(fp for loan in loans for fp in loan.links),
         "loan_differences": differences,
     }
+
+
+def _near(conn: sqlite3.Connection) -> dict:
+    """The near rows of the unmatched provisionals and the shadowed ones (out of the flow)."""
+    found = live_near.load(conn)
+    if not found.rows:
+        return {}
+    hidden = [p for p in live_store.load(conn).provisionals if p.fingerprint in found.shadows]
+    return {"near": found.rows, "shadowed": hidden}

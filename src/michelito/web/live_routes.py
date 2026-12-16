@@ -9,6 +9,12 @@ investment...) cannot be discarded: 409 until it is taken out of it. A transfer 
 payment in a group is no such link: discarding the voucher removes that payment too (logged in
 the same entry, so the undo brings both back), as deleting it does; clearing the Discard or
 turning it into Keep brings it back (`vouchers.restore_payment`).
+
+`POST /api/provisional/{fingerprint}/link` with `{"row": "<statement row fingerprint>"}` is
+"It is this one" (`live_near.link`): the provisional is confirmed by that near statement row and
+keeps its identity (its category, note and links move to the row); its Keep is cleared. One
+change-log entry (`provisional_link`), so undo brings the provisional back. 404 if the
+fingerprint is not a provisional; 409 if the row is not (or no longer) one of its near rows.
 """
 
 from __future__ import annotations
@@ -19,9 +25,9 @@ from contextlib import AbstractContextManager
 from typing import Literal
 
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
-from michelito.analysis import changelog, live_store, vouchers
+from michelito.analysis import changelog, live_near, live_store, vouchers
 from michelito.analysis.spending import Movement
 from michelito.i18n import t
 
@@ -36,6 +42,15 @@ class DecisionBody(BaseModel):
 class DecisionOut(BaseModel):
     fingerprint: str
     decision: Literal["discard", "keep"] | None
+
+
+class LinkBody(BaseModel):
+    row: str = Field(min_length=1, max_length=200)  # a near statement row's fingerprint
+
+
+class LinkOut(BaseModel):
+    fingerprint: str  # the provisional, now the row's identity
+    row: str
 
 
 def _label(decision: str | None) -> str:
@@ -96,3 +111,29 @@ def register(app: FastAPI, connection: Connection, load_flow: LoadFlow) -> None:
                     vouchers.restore_payment(conn, fingerprint)
                 live_store.decide(conn, fingerprint, body.decision, changelog.now().isoformat())
         return DecisionOut(fingerprint=fingerprint, decision=body.decision)
+
+    @app.post("/api/provisional/{fingerprint}/link")
+    def post_link(fingerprint: str, body: LinkBody) -> LinkOut:
+        with connection() as conn:
+            merchant = _merchant(conn, fingerprint)
+            if merchant is None:
+                raise HTTPException(404, t("web.provisional.unknown"))
+            try:
+                with (
+                    conn,
+                    changelog.track(
+                        conn,
+                        "provisional_link",
+                        "transaction",
+                        fingerprint,
+                        merchant,
+                        before=t("web.provisional.pending"),
+                        after=t("web.provisional.linked_row"),
+                        merchant=merchant,
+                        fingerprints=[fingerprint, body.row],
+                    ),
+                ):
+                    live_near.link(conn, fingerprint, body.row, changelog.now().isoformat())
+            except live_near.NotNear:
+                raise HTTPException(409, t("web.provisional.not_near")) from None
+        return LinkOut(fingerprint=fingerprint, row=body.row)

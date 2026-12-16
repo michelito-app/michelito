@@ -16,7 +16,7 @@ const CHECKING = 'ficticio:checking:777-0'
 const PENDING = t('transactions.badge.provisional')
 const LUIS = 'Luis' // spanish-data: the made-up person who owes the user
 // spanish-data: begin (the backend's reason text, and a made-up person)
-const NOT_IN_STATEMENT = 'No apareció en tu estado de febrero. ¿Se reversó?'
+const NOT_IN_STATEMENT = 'No hay ningún cargo parecido en tu estado de febrero: probablemente no se cobró.'
 const PEDRO = 'Pedro Ficticio'
 const STATEMENT_ROW = /TRANSFERENCIA A PEDRO FICTICIO/i
 // spanish-data: end

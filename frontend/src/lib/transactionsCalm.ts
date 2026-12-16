@@ -4,6 +4,7 @@ import { LOCALE, t } from '@/i18n'
 import type { Transactions, Tx } from './api'
 import { formatDop, formatUsd } from './money'
 import { monthName } from './months'
+import { nearQuestion } from './near'
 import type { QuickView } from './transactions'
 
 const SHORT_WEEKDAY = new Intl.DateTimeFormat(LOCALE, { weekday: 'short', timeZone: 'UTC' })
@@ -111,6 +112,8 @@ export function rowQuestions(tx: Tx): string[] {
   if (tx.suggested_one_off && !tx.one_off && !tx.one_off_dismissed) questions.push(t('transactions.question.oneOff'))
   if (tx.suggested_exchange_with) questions.push(t('transactions.question.exchange'))
   if (tx.suggested_investment) questions.push(t('transactions.question.investment'))
+  const near = nearQuestion(tx)
+  if (near) questions.push(near)
   return questions
 }
 

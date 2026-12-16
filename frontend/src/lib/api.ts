@@ -389,9 +389,33 @@ export interface Tx {
   loan?: TxLoan | null // the loan it pays
   tags?: TagChip[] // the tags it is in
   voucher?: VoucherTag | null // the transfer voucher behind it (recorded by hand)
+  // A statement row that may be an unconfirmed alert with another amount: the alert it stands in
+  // for (hidden and not counted until the user decides); null otherwise.
+  near_alert?: NearAlert | null
   // Set by the list, never by the server: an own transfer's out leg shown as the one row of its
   // pair, named "from → to" (`foldOwnPairs`).
   own_pair?: string
+}
+
+/** The unconfirmed alert a near statement row stands in for (`Tx.near_alert`); `merchant` is the
+ * alert's own text and `amount_cents` is positive. */
+export interface NearAlert {
+  fingerprint: string
+  day: string
+  merchant: string
+  amount_cents: number
+  currency: string
+}
+
+/** A statement row near an unconfirmed alert (`ReviewItem.near`), best first;
+ * `difference_cents` is the row's amount minus the alert's (signed). */
+export interface NearRow {
+  fingerprint: string
+  day: string
+  description: string
+  amount_cents: number
+  currency: string
+  difference_cents: number
 }
 
 /** How a transfer voucher moved money: sent, received or between the user's own accounts. */
@@ -996,6 +1020,7 @@ export interface ReviewItem {
   // currency exchange, and the RD$ per US$ the two imply ("63.7000"); null when there is none.
   exchange_with?: LinkedTx | null
   exchange_rate?: string | null
+  near?: NearRow[] // unconfirmed: statement rows that may be it with another amount (best first)
 }
 
 /** "It is a currency exchange" (POST /api/review/unusual_income/{fp}/exchange): the exchange

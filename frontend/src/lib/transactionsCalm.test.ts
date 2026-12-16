@@ -136,6 +136,14 @@ describe('rowQuestions', () => {
     ])
   })
 
+  it('asks whether a near statement row is the alert it stands in for', () => {
+    const near_alert = { fingerprint: 'alert-1', day: '2026-02-05', merchant: 'X', amount_cents: 900_00, currency: 'DOP' }
+    expect(rowQuestions(tx({ near_alert }))).toEqual([
+      t('transactions.question.nearAlert', { amount: formatDop(900_00) }),
+    ])
+    expect(rowQuestions(tx({ near_alert: null }))).toEqual([])
+  })
+
   it('asks nothing once it is answered', () => {
     expect(rowQuestions(tx({ suggested_one_off: true, one_off: true }))).toEqual([])
     expect(rowQuestions(tx({ suggested_one_off: true, one_off_dismissed: true }))).toEqual([])

@@ -1,12 +1,13 @@
 """Live sync in the e2e test server (`tests.e2e_server --live`, made-up data only).
 
-The base e2e data plus three made-up provisional purchases on the synthetic Popular card (its
+The base e2e data plus four made-up provisional purchases on the synthetic Popular card (its
 last statement closes on January 13) and a test-only route the Playwright specs call:
 
 - `POST /e2e/live/statement`: stores a synthetic Popular statement (January 14 to February 13)
   through ingestion, as a downloaded statement would be. It has the colmado purchase (so that
-  provisional is confirmed) and not the shoe store's (so it becomes a To review item); the
-  bookstore one stays pending (its window is not covered yet).
+  provisional is confirmed) and not the shoe store's (so it becomes a To review item); the ice
+  cream shop's comes with another amount (a near row: it stands in for the alert until the user
+  decides); the bookstore one stays pending (its window is not covered yet).
 
 The specs reset the database before each test with the route every e2e server has
 (`tests.e2e_reset`).
@@ -36,13 +37,15 @@ CONFIRMED = ("2026-02-08", "COLMADO FICTICIO", "845.00")
 CONFIRMED_ROW = ("2026-02-09", "COLMADO FICTICIO SANTO DOMINGO", "845.00")
 PENDING = ("2026-02-16", "LIBRERIA FICTICIA", "1230.00")
 VANISHED = ("2026-02-04", "ZAPATERIA FICTICIA", "990.00")
+NEAR = ("2026-02-05", "HELADOS INVENTADOS", "900.00")
+NEAR_ROW = ("2026-02-06", "HELADOS INVENTADOS SANTO DOMINGO", "1150.00")
 OTHER_ROW = ("2026-01-20", "FERRETERIA FICTICIA", "410.00")
 # spanish-data: end
 
 
 def add_provisionals(conn: sqlite3.Connection) -> None:
     with conn:
-        for number, (day, merchant, amount) in enumerate((CONFIRMED, PENDING, VANISHED), 1):
+        for number, (day, merchant, amount) in enumerate((CONFIRMED, PENDING, VANISHED, NEAR), 1):
             made = live_store.Made(
                 message_id=f"e2e-alert-{number}",
                 account=ACCOUNT,
@@ -58,6 +61,8 @@ def add_provisionals(conn: sqlite3.Connection) -> None:
 def register(app: FastAPI, path: Path) -> None:
     @app.post("/e2e/live/statement")
     def post_statement() -> dict[str, str]:
-        statement = card_statement("2026-02-13", [OTHER_ROW, CONFIRMED_ROW], CARD, "2026-01-14")
+        statement = card_statement(
+            "2026-02-13", [OTHER_ROW, CONFIRMED_ROW, NEAR_ROW], CARD, "2026-01-14"
+        )
         with closing(db.connect(path)) as conn:
             return {"status": ingest_card(conn, statement)}

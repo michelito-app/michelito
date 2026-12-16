@@ -98,6 +98,19 @@ RateForMonth = Callable[[str], Rate | None]
 
 
 @dataclass(frozen=True)
+class NearRow:
+    """Unconfirmed: a statement row that is probably the provisional with another amount
+    (`live_near`). Amounts in cents; `difference_cents` = the row's minus the provisional's."""
+
+    fingerprint: str
+    day: date
+    description: str
+    amount_cents: int
+    currency: str
+    difference_cents: int
+
+
+@dataclass(frozen=True)
 class Item:
     kind: Kind
     fingerprint: str
@@ -127,6 +140,7 @@ class Item:
     loan_id: int | None = None  # loan difference: the loan whose statement disagrees
     # Unconfirmed: the transfer voucher's mode ("out", "in" or "own"); None for a bank alert.
     voucher_mode: Mode | None = None
+    near: tuple[NearRow, ...] = ()  # unconfirmed: the statement rows that are probably it
 
 
 @dataclass(frozen=True)

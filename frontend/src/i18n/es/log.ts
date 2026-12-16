@@ -30,6 +30,7 @@ export const log = {
   'log.kind.recurring': 'Recurrente',
   'log.kind.recurring_union': 'Unión de recurrentes',
   'log.kind.reviewed': 'Para revisar',
+  'log.kind.provisional_link': 'Aviso confirmado con el estado',
   'log.kind.receipt': 'Recibo del comercio',
   'log.kind.installment': 'Plan de cuotas',
   'log.kind.loan': 'Préstamo',

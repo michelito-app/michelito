@@ -30,14 +30,24 @@ def _pending(client: TestClient) -> set[str]:
 
 def test_the_statement_confirms_one_and_leaves_one_to_review(tmp_path: Path) -> None:
     client = _client(tmp_path)
-    assert _pending(client) == {e2e_live.CONFIRMED[1], e2e_live.PENDING[1], e2e_live.VANISHED[1]}
+    assert _pending(client) == {
+        e2e_live.CONFIRMED[1],
+        e2e_live.PENDING[1],
+        e2e_live.VANISHED[1],
+        e2e_live.NEAR[1],
+    }
     review = client.get("/api/review", params={"month": FEBRUARY}).json()
     assert not [i for i in review if i["kind"] == "unconfirmed"]
 
     assert client.post("/e2e/live/statement", headers=WRITE).json() == {"status": "parsed"}
+    # The ice cream shop's alert is shadowed by its near row (another amount): not pending.
     assert _pending(client) == {e2e_live.PENDING[1], e2e_live.VANISHED[1]}
     review = client.get("/api/review", params={"month": FEBRUARY}).json()
-    assert [i["merchant"] for i in review if i["kind"] == "unconfirmed"] == [e2e_live.VANISHED[1]]
+    unconfirmed = {i["merchant"]: i["near"] for i in review if i["kind"] == "unconfirmed"}
+    assert unconfirmed.keys() == {e2e_live.VANISHED[1], e2e_live.NEAR[1]}
+    assert unconfirmed[e2e_live.VANISHED[1]] == []
+    [near] = unconfirmed[e2e_live.NEAR[1]]
+    assert (near["description"], near["difference_cents"]) == (e2e_live.NEAR_ROW[1], 250_00)
 
     assert client.post(e2e_reset.RESET_PATH, headers=WRITE).json() == {"status": "ok"}
-    assert len(_pending(client)) == 3
+    assert len(_pending(client)) == 4

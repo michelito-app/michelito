@@ -49,7 +49,7 @@ from __future__ import annotations
 
 import sqlite3
 from collections import defaultdict
-from collections.abc import Collection, Iterable
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from datetime import date
 from difflib import SequenceMatcher
@@ -62,6 +62,7 @@ from michelito.i18n import t
 from michelito.parsers.common import CREDIT
 
 VOID_DAYS = 30
+_IN_CHUNK = 500  # fingerprints per `IN (...)` (well under SQLite's variable limit)
 _SIMILARITY_DIGITS = 2  # rounded: tiny differences fall through to the date
 
 _STATUS_OF_KIND = {
@@ -105,7 +106,7 @@ class Open:
     after_statement: int = 0  # a voucher: only rows of statements with a higher id
 
 
-_ROW_DIRECTION = {"out": "debit", "in": CREDIT}
+ROW_DIRECTION = {"out": "debit", "in": CREDIT}
 # The tables that hold what the user set on a row, by its fingerprint (step 4: a voucher never
 # takes the identity of a row of an earlier run that has any of it). A closed list: the names go
 # into the SQL.
@@ -150,7 +151,7 @@ def match(opens: Iterable[Open], candidates: Iterable[Candidate]) -> dict[int, C
         excluded = excluded_rows(alert.excluded)
         for row in by_key.get((alert.account, alert.currency, alert.amount_cents), ()):
             if (
-                row.direction != _ROW_DIRECTION[alert.direction]
+                row.direction != ROW_DIRECTION[alert.direction]
                 or row.fingerprint in excluded
                 or (alert.voucher and row.statement_id <= alert.after_statement)
             ):
@@ -339,56 +340,101 @@ def _open(row: sqlite3.Row) -> Open:
     )
 
 
-def _candidates(conn: sqlite3.Connection) -> list[Candidate]:
-    """The statement rows no alert claimed yet: card debits and bank rows (both directions)."""
-    claimed = {
+def _claimed(conn: sqlite3.Connection) -> set[str]:
+    return {
         str(row[0])
         for row in conn.execute(
             "SELECT statement_fingerprint FROM alerts WHERE statement_fingerprint IS NOT NULL"
         )
     }
-    plastics = {
+
+
+def _plastics(conn: sqlite3.Connection) -> dict[int, str | None]:
+    return {
         int(row[0]): row[1]
         for row in conn.execute(
             "SELECT s.id, c.last4 FROM statements s LEFT JOIN cards c ON c.id = s.card_id"
         )
     }
+
+
+def _candidate(row: sqlite3.Row, fp: str, order: int, plastics: dict[int, str | None]) -> Candidate:
+    return Candidate(
+        fingerprint=fp,
+        account=row["account"],
+        day=date.fromisoformat(row["transacted_on"]),
+        amount_cents=row["amount_cents"],
+        currency=row["currency"],
+        description=row["description"],
+        last4=plastics.get(row["statement_id"]),
+        order=order,
+        statement_id=int(row["statement_id"]),
+        direction=row["direction"],
+    )
+
+
+def unclaimed_rows(conn: sqlite3.Connection) -> list[Candidate]:
+    """The statement rows no alert claimed yet: card debits and bank rows (both directions)."""
+    claimed = _claimed(conn)
+    plastics = _plastics(conn)
     cards = [item for item in spending.card_fingerprints(conn) if item[0]["direction"] == "debit"]
     rows = [*cards, *spending.bank_fingerprints(conn)]
     return [
-        Candidate(
-            fingerprint=fp,
-            account=row["account"],
-            day=date.fromisoformat(row["transacted_on"]),
-            amount_cents=row["amount_cents"],
-            currency=row["currency"],
-            description=row["description"],
-            last4=plastics.get(row["statement_id"]),
-            order=order,
-            statement_id=int(row["statement_id"]),
-            direction=row["direction"],
-        )
+        _candidate(row, fp, order, plastics)
         for order, (row, fp) in enumerate(rows)
         if fp not in claimed
     ]
 
 
-def _with_user_state(conn: sqlite3.Connection) -> set[str]:
-    """The fingerprints that carry something the user set (`USER_STATE`)."""
+def unclaimed_between(
+    conn: sqlite3.Connection, windows: Mapping[str, tuple[date, date]]
+) -> list[Candidate]:
+    """`unclaimed_rows` of some accounts only, each between two dates (account key -> first and
+    last day, inclusive): the same rows and fingerprints, without reading the others."""
+    claimed = _claimed(conn)
+    plastics = _plastics(conn)
+    found: list[Candidate] = []
+    for account, (first, last) in sorted(windows.items()):
+        for row, fp in spending.window_fingerprints(conn, account, first, last):
+            card_credit = row["kind"] == "credit_card" and row["direction"] != "debit"
+            if fp not in claimed and not card_credit:
+                found.append(_candidate(row, fp, len(found), plastics))
+    return found
+
+
+def with_user_state(conn: sqlite3.Connection, among: Collection[str] | None = None) -> set[str]:
+    """The fingerprints that carry something the user set (`USER_STATE`); with `among`, only
+    those of them (the tables are read for those fingerprints alone)."""
     present = {
         str(row[0]) for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")
     }
+    wanted = None if among is None else sorted(set(among))
+    if wanted is not None and not wanted:
+        return set()
     found: set[str] = set()
     for table in USER_STATE:
-        if table in present:
+        if table not in present:
+            continue
+        if wanted is None:
             found.update(str(row[0]) for row in conn.execute(f"SELECT fingerprint FROM {table}"))  # noqa: S608
+            continue
+        for start in range(0, len(wanted), _IN_CHUNK):
+            chunk = wanted[start : start + _IN_CHUNK]
+            marks = ", ".join("?" * len(chunk))
+            query = f"SELECT fingerprint FROM {table} WHERE fingerprint IN ({marks})"  # noqa: S608
+            found.update(str(row[0]) for row in conn.execute(query, chunk))
     return found
+
+
+def open_provisionals(conn: sqlite3.Connection) -> list[Open]:
+    """The provisionals not discarded (voided and kept ones too), as `match` takes them."""
+    return [_open(row) for row in conn.execute(_OPENS)]
 
 
 def stored_match(conn: sqlite3.Connection, open_: Open) -> str | None:
     """The fingerprint of the unclaimed stored row of the open's account that `match` would pick
     for it now (any statement, stored in this run or earlier), or None."""
-    rows = [row for row in _candidates(conn) if row.account == open_.account]
+    rows = [row for row in unclaimed_rows(conn) if row.account == open_.account]
     found = match([open_], rows).get(open_.id)
     return None if found is None else found.fingerprint
 
@@ -398,12 +444,12 @@ def _found(
 ) -> dict[int, Candidate]:
     """Each open's row (by alert id): card alerts and the other provisionals first, then the
     vouchers (see the module)."""
-    candidates = _candidates(conn)
+    candidates = unclaimed_rows(conn)
     # Card alerts (and other provisionals) first, over every unclaimed row; vouchers then, only
     # over the still unclaimed rows of the statements stored after each one (`match`).
     found = match((o for o in opens if not o.voucher), candidates)
     used = {row.fingerprint for row in found.values()}
-    kept = _with_user_state(conn)
+    kept = with_user_state(conn)
     left = [
         row
         for row in candidates
@@ -418,7 +464,7 @@ def confirm_voucher(conn: sqlite3.Connection, mark: str, now: str) -> bool:
     `changelog.track`, so an undo of "not this transaction" also undoes the row it took
     next): whether a row confirmed it. The other provisionals wait for `reconcile`."""
     alert_id = live_store.alert_id(mark)
-    opens = [_open(row) for row in conn.execute(_OPENS)]
+    opens = open_provisionals(conn)
     if alert_id is None or not any(o.id == alert_id and o.voucher for o in opens):
         return False
     row = _found(conn, opens, frozenset()).get(alert_id)
@@ -435,7 +481,7 @@ def confirm_voucher(conn: sqlite3.Connection, mark: str, now: str) -> bool:
 def _confirm(
     conn: sqlite3.Connection, visible: set[int], new_statements: frozenset[int], now: str
 ) -> int:
-    opens = [_open(row) for row in conn.execute(_OPENS)]
+    opens = open_provisionals(conn)
     if not opens:
         return 0
     found = _found(conn, opens, new_statements)

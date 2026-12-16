@@ -43,6 +43,7 @@ import { CashBoxSection } from './CashBoxSection'
 import { ExchangeSection } from './ExchangeSection'
 import { InvestmentSection } from './InvestmentSection'
 import { VoucherActions } from '@/components/vouchers/VoucherActions'
+import { NearAlertSection } from './NearAlertSection'
 import { ProvisionalNote } from './ProvisionalNote'
 import { ReceiptBox } from '@/components/receipts/ReceiptBox'
 import { SalaryCard } from './SalaryCard'
@@ -230,6 +231,7 @@ export function MobileDetail({
       )}
       {correction.savedNote && <SavedStatus note={correction.savedNote} />}
 
+      <NearAlertSection tx={tx} onLinked={onClose} onDecided={onSaved} />
       <SalaryCard tx={tx} />
       <ReceiptBox tx={tx} />
 

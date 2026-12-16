@@ -103,6 +103,7 @@ const KINDS = [
   'recurring',
   'recurring_union',
   'reviewed',
+  'provisional_link',
   'receipt',
   'installment',
   'loan',

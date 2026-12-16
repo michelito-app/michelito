@@ -31,6 +31,7 @@ from michelito.analysis import (
     changelog,
     ledger_store,
     links,
+    live_near,
     rates,
     review_marks,
     spending,
@@ -552,7 +553,8 @@ def create_app(
         whole = load_flow(conn, known)
         chips = tag_view.row_chips(tag_view.context(conn, whole, today()), whole)
         sent = vouchers.tags(conn)
-        if not approved and not linked and not plans and not loans and not chips and not sent:
+        near = near_alerts(conn)
+        if not (approved or linked or plans or loans or chips or sent or near):
             return views
         return [
             dc_replace(
@@ -563,9 +565,25 @@ def create_app(
                 loan=loans.get(v.fingerprint),
                 tags=chips.get(v.fingerprint, ()),
                 voucher=sent.get(v.fingerprint),
+                near_alert=near.get(v.fingerprint),
             )
             for v in views
         ]
+
+    def near_alerts(conn: sqlite3.Connection) -> dict[str, transactions.NearAlert]:
+        """Statement row fingerprint -> the unconfirmed provisional it shadows."""
+        found = live_near.load(conn)
+        return {
+            row: transactions.NearAlert(
+                fingerprint=mark,
+                day=alert.day,
+                merchant=alert.merchant,
+                amount_cents=alert.amount_cents,
+                currency=alert.currency,
+            )
+            for mark, row in found.shadows.items()
+            if (alert := found.alerts.get(mark)) is not None
+        }
 
     def tx_out(conn: sqlite3.Connection, fingerprint: str, month: str) -> TxOut:
         """The up-to-date row after a change."""

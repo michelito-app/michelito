@@ -34,6 +34,7 @@ export const transactions = {
   'transactions.question.oneOff': '¿Gasto único?',
   'transactions.question.exchange': '¿Cambio de moneda?',
   'transactions.question.investment': '¿Inversión?',
+  'transactions.question.nearAlert': '¿Es tu aviso de {amount}?',
   'transactions.badge.new': 'nuevo',
   // The quick chips over the list.
   'transactions.quick.review': 'Por revisar · {count}',
@@ -153,6 +154,18 @@ export const transactions = {
   'transactions.provisional.title': 'Por confirmar.',
   'transactions.provisional.detail':
     'Viene de la alerta del banco y ya cuenta en tus totales. Cuando llegue el estado se confirma y conserva lo que cambies aquí.',
+  // NearAlertSection.tsx: a statement row that may be an unconfirmed alert with another amount.
+  'transactions.near.title': '¿Es tu aviso?',
+  'transactions.near.intro':
+    'Un aviso del banco no apareció igual en el estado y este cargo se le parece. Mientras decides, cuenta solo este.',
+  'transactions.near.alertLabel': 'El aviso',
+  'transactions.near.difference': '{amount} en el estado',
+  'transactions.near.yes': 'Sí, es este',
+  'transactions.near.yesLabel': 'Sí, es este: el aviso de {merchant}',
+  'transactions.near.discard': 'Descartar aviso',
+  'transactions.near.discardLabel': 'Descartar aviso: el de {merchant} no se cobró',
+  'transactions.near.keep': 'Mantener los dos',
+  'transactions.near.keepLabel': 'Mantener los dos: el aviso de {merchant} es otro cargo',
   // TransactionDetail.tsx
   'transactions.save': 'Guardar',
   'transactions.detail.savedMerchant': 'Guardado: todo {merchant} queda en {category}',

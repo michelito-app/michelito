@@ -102,7 +102,8 @@ def test_an_unmatched_provisional_is_a_review_item_with_its_decisions(client: Te
     assert len(found) == 1
     item = found[0]
     assert (item["merchant"], item["voucher_mode"]) == ("FARMACIA FICTICIA", None)
-    assert item["reason"] == "No apareció en tu estado de febrero. ¿Se reversó?"  # spanish-ui
+    assert item["reason"] == t("web.review.unconfirmed_none_reason", month="febrero")  # spanish-ui
+    assert item["near"] == []
     mark = item["fingerprint"]
 
     keep = client.put(f"/api/provisional/{mark}", json={"decision": "keep"}, headers=WRITE)
