@@ -42,9 +42,10 @@ interface RowProps {
   onLongPress: ((tx: Tx) => void) | null
 }
 
-/** A row that opens the detail (holding it, on a phone, enters selection mode). */
+/** A row that opens the detail (holding it, on a phone, enters selection mode; not on a reversed
+ * charge, which cannot be edited). */
 export function Row({ tx, color, selected, fresh, onSelect, onLongPress }: RowProps) {
-  const press = useLongPress(onLongPress && (() => onLongPress(tx)))
+  const press = useLongPress(onLongPress && !tx.reversal ? () => onLongPress(tx) : null)
   return (
     <button
       type="button"
@@ -78,25 +79,27 @@ interface PickRowProps {
 }
 
 /** A row in selection mode: the checkbox (44 px) and the same as the normal row; tapping
- * anywhere checks or unchecks it. */
+ * anywhere checks or unchecks it. A reversed charge cannot be edited: its checkbox is off. */
 export function PickRow({ tx, color, checked, fresh, onToggle }: PickRowProps) {
+  const locked = !!tx.reversal
   return (
     <label
       data-fingerprint={tx.fingerprint}
       data-pair={tx.own_pair ? (tx.voucher?.pair ?? undefined) : undefined}
       className={cn(
         ROW_EDGE,
-        'relative flex min-h-11 w-full cursor-pointer items-stretch text-ink transition-colors focus-within:ring-3 focus-within:ring-ring/50 focus-within:ring-inset',
-        checked ? 'bg-chip' : 'bg-card hover:bg-ground',
+        'relative flex min-h-11 w-full items-stretch text-ink transition-colors focus-within:ring-3 focus-within:ring-ring/50 focus-within:ring-inset',
+        locked ? 'cursor-default bg-card' : cn('cursor-pointer', checked ? 'bg-chip' : 'bg-card hover:bg-ground'),
       )}
     >
       <span className="flex w-11 shrink-0 items-center justify-center">
         <input
           type="checkbox"
-          checked={checked}
+          checked={checked && !locked}
+          disabled={locked}
           onChange={() => onToggle(tx)}
           aria-label={pickLabel(tx)}
-          className="size-5 cursor-pointer accent-[var(--teal)]"
+          className="size-5 cursor-pointer accent-[var(--teal)] disabled:cursor-default disabled:opacity-40"
         />
       </span>
       <span className={cn(GRID, 'min-w-0 flex-1 items-center py-2.5 pr-4 @xl:py-1.5')}>
@@ -124,15 +127,21 @@ function rowName(tx: Tx): string {
   return displayName(receiptTitle(tx) ?? voucherPerson(tx) ?? tx.merchant)
 }
 
+/** A reversed charge's name and amount: struck through and soft (it is listed, never counted). */
+const STRUCK = 'text-ink-soft line-through decoration-1'
+
 /** What a row shows (in the `GRID` of its container). */
 function RowBody({ tx, color, fresh }: { tx: Tx; color: string; fresh: boolean }) {
   const amount = amountLines(tx)
   const questions = rowQuestions(tx)
+  const reversed = !!tx.reversal
   return (
     <>
       <span className="col-start-1 row-start-1 flex min-w-0 flex-col">
         <span className="flex min-w-0 items-center gap-1.5">
-          <span className="min-w-[9ch] truncate text-[15px] leading-[1.4] font-bold">{rowName(tx)}</span>
+          <span className={cn('min-w-[9ch] truncate text-[15px] leading-[1.4] font-bold', reversed && STRUCK)}>
+            {rowName(tx)}
+          </span>
           {/* The pills give up space before the name: each one is cut with "…". */}
           <span className="flex min-w-0 shrink items-center gap-1.5 overflow-hidden">
             {fresh && <Pill tone="new">{t('transactions.badge.new')}</Pill>}
@@ -198,7 +207,9 @@ function RowBody({ tx, color, fresh }: { tx: Tx; color: string; fresh: boolean }
       )}
       <span className="col-start-2 row-start-1 flex items-baseline justify-self-end gap-2 whitespace-nowrap tabular-nums @xl:col-start-4">
         {amount.original && <span className="hidden text-[13px] text-ink-soft @xl:inline">{amount.original}</span>}
-        <span className={cn('text-[15px] font-extrabold', AMOUNT_TONE[amountTone(tx)])}>{amount.main}</span>
+        <span className={cn('text-[15px] font-extrabold', reversed ? STRUCK : AMOUNT_TONE[amountTone(tx)])}>
+          {amount.main}
+        </span>
       </span>
     </>
   )
@@ -212,7 +223,13 @@ function Badges({ tx }: { tx: Tx }) {
   const kind = links.length && tx.link !== 'shared' ? null : kindBadge(tx)
   return (
     <>
-      {tx.provisional && <Pill tone="watch">{t('transactions.badge.provisional')}</Pill>}
+      {tx.reversal ? (
+        <Pill tone="neutral" testId="reversed-badge">
+          {t('transactions.badge.reversed')}
+        </Pill>
+      ) : (
+        tx.provisional && <Pill tone="watch">{t('transactions.badge.provisional')}</Pill>
+      )}
       {(tx.cash_state === 'pending' || tx.cash_state === 'unconfirmed') && (
         <Pill tone="neutral" testId="cash-state-badge">
           {tx.cash_state === 'pending' ? t('cashBox.lineDetail.pending') : t('cashBox.lineDetail.unconfirmed')}

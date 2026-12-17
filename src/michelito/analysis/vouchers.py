@@ -690,38 +690,43 @@ def linked(conn: sqlite3.Connection, mark: str) -> bool:
 
 def drop_payment(conn: sqlite3.Connection, mark: str) -> None:
     """Remove the voucher's own payment in a group, if it has one (back on undo, inside the
-    caller's `changelog.track`): deleting or discarding the voucher takes it away."""
+    caller's `changelog.track`): deleting or reversing the voucher takes it away."""
     payment = _payment_id(conn, mark)
     if payment is not None:
         ledger_store.delete_payment(conn, payment)
 
 
 def restore_payment(conn: sqlite3.Connection, mark: str) -> None:
-    """Clearing the voucher's Discard (or turning it into Keep) brings back the person's payment
-    in a group that Discard took away (inside the caller's `changelog.track`, so undoing that
-    change takes it away again), as undoing the Discard does: in the group and with the person
-    the Discard took it from, with the voucher's amount and day as they are now. Not when the
-    group is gone or the person is no longer in it, nor when the group already has a payment
-    with that person of the same amount and day (the user entered it by hand meanwhile)."""
+    """Clearing the voucher's "Reversed" (or turning it into Keep) brings back the person's
+    payment in a group that the reverse took away (inside the caller's `changelog.track`, so
+    undoing that change takes it away again), as undoing the reverse does: in the group and with
+    the person the reverse took it from, with the voucher's amount and day as they are now. Not
+    when the group is gone or the person is no longer in it, nor when the group already has a
+    payment with that person of the same amount and day (the user entered it by hand
+    meanwhile)."""
     found = find(conn, mark)
     if found is None or _payment_id(conn, mark) is not None:
         return
     done = changelog.undone(conn)
-    discard = next(
+    # The newest decision that touched its payment (one that did not, like a "Keep" or the
+    # statement's un-void being written, says nothing about it).
+    reverse = next(
         (
             entry
             for entry in changelog.load(conn, mark, "provisional")
-            if entry.id not in done and entry.undoes is None
+            if entry.id not in done
+            and entry.undoes is None
+            and any(c.table == "ledger_payments" for c in entry.changes)
         ),
         None,
     )
     gone = (
         None
-        if discard is None
+        if reverse is None
         else next(
             (
                 c.before
-                for c in discard.changes
+                for c in reverse.changes
                 if c.table == "ledger_payments" and c.after is None and c.before is not None
             ),
             None,

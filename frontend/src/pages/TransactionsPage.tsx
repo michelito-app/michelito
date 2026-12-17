@@ -14,6 +14,7 @@ import { BUTTON_PRIMARY, BUTTON_QUIET, CARD, FOCUS, NOTE } from '@/components/ca
 import { Filters, ProvisionalToggle } from '@/components/transactions/Filters'
 import { HistoryTotals } from '@/components/transactions/HistoryTotals'
 import { MobileDetail } from '@/components/transactions/MobileDetail'
+import { ReversedDetail } from '@/components/transactions/ReversedDetail'
 import { type QuickChoice, QuickChips } from '@/components/transactions/QuickChips'
 import { BatchNotice, SelectionBar } from '@/components/transactions/SelectionBar'
 import { MonthSentence, TxHeadline } from '@/components/transactions/TxHeadline'
@@ -86,7 +87,8 @@ export function TransactionsPage() {
   const [paged, setPaged] = useState({ key: pageKey, pages: 1 })
   if (paged.key !== pageKey) setPaged({ key: pageKey, pages: 1 })
   const pages = paged.key === pageKey ? paged.pages : 1
-  const list = useTransactions(month, filters, history ? historyLimit(pages) : undefined)
+  // The reversed charges come too: listed struck through, counted nowhere.
+  const list = useTransactions(month, filters, history ? historyLimit(pages) : undefined, true)
   const categories = useCategories()
   // The month's Summary gives the spending order: category colors match its table.
   const summary = useSummary(month, selection)
@@ -403,7 +405,18 @@ export function TransactionsPage() {
           chosen={selected?.fingerprint ?? null}
           onClose={() => select(null)}
         >
-          {selected && mobile ? (
+          {selected?.reversal ? (
+            <ReversedDetail
+              key={selected.fingerprint}
+              tx={selected}
+              mobile={mobile}
+              inList={items.some((t) => t.fingerprint === selected.fingerprint)}
+              onSaved={setPinned}
+              onClose={mobile ? closeDetail : () => select(null)}
+              onShowMerchant={showMerchant}
+              onShowMonth={history ? showMonth : null}
+            />
+          ) : selected && mobile ? (
             <MobileDetail
               key={selected.fingerprint}
               tx={selected}

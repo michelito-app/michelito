@@ -38,12 +38,15 @@ from michelito import (
     migrations_v40,
     migrations_v41,
     migrations_v42,
+    migrations_v43,
 )
 from michelito.analysis import catalog
 from michelito.i18n import t
 from michelito.parsers import banreservas_account, bhd_savings, popular_web
 from michelito.parsers.common import Section, Statement, Transaction
 
+# 43: a provisional charge the user marked as reversed; discards become manual voids
+# (`migrations_v43`);
 # 42: the last statement a transfer voucher has seen (`migrations_v42`);
 # 41: transfer vouchers on the alerts and the `voucher` proposal kind (`migrations_v41`);
 # 40: feature discovery state (cards and section intros; `migrations_v40`);
@@ -68,7 +71,7 @@ from michelito.parsers.common import Section, Statement, Transaction
 # parts and payments on behalf of others (`migrations_v21`); 20: live sync
 # (`migrations_live`); 19: the shared ledger (`migrations_v19`); 18: stored values in English
 # (`migrations_v18`).
-SCHEMA_VERSION = migrations_v42.VERSION
+SCHEMA_VERSION = migrations_v43.VERSION
 DUPLICATE_PERIOD_INDEX = "statements_unique_period"
 DUPLICATE_PRINTOUT_INDEX = "statements_unique_printout"
 # Parser of Popular's printouts: the account's currency is given by hand (ingest).
@@ -374,6 +377,7 @@ REVIEW_MARK_KINDS = (
     "possible_return",
     "possible_reserve",
     "possible_payment",
+    "possible_reversal",
 )
 _REVIEW_KIND_LIST = ", ".join(f"'{kind}'" for kind in REVIEW_MARK_KINDS)
 REVIEW_SCHEMA = (
@@ -848,11 +852,12 @@ def _migrate_in_transaction(conn: sqlite3.Connection, rebuild: bool) -> None:
     rebuilt.extend(migrations_v36.apply(conn, _rebuild_check))  # widens the proposal items' scope
     rebuilt.extend(migrations_v41.apply(conn, _rebuild_check))  # voucher columns and proposal kind
     migrations_v42.apply(conn)  # after the voucher columns it sits next to
+    migrations_v43.apply(conn)  # after the live alerts and their decisions
     conn.execute(HOLDERS_SCHEMA)
     # Only after rebuilding tables, and only the rebuilt ones (and the children of `links`): an
     # unrelated orphan (from another table, from before) must not prevent opening the database.
     if rebuild:
-        touched = migrations_v21.TOUCHED if "ledger_entries" in rebuilt else ()
+        touched: tuple[str, ...] = migrations_v21.TOUCHED if "ledger_entries" in rebuilt else ()
         if "ai_proposals" in rebuilt:
             touched = (*touched, *migrations_v34.TOUCHED)
         if "change_log" in rebuilt:
@@ -870,16 +875,16 @@ def _migrate_in_transaction(conn: sqlite3.Connection, rebuild: bool) -> None:
         conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
 
-# Schemas 13, 14 and 17: the CHECKs that are widened (SQLite does not change them with ALTER: the
-# table is rebuilt with the same columns and rows). Table -> (pattern of the old CHECK, new CHECK,
-# marker that it is already up to date: the last value added).
+# Schemas 13, 14, 17, 19 and 43: the CHECKs that are widened (SQLite does not change them with
+# ALTER: the table is rebuilt with the same columns and rows). Table -> (pattern of the old CHECK,
+# new CHECK, marker that it is already up to date: the last value added).
 _WIDENED_CHECKS: dict[str, tuple[str, str, str]] = {
     "links": (r"CHECK\s*\(\s*kind\s+IN\s*\([^)]*\)\s*\)", _LINK_KIND_CHECK, "'reserve'"),
     "link_members": (r"CHECK\s*\(\s*role\s+IN\s*\([^)]*\)\s*\)", _LINK_ROLE_CHECK, "'reserved'"),
     "review_marks": (
         r"CHECK\s*\(\s*kind\s+IN\s*\([^)]*\)\s*\)",
         f"CHECK (kind IN ({_REVIEW_KIND_LIST}))",
-        "'possible_payment'",
+        "'possible_reversal'",
     ),
 }
 

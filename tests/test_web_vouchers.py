@@ -18,7 +18,15 @@ import pytest
 from fastapi.testclient import TestClient
 
 from michelito import db
-from michelito.analysis import catalog, categories, ledger, ledger_store
+from michelito.analysis import (
+    catalog,
+    categories,
+    changelog,
+    ledger,
+    ledger_store,
+    live_store,
+    vouchers,
+)
 from michelito.i18n import t
 from michelito.web.app import create_app
 from tests.live_helpers import alert, known_card
@@ -299,11 +307,11 @@ def test_edit_or_delete_confirmed_is_refused(client: TestClient, path: Path) -> 
     assert delete.headers["X-Michelito-Error"] == "confirmed"
 
 
-def test_discard_still_works_for_a_voucher(client: TestClient) -> None:
+def test_reverse_still_works_for_a_voucher(client: TestClient) -> None:
     mark = _made(client)
     card = next(fp for fp, r in _rows(client).items() if r["merchant"] == "COLMADO FICTICIO")
     for fp in (mark, card):
-        response = client.put(f"/api/provisional/{fp}", json={"decision": "discard"}, headers=WRITE)
+        response = client.put(f"/api/provisional/{fp}", json={"decision": "reverse"}, headers=WRITE)
         assert response.status_code == 200
     rows = _rows(client)
     assert mark not in rows and card not in rows
@@ -510,10 +518,10 @@ def test_delete_removes_the_payment(client: TestClient, path: Path) -> None:
     assert _payments(path, mark) == [(100000, "2026-03-04")]
 
 
-def test_discard_removes_the_payment_and_undo_restores_it(client: TestClient, path: Path) -> None:
+def test_reverse_removes_the_payment_and_undo_restores_it(client: TestClient, path: Path) -> None:
     group, ana = _group(path)
     mark = _made(client, amount_cents=100000, contact_id=ana, group_id=group)
-    response = client.put(f"/api/provisional/{mark}", json={"decision": "discard"}, headers=WRITE)
+    response = client.put(f"/api/provisional/{mark}", json={"decision": "reverse"}, headers=WRITE)
     assert response.status_code == 200, response.text
     assert mark not in _rows(client)
     assert _payments(path, mark) == []
@@ -525,7 +533,7 @@ def test_discard_removes_the_payment_and_undo_restores_it(client: TestClient, pa
     assert _owed(path, group, ana) == Decimal("500.00")
 
 
-def test_discard_of_a_voucher_in_a_group_entry_is_refused(client: TestClient, path: Path) -> None:
+def test_reverse_of_a_voucher_in_a_group_entry_is_refused(client: TestClient, path: Path) -> None:
     group, _ = _group(path)
     mark = _made(client, mode="out", counterparty="Luis Ficticio")
     with closing(db.connect(path)) as conn, conn:
@@ -543,7 +551,7 @@ def test_discard_of_a_voucher_in_a_group_entry_is_refused(client: TestClient, pa
             mode="equal",
             fingerprint=mark,
         )
-    response = client.put(f"/api/provisional/{mark}", json={"decision": "discard"}, headers=WRITE)
+    response = client.put(f"/api/provisional/{mark}", json={"decision": "reverse"}, headers=WRITE)
     assert response.status_code == 409
 
 
@@ -860,20 +868,20 @@ def test_undo_of_unconfirm_after_another_row_confirmed_it(client: TestClient, pa
 
 
 @pytest.mark.parametrize("decision", [None, "keep"])
-def test_clearing_a_discard_brings_the_payment_back(
+def test_clearing_a_reverse_brings_the_payment_back(
     client: TestClient, path: Path, decision: str | None
 ) -> None:
     group, ana = _group(path)
     mark = _made(client, amount_cents=100000, contact_id=ana, group_id=group)
-    discard = {"decision": "discard"}
-    assert client.put(f"/api/provisional/{mark}", json=discard, headers=WRITE).status_code == 200
+    reverse = {"decision": "reverse"}
+    assert client.put(f"/api/provisional/{mark}", json=reverse, headers=WRITE).status_code == 200
     assert _payments(path, mark) == []
     response = client.put(f"/api/provisional/{mark}", json={"decision": decision}, headers=WRITE)
     assert response.status_code == 200, response.text
     assert mark in _rows(client)
     assert _payments(path, mark) == [(100000, "2026-03-04")]
     assert _owed(path, group, ana) == Decimal("500.00")
-    # Undoing that change takes the payment away again, as the discard had left it.
+    # Undoing that change takes the payment away again, as the reverse had left it.
     entry = _entries(client, mark)[0]
     assert client.post(f"/api/log/{entry['id']}/undo", headers=WRITE).status_code in (200, 201)
     assert _payments(path, mark) == []
@@ -889,20 +897,20 @@ def test_search_finds_a_confirmed_voucher_by_its_person(client: TestClient, path
     assert [r["fingerprint"] for r in response.json()["items"]] == [mark]
 
 
-def test_clearing_a_discard_follows_the_voucher_and_never_doubles(
+def test_clearing_a_reverse_follows_the_voucher_and_never_doubles(
     client: TestClient, path: Path
 ) -> None:
     group, ana = _group(path)
     mark = _made(client, amount_cents=100000, contact_id=ana, group_id=group)
-    discard = {"decision": "discard"}
-    assert client.put(f"/api/provisional/{mark}", json=discard, headers=WRITE).status_code == 200
+    reverse = {"decision": "reverse"}
+    assert client.put(f"/api/provisional/{mark}", json=reverse, headers=WRITE).status_code == 200
     edit = {"amount_cents": 120000, "day": "2026-03-05"}
     assert client.put(f"/api/vouchers/{mark}", json=edit, headers=WRITE).status_code == 200
     clear = {"decision": None}
     assert client.put(f"/api/provisional/{mark}", json=clear, headers=WRITE).status_code == 200
     assert _payments(path, mark) == [(120000, "2026-03-05")]
-    # Discarded again, and the same payment entered by hand in the group: no second one.
-    assert client.put(f"/api/provisional/{mark}", json=discard, headers=WRITE).status_code == 200
+    # Reversed again, and the same payment entered by hand in the group: no second one.
+    assert client.put(f"/api/provisional/{mark}", json=reverse, headers=WRITE).status_code == 200
     with closing(db.connect(path)) as conn, conn:
         me = ledger_store.ensure_me(conn)
         ledger_store.add_payment(
@@ -937,3 +945,61 @@ def test_undo_of_unconfirm_after_another_voucher_took_its_row(
     assert response.status_code == 409  # the row is the other voucher's now: never two on it
     assert _status(path, first) == "provisional"
     assert _statement_row(path, second) == row
+
+
+def _assert_confirmed_with_payment(
+    client: TestClient, path: Path, mark: str, group: int, ana: int
+) -> None:
+    _march_statement(path, ("2026-03-04", STORED, "1000.00", "credit"))
+    assert _status(path, mark) == "confirmed"
+    assert _payments(path, mark) == [(100000, "2026-03-04")]
+    assert _owed(path, group, ana) == Decimal("500.00")
+    rows = [r for r in _rows(client).values() if abs(r["amount_cents"]) == 100000]
+    assert len(rows) == 1  # counted once
+    assert rows[0]["fingerprint"] == mark and not rows[0]["provisional"]
+
+
+def test_a_reversed_voucher_the_statement_confirms_gets_its_payment_back(
+    client: TestClient, path: Path
+) -> None:
+    group, ana = _group(path)
+    mark = _made(client, amount_cents=100000, contact_id=ana, group_id=group)
+    reverse = {"decision": "reverse"}
+    assert client.put(f"/api/provisional/{mark}", json=reverse, headers=WRITE).status_code == 200
+    assert _payments(path, mark) == []
+    _assert_confirmed_with_payment(client, path, mark, group, ana)
+    # The un-void entry carries the payment: undoing it takes both away again.
+    entry = next(e for e in _entries(client, mark) if e["kind"] == "provisional")
+    assert "ledger_payments" in entry["after"]["rows"]
+
+
+def test_a_migrated_discard_of_a_voucher_gets_its_payment_back(
+    client: TestClient, path: Path
+) -> None:
+    """Before schema 43 the voucher was discarded (payment dropped in that entry); the migration
+    turned the decision into a manual void without a new entry."""
+    group, ana = _group(path)
+    mark = _made(client, amount_cents=100000, contact_id=ana, group_id=group)
+    with closing(db.connect(path)) as conn:
+        with (
+            conn,
+            changelog.track(
+                conn,
+                "provisional",
+                "transaction",
+                mark,
+                STORED,
+                before=t("web.provisional.pending"),
+                after=t("web.provisional.discarded"),
+                fingerprints=[mark],
+            ),
+        ):
+            vouchers.drop_payment(conn, mark)
+            live_store.decide(conn, mark, "discard", "2026-03-05T00:00:00+00:00")
+        with conn:  # what migrations_v43 does
+            conn.execute(
+                "UPDATE provisional_decisions SET decision = 'void' WHERE fingerprint = ?", (mark,)
+            )
+            conn.execute("UPDATE alerts SET user_reversed = 1 WHERE id = ?", (int(mark[6:]),))
+    assert _payments(path, mark) == []
+    _assert_confirmed_with_payment(client, path, mark, group, ana)

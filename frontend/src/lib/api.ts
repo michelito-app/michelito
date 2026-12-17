@@ -392,10 +392,17 @@ export interface Tx {
   // A statement row that may be an unconfirmed alert with another amount: the alert it stands in
   // for (hidden and not counted until the user decides); null otherwise.
   near_alert?: NearAlert | null
+  // A provisional the user (or a bank reversal alert) marked reversed: listed in Transactions
+  // (`reversed=true`) but never counted. "confirmed" once a statement covered its window without
+  // the charge; absent or null for every other row.
+  reversal?: Reversal | null
   // Set by the list, never by the server: an own transfer's out leg shown as the one row of its
   // pair, named "from → to" (`foldOwnPairs`).
   own_pair?: string
 }
+
+/** A reversed provisional's state (`Tx.reversal`). */
+export type Reversal = 'pending' | 'confirmed'
 
 /** The unconfirmed alert a near statement row stands in for (`Tx.near_alert`); `merchant` is the
  * alert's own text and `amount_cents` is positive. */
@@ -967,8 +974,9 @@ export interface Comparison {
   incomes: CompareRow[] // income per category (key `income:<name>`)
 }
 
-/** What the user decides about a provisional missing from its statement (PUT /api/provisional). */
-export type ProvisionalDecision = 'discard' | 'keep' | null
+/** What the user decides about a provisional (PUT /api/provisional): "reverse" (it was reversed,
+ * it stops counting), "keep" (it stays, even without its statement) or null (forget it). */
+export type ProvisionalDecision = 'reverse' | 'keep' | null
 
 /** "To review" kinds (src/michelito/analysis/review.py). */
 export type ReviewKind =
@@ -988,6 +996,7 @@ export type ReviewKind =
   | 'possible_receipt'
   | 'installment_off_script'
   | 'loan_difference'
+  | 'possible_reversal'
 
 /** A transaction to review (GET /api/review and /api/review/history). */
 export interface ReviewItem {
@@ -1010,7 +1019,7 @@ export interface ReviewItem {
   contact_id?: number | null // possible payment: who pays (null: unattributed)
   payment_id?: number | null // possible payment: the unlinked payment it reconciles
   payment_ids?: number[] // possible cover: every payment of the suggestion
-  provisional?: boolean // still provisional (from a bank alert): it can be discarded
+  provisional?: boolean // still provisional (from a bank alert): it can be reversed
   voucher_mode?: VoucherMode | null // unconfirmed: the transfer voucher's direction (null: a card alert)
   receipt_id?: number | null // possible receipt: the merchant receipt proposed for it
   plan_id?: number | null // installment off script: the plan the charge looks like
@@ -1021,6 +1030,7 @@ export interface ReviewItem {
   exchange_with?: LinkedTx | null
   exchange_rate?: string | null
   near?: NearRow[] // unconfirmed: statement rows that may be it with another amount (best first)
+  other_fingerprint?: string | null // possible reversal: the later charge with another amount
 }
 
 /** "It is a currency exchange" (POST /api/review/unusual_income/{fp}/exchange): the exchange

@@ -10,14 +10,14 @@ interface NearAlertSectionProps {
   /** After "Yes, it is this one" the row takes the alert's fingerprint, so this one is gone: closes the
    * detail (the list shows the linked row). */
   onLinked: () => void
-  /** After "Discard the alert" or "Keep both": the row as it is now (no `near_alert`), so the
+  /** After "Reversed" or "Keep both": the row as it is now (no `near_alert`), so the
    * page's pinned copy of it (shown while the row is outside the list) is not stale. */
   onDecided: (tx: Tx) => void
 }
 
 /** In the detail of a statement row that stands in for an unconfirmed alert with another amount
  * (`near_alert`): the alert, and the same choice as in Review. "Yes, it is this one" links the alert to
- * this row; "Discard the alert" drops the alert (never charged); "Keep both" says it is
+ * this row; "Reversed" reverses the alert (never charged: it counts nowhere); "Keep both" says it is
  * another charge (the alert counts again). Nothing for any other row. */
 export function NearAlertSection({ tx, onLinked, onDecided }: NearAlertSectionProps) {
   const link = useLinkProvisional()
@@ -27,7 +27,7 @@ export function NearAlertSection({ tx, onLinked, onDecided }: NearAlertSectionPr
   const pending = link.isPending || decide.isPending
   const merchant = alert.merchant
   // The row no longer stands in for the alert: the page's copy of it drops the question too.
-  const choose = (decision: 'discard' | 'keep') => {
+  const choose = (decision: 'reverse' | 'keep') => {
     link.reset()
     decide.mutate(
       { fingerprint: alert.fingerprint, decision },
@@ -63,10 +63,10 @@ export function NearAlertSection({ tx, onLinked, onDecided }: NearAlertSectionPr
         </Action>
         <Action
           disabled={pending}
-          label={t('transactions.near.discardLabel', { merchant })}
-          onClick={() => choose('discard')}
+          label={t('transactions.reverse.label', { merchant })}
+          onClick={() => choose('reverse')}
         >
-          {t('transactions.near.discard')}
+          {t('transactions.reverse.action')}
         </Action>
         <Action
           disabled={pending}

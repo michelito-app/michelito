@@ -28,7 +28,8 @@ _RESERVE_COLUMNS = [name for name, _ in db.RESERVE_COLUMNS["links"]]
 _ADDED = {
     "links": ", 'reserve'",
     "link_members": ", 'reserved'",
-    "review_marks": ", 'possible_reserve', 'possible_payment'",  # 'possible_payment': schema 19
+    # 'possible_payment': schema 19; 'possible_reversal': manual reversal (schema 43).
+    "review_marks": ", 'possible_reserve', 'possible_payment', 'possible_reversal'",
 }
 
 

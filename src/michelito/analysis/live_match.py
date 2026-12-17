@@ -37,7 +37,7 @@ idempotent: if it fails, the next run does the same work. In order:
    its fingerprint (`keeps_identity`: its category, notes, links, marks and log stay) only if
    the provisional was already visible and the row belongs to a statement stored in this same
    run (`new_statements`). A row stored
-   earlier (the alert arrived late, or an undone Discard made a provisional visible again)
+   earlier (the alert arrived late, or an undone reverse made a provisional visible again)
    keeps its own fingerprint: its own corrections stay with it. A
    discarded provisional is not looked for; a voided one is, and if the statement has the charge
    the void is undone (logged), it is confirmed and it becomes a To review item.
@@ -294,13 +294,23 @@ def _void(conn: sqlite3.Connection, now: str) -> int:
 
 
 def _log_void(
-    conn: sqlite3.Connection, target: int, merchant: str, now: str, *, undo: bool = False
+    conn: sqlite3.Connection,
+    target: int,
+    merchant: str,
+    now: str,
+    *,
+    undo: bool = False,
+    voucher: bool = False,
 ) -> None:
     """A visible provisional is cancelled with a `'void'` decision in the change log (or, with
     `undo`, the decision is removed because the statement has the charge), so the user sees it
-    in the transaction's history and can undo it."""
+    in the transaction's history and can undo it. Undoing a reversed voucher's void also brings
+    back its group payment (`vouchers.restore_payment`), in the same entry. The undo names who
+    reversed it (`alerts.user_reversed`, which it leaves as that origin: `live_store.reversals`)."""
     mark = live_store.fingerprint(target)
     pending, voided = t("web.provisional.pending"), t("web.provisional.voided")
+    if undo and _user_reversed(conn, target):
+        voided = t("web.provisional.reversed")
     with changelog.track(
         conn,
         "provisional",
@@ -312,7 +322,16 @@ def _log_void(
         merchant=merchant,
         fingerprints=[mark],
     ):
+        if undo and voucher:
+            from michelito.analysis import vouchers  # noqa: PLC0415 (it imports this module)
+
+            vouchers.restore_payment(conn, mark)
         live_store.decide(conn, mark, None if undo else "void", now)
+
+
+def _user_reversed(conn: sqlite3.Connection, target: int) -> bool:
+    found = conn.execute("SELECT user_reversed FROM alerts WHERE id = ?", (target,)).fetchone()
+    return found is not None and bool(found[0])
 
 
 _OPENS = """
@@ -490,8 +509,10 @@ def _confirm(
     voucher_ids = {alert.id for alert in opens if alert.voucher}
     for alert_id, row in found.items():
         if decisions.get(live_store.fingerprint(alert_id)) == "void":
-            # The bank said "reversed" but the statement has the charge: the void is undone.
-            _log_void(conn, alert_id, merchants[alert_id], now, undo=True)
+            # Reversed (by the bank or the user) but the statement has the charge: the void is
+            # undone, and a voucher's group payment the reverse took away comes back with it.
+            voucher = alert_id in voucher_ids
+            _log_void(conn, alert_id, merchants[alert_id], now, undo=True, voucher=voucher)
         keeps = alert_id in voucher_ids or (
             alert_id in visible and row.statement_id in new_statements
         )

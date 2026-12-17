@@ -55,7 +55,7 @@ class ReviewItemOut(BaseModel):
     contact_id: int | None = None  # possible payment: who pays (null: unattributed)
     payment_id: int | None = None  # possible payment: the unlinked payment it reconciles
     payment_ids: list[int] = Field(default_factory=list)  # possible cover: all its payments
-    provisional: bool = False  # still provisional (from a bank alert): it can be discarded
+    provisional: bool = False  # still provisional (from a bank alert): "Reversed" applies
     receipt_id: int | None = None  # possible receipt: the merchant receipt proposed for it
     plan_id: int | None = None  # installment off script: the plan it looks like
     installment_number: int | None = None  # ... and the installment it would be (if any)
@@ -68,6 +68,8 @@ class ReviewItemOut(BaseModel):
     voucher_mode: Mode | None = None
     # Unconfirmed: the statement rows that are probably it ("it is this one"), best first.
     near: list[NearRowOut] = Field(default_factory=list)
+    # Possible reversal: the later charge of the same merchant with another amount.
+    other_fingerprint: str | None = None
 
     @classmethod
     def of(cls, view: ReviewView) -> ReviewItemOut:
@@ -102,6 +104,7 @@ class ReviewItemOut(BaseModel):
             exchange_rate=None if pair is None else str(pair.rate),
             voucher_mode=item.voucher_mode,
             near=[NearRowOut.of(row) for row in item.near],
+            other_fingerprint=item.other_fingerprint,
         )
 
 

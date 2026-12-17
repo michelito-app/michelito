@@ -32,6 +32,7 @@ from michelito.analysis import (
     ledger_store,
     links,
     live_near,
+    live_store,
     rates,
     review_marks,
     spending,
@@ -201,6 +202,7 @@ def create_app(
     flows = FlowCache() if flows is None else flows
     app.state.flows = flows
     memo = ConnectionMemo()  # the flow within one connection (`load_flow`)
+    reversed_memo = ConnectionMemo()  # the reversed provisionals likewise (`load_reversed`)
 
     @app.exception_handler(migrations_v19.MigrationMismatch)
     async def migration_mismatch(request: Request, exc: Exception) -> JSONResponse:  # noqa: ARG001
@@ -229,7 +231,7 @@ def create_app(
         found = workspace()
         with perf.span("db"):
             opened = db.connect(found.database, found.key)
-        with closing(opened) as conn, memo.open(conn):
+        with closing(opened) as conn, memo.open(conn), reversed_memo.open(conn):
             if mode.on_connect is not None:
                 mode.on_connect(conn)
             with perf.span("cash"):
@@ -326,6 +328,24 @@ def create_app(
             return computed()
         inputs = (repr(found), day)
         return memo.get(conn, inputs, lambda: flows.get(workspace().database, inputs, computed))
+
+    def load_reversed(conn: sqlite3.Connection) -> tuple[Movement, ...]:
+        """The reversed provisionals (`spending.reversed_movements`), kept like the flow (same
+        caches, same invalidation: any write to the database computes them again)."""
+        found = holders.of(workspace(), conn)
+
+        def computed() -> tuple[Movement, ...]:
+            with perf.span("flow"):
+                return spending.reversed_movements(conn, found)
+
+        if conn.in_transaction:
+            return computed()
+        inputs = (repr(found),)
+        return reversed_memo.get(
+            conn,
+            inputs,
+            lambda: flows.get(workspace().database, inputs, computed, slot="reversed"),
+        )
 
     def load_spending(conn: sqlite3.Connection) -> tuple[Movement, ...]:
         """Only the expenses, with the same criteria as the Summary (holders included)."""
@@ -426,6 +446,7 @@ def create_app(
         last: Annotated[str | None, Query(alias="to", pattern=_MONTH_PATTERN)] = None,
         limit: Annotated[int | None, Query(ge=1, le=MAX_PAGE)] = None,
         offset: Annotated[int, Query(ge=0)] = 0,
+        with_reversed: Annotated[bool, Query(alias="reversed")] = False,
     ) -> TransactionsOut:
         """`account` (one account) is the older filter and is still accepted; together with
         `accounts`, the rows that match both remain. The category goes by `category_id` or by
@@ -435,7 +456,9 @@ def create_app(
         instead of `month` (one end alone is that month). `scope=all`: every month with
         movements, with no cap on the range; it needs a search (`q`) and no month or range.
         `limit`/`offset`: one page of the
-        rows; `count` and the totals are always of every row that matches."""
+        rows; `count` and the totals are always of every row that matches. `reversed=true`
+        (only the Transactions screen asks): the reversed provisionals that match are rows
+        too, paged with the rest, but never in `count` nor in any total."""
         if month and (first or last):
             raise HTTPException(422, t("web.transactions.month_or_range"))
         whole = scope == "all"
@@ -480,25 +503,72 @@ def create_app(
                 only(movements, selected),
                 suggest=not whole,
             )
+            gone = reversed_rows(conn, known, movements, infos, filters) if with_reversed else []
             # Each own transfer's legs, for counting a pair the list shows as one row once.
             pairs = {
                 mark: tag.pair
                 for mark, tag in vouchers.tags(conn).items()
                 if tag.mode == "own" and tag.pair
             }
+        # Reversed rows are items of the list (paged with the rest) but count nowhere: neither
+        # in `count` nor in the totals.
         items = [TxOut.of(v) for v in views]
+        shown = [TxOut.of(v) for v in transactions.merged(views, gone)] if gone else items
         spent = [i for i in items if i.kind == "expense"]
-        end = len(items) if limit is None else offset + limit
+        end = len(shown) if limit is None else offset + limit
         return TransactionsOut(
-            items=items[offset:end],
+            items=shown[offset:end],
             count=len(items),
             total_cents=sum(i.amount_dop_cents or 0 for i in spent),
             income_cents=-sum(i.amount_dop_cents or 0 for i in items if i.kind == "income"),
             unconverted_usd_cents=sum(i.amount_cents for i in spent if i.amount_dop_cents is None),
             provisional_count=transactions.provisional_count(movements, filters, pairs),
             searched=SearchedOut(first=chosen, last=last or chosen),
-            next_offset=end if end < len(items) else None,
+            next_offset=end if end < len(shown) else None,
         )
+
+    def reversed_rows(
+        conn: sqlite3.Connection,
+        known: catalog.Catalog,
+        movements: Sequence[Movement],
+        infos: Sequence[account_data.AccountInfo],
+        filters: transactions.Filters,
+    ) -> list[transactions.TxView]:
+        """The reversed provisionals the filters let through (`transactions.reversed_views`)."""
+        if filters.provisional or filters.shared is not None:
+            return []
+        states = live_store.reversal_states(conn)
+        if not states:
+            return []
+        return transactions.reversed_views(
+            load_reversed(conn),
+            states,
+            movements,
+            infos,
+            rates.load(conn),
+            filters,
+            known,
+        )
+
+    def reversed_row(conn: sqlite3.Connection, fingerprint: str) -> TxOut | None:
+        """A reversed provisional's row (None: it is not one)."""
+        states = live_store.reversal_states(conn)
+        if fingerprint not in states:
+            return None
+        found = next((m for m in load_reversed(conn) if m.fingerprint == fingerprint), None)
+        if found is None:
+            return None
+        known = catalog.load(conn)
+        views = transactions.reversed_views(
+            [found],
+            states,
+            load_flow(conn, known),
+            account_data.account_infos(conn),
+            rates.load(conn),
+            transactions.Filters(found.month),
+            known,
+        )
+        return TxOut.of(views[0]) if views else None
 
     def tx_views(
         conn: sqlite3.Connection,
@@ -603,6 +673,9 @@ def create_app(
         """A single row, the same one the list returns (with its links): a link's screen loads
         it without the list. 404 if it does not exist."""
         with connection() as conn:
+            gone = reversed_row(conn, fingerprint)
+            if gone is not None:
+                return gone
             target = find_tx(conn, fingerprint)
             try:
                 return tx_out(conn, fingerprint, target.month)
@@ -612,7 +685,10 @@ def create_app(
     def edit_one(conn: sqlite3.Connection, fingerprint: str, body: EditBody) -> Movement:
         """Category, one-off flag and note of one transaction, in a single database
         transaction with its change-log entry: an error (an HTTPException) leaves nothing half
-        done. The edited movement as it was before."""
+        done. The edited movement as it was before. A reversed provisional is not edited
+        (409): undoing the reversal comes first."""
+        if fingerprint in live_store.reversal_states(conn):
+            raise HTTPException(409, t("web.provisional.reversed_locked"))
         flow = load_flow(conn)
         target = find_tx(conn, fingerprint)
         known = catalog.load(conn)

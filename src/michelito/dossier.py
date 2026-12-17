@@ -34,7 +34,17 @@ from typing import Any
 
 from michelito import legacy
 from michelito.analysis import accounts as account_data
-from michelito.analysis import categories, ledger_store, links, rates, review_marks, transfers
+from michelito.analysis import (
+    categories,
+    ledger_store,
+    links,
+    live_store,
+    rates,
+    reversible,
+    review_marks,
+    transfers,
+    vouchers,
+)
 from michelito.analysis import one_off_dismissals as dismissals
 from michelito.analysis import recurring_marks as marks
 from michelito.analysis.rates import rate_for, to_dop
@@ -124,6 +134,10 @@ def build(
         dismissed=dismissals.load(conn),
         selected=selected,
         links=ctx.links,
+        unmatched=live_store.unmatched(conn),
+        decisions=live_store.decisions(conn),
+        unreversible=reversible.unreversible(conn, flow),
+        vouchers={mark: tag.mode for mark, tag in vouchers.tags(conn).items()},
     )
     labels = {info.key: info.label for info in infos}
     mine = [m for m in flow if selected is None or m.account in selected]

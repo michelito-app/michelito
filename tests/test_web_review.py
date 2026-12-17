@@ -80,6 +80,7 @@ def test_february_has_one_item_of_each_kind_found(client: TestClient) -> None:
         "exchange_rate",
         "voucher_mode",
         "near",
+        "other_fingerprint",
     }
     assert third["investment_id"] is None
     assert third["voucher_mode"] is None

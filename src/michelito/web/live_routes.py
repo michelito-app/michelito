@@ -1,14 +1,17 @@
 """Routes of live sync: what the user decides about a provisional transaction (from a bank
-alert) that did not show up in its statement.
+alert or a transfer voucher).
 
-`PUT /api/provisional/{fingerprint}` with `{"decision": "discard" | "keep" | null}`: "Discard"
-hides it (it stops counting; the alert stays, never deleted), "Keep" leaves it counted and marks
-the review item as reviewed, `null` forgets the decision. Each one is a change-log entry, so it
-can be undone from the log. A provisional in a link (a shared group's entry, an exchange, an
-investment...) cannot be discarded: 409 until it is taken out of it. A transfer voucher's own
-payment in a group is no such link: discarding the voucher removes that payment too (logged in
-the same entry, so the undo brings both back), as deleting it does; clearing the Discard or
-turning it into Keep brings it back (`vouchers.restore_payment`).
+`PUT /api/provisional/{fingerprint}` with `{"decision": "reverse" | "keep" | null}`: "Reversed"
+stores a manual void (`'void'` with `alerts.user_reversed = 1`): it stops counting (the alert
+stays, never deleted) and `live_match` still looks for it in the statement. "Keep" leaves it
+counted and marks the review item as reviewed; `null` forgets the decision. `"discard"` (an older
+page's "Discard") is taken as `"reverse"`, and the answer says `"reverse"`. Each one is a
+change-log entry (the decision and the flag), so it can be undone from the log. A provisional in
+a link (a shared group's entry, an exchange, an investment...) cannot be reversed: 409 until it
+is taken out of it. A transfer voucher's own payment in a group is no such link: reversing the
+voucher removes that payment too (logged in the same entry, so the undo brings both back), as
+deleting it does; clearing the reverse or turning it into Keep brings it back
+(`vouchers.restore_payment`).
 
 `POST /api/provisional/{fingerprint}/link` with `{"row": "<statement row fingerprint>"}` is
 "It is this one" (`live_near.link`): the provisional is confirmed by that near statement row and
@@ -36,12 +39,16 @@ LoadFlow = Callable[[sqlite3.Connection], Sequence[Movement]]
 
 
 class DecisionBody(BaseModel):
-    decision: Literal["discard", "keep"] | None
+    # "discard": what pages before "Reversed" send; it means "reverse".
+    decision: Literal["reverse", "keep", "discard"] | None
+
+
+Answer = Literal["reverse", "keep"] | None
 
 
 class DecisionOut(BaseModel):
     fingerprint: str
-    decision: Literal["discard", "keep"] | None
+    decision: Answer
 
 
 class LinkBody(BaseModel):
@@ -53,12 +60,29 @@ class LinkOut(BaseModel):
     row: str
 
 
-def _label(decision: str | None) -> str:
+def _label(decision: str | None, user_reversed: bool = True) -> str:
+    """The log's text for a stored decision (`user_reversed`: a `'void'` is the user's)."""
+    if decision == "void":
+        return t("web.provisional.reversed" if user_reversed else "web.provisional.voided")
     if decision == "discard":
         return t("web.provisional.discarded")
     if decision == "keep":
         return t("web.provisional.kept")
     return t("web.provisional.pending")
+
+
+def _stored(body: DecisionBody) -> live_store.Decision | None:
+    """What the body's decision is stored as: "Reversed" (and an old "discard") is a void."""
+    if body.decision in ("reverse", "discard"):
+        return "void"
+    return "keep" if body.decision == "keep" else None
+
+
+def _user_reversed(conn: sqlite3.Connection, fingerprint: str) -> bool:
+    row = conn.execute(
+        "SELECT user_reversed FROM alerts WHERE id = ?", (live_store.alert_id(fingerprint),)
+    ).fetchone()
+    return row is not None and bool(row[0])
 
 
 def _merchant(conn: sqlite3.Connection, fingerprint: str) -> str | None:
@@ -80,8 +104,9 @@ def register(app: FastAPI, connection: Connection, load_flow: LoadFlow) -> None:
             if merchant is None:
                 raise HTTPException(404, t("web.provisional.unknown"))
             voucher = vouchers.find(conn, fingerprint) is not None
-            discard = body.decision == "discard"
-            if discard and (
+            decision = _stored(body)
+            reverse = decision == "void"
+            if reverse and (
                 vouchers.linked(conn, fingerprint)
                 if voucher
                 else live_store.is_linked(conn, fingerprint)
@@ -99,18 +124,20 @@ def register(app: FastAPI, connection: Connection, load_flow: LoadFlow) -> None:
                     "transaction",
                     fingerprint,
                     merchant,
-                    before=_label(before),
-                    after=_label(body.decision),
+                    before=_label(before, _user_reversed(conn, fingerprint)),
+                    after=_label(decision),
                     merchant=merchant,
                     fingerprints=[fingerprint],
                 ),
             ):
-                if discard and voucher:
+                if reverse and voucher:
                     vouchers.drop_payment(conn, fingerprint)
-                elif voucher and before == "discard":
+                elif voucher and before in ("discard", "void"):
                     vouchers.restore_payment(conn, fingerprint)
-                live_store.decide(conn, fingerprint, body.decision, changelog.now().isoformat())
-        return DecisionOut(fingerprint=fingerprint, decision=body.decision)
+                now = changelog.now().isoformat()
+                live_store.decide(conn, fingerprint, decision, now, by_user=True)
+        answer: Answer = "reverse" if reverse else "keep" if decision == "keep" else None
+        return DecisionOut(fingerprint=fingerprint, decision=answer)
 
     @app.post("/api/provisional/{fingerprint}/link")
     def post_link(fingerprint: str, body: LinkBody) -> LinkOut:

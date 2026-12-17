@@ -237,7 +237,7 @@ export function searchesHistory(filters: ListFilters): boolean {
 
 /** Path of /api/transactions with the filters set. The whole history (`scope: 'all'`) sends no
  * month; `limit` bounds the rows (one or more pages). */
-export function apiPath(month: string, filters: ListFilters, limit?: number): string {
+export function apiPath(month: string, filters: ListFilters, limit?: number, reversed = false): string {
   const params = new URLSearchParams(filters.scope === 'all' ? { scope: 'all' } : { month })
   if (filters.accounts) params.set('accounts', filters.accounts.join(','))
   if (filters.category) params.set('category', filters.category)
@@ -246,6 +246,7 @@ export function apiPath(month: string, filters: ListFilters, limit?: number): st
   if (filters.shared) params.set('shared', filters.shared)
   if (filters.provisional) params.set('provisional', 'true')
   if (limit !== undefined) params.set('limit', String(limit))
+  if (reversed) params.set('reversed', 'true')
   return `/api/transactions?${params}`
 }
 
@@ -330,15 +331,22 @@ export function dayGroups(items: Tx[], sort: SortBy, withYear = false): DayGroup
   return sort === 'date' ? groups : groups.map((g) => ({ ...g, items: sortItems(g.items, sort) }))
 }
 
-/** Totals of some rows, with the same rules /api/transactions uses for the header. */
+/** The rows that count: a reversed provisional is listed but never counted nor added. */
+export function counted<T extends Pick<Tx, 'reversal'>>(items: readonly T[]): T[] {
+  return items.filter((t) => !t.reversal)
+}
+
+/** Totals of some rows, with the same rules /api/transactions uses for the header (a reversed
+ * row is listed in `items` but left out of everything else). */
 export function totalsOf(items: Tx[]): Transactions {
-  const spent = items.filter((t) => t.kind === 'expense')
+  const counting = counted(items)
+  const spent = counting.filter((t) => t.kind === 'expense')
   const sum = (rows: Tx[]) => rows.reduce((total, t) => total + (t.amount_dop_cents ?? 0), 0)
   return {
     items,
-    count: items.length,
+    count: counting.length,
     total_cents: sum(spent),
-    income_cents: -sum(items.filter((t) => t.kind === 'income')),
+    income_cents: -sum(counting.filter((t) => t.kind === 'income')),
     unconverted_usd_cents: spent
       .filter((t) => t.amount_dop_cents === null)
       .reduce((total, t) => total + t.amount_cents, 0),
@@ -356,7 +364,7 @@ export interface FieldGroup {
  * one with more US$ without a rate): then the ones with the most income and, among those with
  * neither (transfers), the ones that moved the most money. */
 function groupRank(totals: Transactions): number[] {
-  const moved = totals.items.reduce((total, t) => total + Math.abs(t.amount_dop_cents ?? 0), 0)
+  const moved = counted(totals.items).reduce((total, t) => total + Math.abs(t.amount_dop_cents ?? 0), 0)
   return [totals.total_cents, totals.unconverted_usd_cents, totals.income_cents, moved]
 }
 

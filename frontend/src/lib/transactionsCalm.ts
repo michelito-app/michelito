@@ -5,7 +5,7 @@ import type { Transactions, Tx } from './api'
 import { formatDop, formatUsd } from './money'
 import { monthName } from './months'
 import { nearQuestion } from './near'
-import type { QuickView } from './transactions'
+import { counted, type QuickView } from './transactions'
 
 const SHORT_WEEKDAY = new Intl.DateTimeFormat(LOCALE, { weekday: 'short', timeZone: 'UTC' })
 
@@ -51,15 +51,17 @@ export interface DayTotal {
 }
 
 /** What a day's card adds up to: what went out (expenses and transfers, refunds subtract), or,
- * on a day when only money came in, what came in. Null when there is nothing in RD$ to add. */
+ * on a day when only money came in, what came in. Null when there is nothing in RD$ to add. A
+ * reversed charge is listed but never added. */
 export function dayTotal(items: readonly Tx[]): DayTotal | null {
-  const out = items.filter((tx) => tx.kind !== 'income')
+  const counting = counted(items)
+  const out = counting.filter((tx) => tx.kind !== 'income')
   const sum = (rows: readonly Tx[]) => rows.reduce((total, tx) => total + (tx.amount_dop_cents ?? 0), 0)
   if (out.length > 0) {
     const cents = sum(out)
     return cents === 0 && out.every((tx) => tx.amount_dop_cents === null) ? null : { cents, income: false }
   }
-  const incoming = -sum(items)
+  const incoming = -sum(counting)
   return incoming > 0 ? { cents: incoming, income: true } : null
 }
 
@@ -86,7 +88,7 @@ export function chipLabel(month: string, today: string): string {
 }
 
 export interface SentenceParts {
-  /** "15 transactions." */
+  /** "15 transactions." (a month of only reversed charges: "2 reversed, which do not count.") */
   count: string
   /** Which sentence says the money, and its amounts (null: no sentence). */
   money: { key: 'both' | 'spent' | 'income'; spent: string; income: string } | null
@@ -94,21 +96,29 @@ export interface SentenceParts {
   unconverted: string | null
 }
 
-/** The sentence under the headline: how many, what went out and what came in. */
+/** The sentence under the headline: how many, what went out and what came in. `count` and the
+ * totals leave reversed charges out (the server's); a month with only those says how many
+ * there are instead of "0 transactions" over a list that shows them. */
 export function sentenceParts(data: Transactions): SentenceParts {
-  const spent = data.items.some((tx) => tx.kind === 'expense') && data.total_cents > 0
+  const spent = counted(data.items).some((tx) => tx.kind === 'expense') && data.total_cents > 0
   const income = data.income_cents > 0
   const key = spent && income ? 'both' : spent ? 'spent' : income ? 'income' : null
+  const reversed = data.items.length - counted(data.items).length
+  const onlyReversed = data.count === 0 && reversed > 0
   return {
-    count: t('transactions.sentence.count', { count: data.count }),
+    count: onlyReversed
+      ? t('transactions.sentence.onlyReversed', { count: reversed })
+      : t('transactions.sentence.count', { count: data.count }),
     money: key && { key, spent: formatDop(data.total_cents), income: formatDop(data.income_cents) },
     unconverted: data.unconverted_usd_cents > 0 ? formatUsd(data.unconverted_usd_cents) : null,
   }
 }
 
-/** The questions a row asks, each on its own line under it ("A currency exchange?"). */
+/** The questions a row asks, each on its own line under it ("A currency exchange?"); a
+ * reversed charge asks none (it only offers its undo, in the detail). */
 export function rowQuestions(tx: Tx): string[] {
   const questions: string[] = []
+  if (tx.reversal) return questions
   if (tx.suggested_one_off && !tx.one_off && !tx.one_off_dismissed) questions.push(t('transactions.question.oneOff'))
   if (tx.suggested_exchange_with) questions.push(t('transactions.question.exchange'))
   if (tx.suggested_investment) questions.push(t('transactions.question.investment'))

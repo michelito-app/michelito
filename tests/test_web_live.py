@@ -176,16 +176,18 @@ def test_a_reversal_on_a_linked_provisional_is_a_review_item(
     assert found[0]["reason"] == t("web.review.reversal_linked")
 
 
-def test_undoing_a_discard_from_the_board_reconciles(client: TestClient, path: Path) -> None:
+def test_a_reversed_provisional_the_statement_charges_comes_back(
+    client: TestClient, path: Path
+) -> None:
     mark = _row_of(client, FEBRUARY, "FARMACIA FICTICIA")["fingerprint"]
-    discard = client.put(f"/api/provisional/{mark}", json={"decision": "discard"}, headers=WRITE)
-    assert discard.status_code == 200
-    # A later statement has the purchase: while discarded, it is just a statement row.
+    reverse = client.put(f"/api/provisional/{mark}", json={"decision": "reverse"}, headers=WRITE)
+    assert reverse.status_code == 200
+    # A later statement has the purchase: the manual void is undone (logged) and it is confirmed.
     with closing(db.connect(path)) as conn:
         row = ("2026-02-06", "FARMACIA FICTICIA", "700.00")
         assert ingest_card(conn, card_statement("2026-03-31", [row])) == "parsed"
-    entry = next(e for e in client.get("/api/log").json()["items"] if mark in e["fingerprints"])
-    assert client.post(f"/api/log/{entry['id']}/undo", headers=WRITE).status_code in (200, 201)
     rows = [r for r in _rows(client, FEBRUARY) if r["merchant"] == "FARMACIA FICTICIA"]
-    assert len(rows) == 1  # counted once: the statement's row, with its own identity
-    assert not rows[0]["provisional"] and rows[0]["fingerprint"] != mark
+    assert len(rows) == 1  # counted once: the statement's row
+    assert not rows[0]["provisional"]
+    entries = [e for e in client.get("/api/log").json()["items"] if mark in e["fingerprints"]]
+    assert [e["kind"] for e in entries][:2] == ["provisional", "provisional"]

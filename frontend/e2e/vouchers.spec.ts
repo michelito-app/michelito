@@ -4,7 +4,7 @@ import { t } from './text'
 // Transfer vouchers in Review and against a statement, on the made-up data of tests/e2e_server.py
 // (its "today" is 2026-02-20; the browser clock is set to the same day) and its test-only routes
 // (tests/e2e_vouchers.py): a voucher the connector proposed from an image, recorded from Review;
-// a sent voucher its statement never showed, discarded from Review; and a voucher a statement
+// a sent voucher its statement never showed, reversed from Review; and a voucher a statement
 // confirmed, matched by mistake and undone. The form, the own pair, the duplicate reference, the
 // group line, editing and deleting are in transfer-vouchers.spec.ts. Desktop and both phones; each
 // test starts from the same database (reset route).
@@ -16,7 +16,7 @@ const CHECKING = 'ficticio:checking:777-0'
 const PENDING = t('transactions.badge.provisional')
 const LUIS = 'Luis' // spanish-data: the made-up person who owes the user
 // spanish-data: begin (the backend's reason text, and a made-up person)
-const NOT_IN_STATEMENT = 'No hay ningún cargo parecido en tu estado de febrero: probablemente no se cobró.'
+const NOT_IN_STATEMENT = 'No hay ningún cargo parecido en tu estado de febrero: probablemente se reversó.'
 const PEDRO = 'Pedro Ficticio'
 const STATEMENT_ROW = /TRANSFERENCIA A PEDRO FICTICIO/i
 // spanish-data: end
@@ -34,6 +34,14 @@ function list(page: Page): Locator {
 
 function row(page: Page, fingerprint: string): Locator {
   return list(page).locator(`[data-fingerprint="${fingerprint}"]`)
+}
+
+/** The total over the day card that lists the row (RD$ cents, only read to compare). */
+async function dayTotal(page: Page, fingerprint: string): Promise<number> {
+  // `has` looks inside each day card: the row's locator from there, not from the list.
+  const day = list(page).getByRole('group').filter({ has: page.locator(`[data-fingerprint="${fingerprint}"]`) })
+  const text = await day.locator('[data-day-header] > span').nth(1).textContent()
+  return Math.round(Number((text ?? '').replace(/[^\d.]/g, '')) * 100)
 }
 
 async function openTransfer(page: Page) {
@@ -69,7 +77,7 @@ test('a voucher proposed from an image is recorded from Review and waits to be c
   await expect(row(page, fingerprint)).toContainText(PENDING)
 })
 
-test('a sent voucher its statement never showed is to review, and discarding it hides it', async ({
+test('a sent voucher its statement never showed is to review; reversed, it stays listed out of the totals', async ({
   page,
 }) => {
   // February 5 is inside the checking statement that closed on February 15.
@@ -90,18 +98,25 @@ test('a sent voucher its statement never showed is to review, and discarding it 
     (entry) => entry.kind === 'unconfirmed' && entry.fingerprint === sent.fingerprint,
   )!
 
+  // It counts in its day (a transfer out) while it waits for its statement.
+  await page.goto(`/transactions?month=${MONTH}`)
+  const dayWith = await dayTotal(page, sent.fingerprint)
+
   await page.goto(`/review?month=${MONTH}`)
   const section = page.locator('section[aria-labelledby="review-title"]')
   const card = section.getByRole('listitem').filter({ hasText: NOT_IN_STATEMENT })
   await expect(card).toHaveCount(1)
   const merchant = unconfirmed.merchant
   await expect(card.getByRole('button', { name: t('review.row.keepLabel', { merchant }) })).toBeVisible()
-  await card.getByRole('button', { name: t('review.row.discardLabel', { merchant }) }).click()
+  await card.getByRole('button', { name: t('review.row.reverseLabel', { merchant }) }).click()
   await expect(section.getByRole('listitem').filter({ hasText: NOT_IN_STATEMENT })).toHaveCount(0)
 
+  // Listed, struck through, and out of its day's total.
   await page.goto(`/transactions?month=${MONTH}`)
-  await expect(list(page).locator('[data-fingerprint]').first()).toBeVisible()
-  await expect(row(page, sent.fingerprint)).toHaveCount(0)
+  await expect(row(page, sent.fingerprint)).toHaveCount(1)
+  await expect(row(page, sent.fingerprint).getByTestId('reversed-badge')).toHaveText(t('transactions.badge.reversed'))
+  await expect(row(page, sent.fingerprint)).not.toContainText(PENDING)
+  await expect.poll(() => dayTotal(page, sent.fingerprint)).toBe(dayWith - 6_000_00)
 })
 
 test('a voucher its statement confirmed by mistake goes back to waiting for confirmation', async ({ page }) => {

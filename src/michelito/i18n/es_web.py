@@ -140,8 +140,12 @@ MESSAGES: dict[str, str] = {
         "Tu estado de {month} trae un cargo parecido con otro monto. ¿Es este?"
     ),
     "web.review.unconfirmed_none_reason": (
-        "No hay ningún cargo parecido en tu estado de {month}: probablemente no se cobró."
+        "No hay ningún cargo parecido en tu estado de {month}: probablemente se reversó."
     ),
+    "web.review.possible_reversal_reason": (
+        "¿Se reversó el de {amount}? Llegó otro de {other} en {merchant} el {day}."
+    ),
+    "web.review.day": "{day} de {month}",
     "web.review.receipt_reason": "¿Es este el cargo de tu pedido {order} de {merchant}?",
     "web.receipt.unknown": "ese recibo no existe",
     "web.receipt.not_proposed": "ese recibo no se propuso para esta transacción",
@@ -150,6 +154,8 @@ MESSAGES: dict[str, str] = {
     "web.provisional.kept": "mantenido sin estado",
     "web.provisional.pending": "por confirmar",
     "web.provisional.voided": "anulado por una alerta de reverso",
+    "web.provisional.reversed": "reversado (marcado por ti)",
+    "web.provisional.reversed_locked": "Está reversado: deshaz el reverso para editarlo",
     "web.provisional.unknown": "no es una transacción por confirmar",
     "web.provisional.linked_row": "confirmado con el estado",
     "web.provisional.not_near": "ese cargo ya no se parece a este aviso; recarga la página",
@@ -160,6 +166,9 @@ MESSAGES: dict[str, str] = {
     ),
     "web.review.reversal_charged": (
         "El banco avisó un reverso, pero tu estado trae el cargo. Revísalo con el banco."
+    ),
+    "web.review.reversal_charged_manual": (
+        "Marcaste este cargo como reversado, pero tu estado lo trae. Revísalo con el banco."
     ),
     # Saved insights (`web.insight_routes`).
     "web.insight.accounts_mismatch": (

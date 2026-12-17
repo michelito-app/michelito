@@ -15,6 +15,7 @@ export const review = {
   'review.kind.possibleCover': '¿Pagó por otros?',
   'review.kind.unconfirmed': 'Por confirmar',
   'review.kind.reversal': '¿Se reversó?',
+  'review.kind.possibleReversal': '¿Cargo corregido?',
   'review.kind.possibleReceipt': '¿Es este pedido?',
   'review.cardTitle': 'Para revisar ({count})',
   'review.openLabel': 'Ver en Transacciones: {merchant}, {amount}, {day} · {account}',
@@ -51,8 +52,13 @@ export const review = {
   'review.row.coverLabel': 'Sí, repartir el pago en {merchant}',
   'review.row.cover': 'Sí, repartir',
   'review.row.notCoverLabel': 'No, era solo suyo: {merchant}',
-  'review.row.discardLabel': 'Descartar, no se cobró: {merchant}',
-  'review.row.discard': 'Descartar',
+  'review.row.reverseLabel': 'Se reversó, no se cobró: {merchant}',
+  'review.row.reverse': 'Se reversó',
+  // A provisional the same merchant charged again with another amount: was the first reversed?
+  'review.row.reversedLabel': 'Sí, se reversó: {merchant}',
+  'review.row.reversed': 'Sí, se reversó',
+  'review.row.twoPurchasesLabel': 'No, son dos compras: {merchant}',
+  'review.row.twoPurchases': 'No, son dos compras',
   'review.row.keepLabel': 'Mantener sin estado: {merchant}',
   'review.row.keep': 'Mantener',
   // An unconfirmed alert's near statement rows (another amount): "Es este" links one.

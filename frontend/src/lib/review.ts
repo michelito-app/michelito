@@ -28,6 +28,7 @@ export const KIND_LABELS: Record<ReviewKind, string> = {
   possible_receipt: t('review.kind.possibleReceipt'),
   installment_off_script: t('installments.review.kind'),
   loan_difference: t('loans.review.kind'),
+  possible_reversal: t('review.kind.possibleReversal'),
 }
 
 export const REVIEW_KINDS = Object.keys(KIND_LABELS) as ReviewKind[]
@@ -149,6 +150,7 @@ export const KIND_TONES: Record<ReviewKind, PillTone> = {
   possible_receipt: 'new',
   installment_off_script: 'watch',
   loan_difference: 'watch',
+  possible_reversal: 'watch',
 }
 
 const MONTHS_A_YEAR = 12
@@ -255,6 +257,7 @@ export function hasSpecialActions(item: ReviewItem): boolean {
     case 'unconfirmed':
       return true
     case 'reversal':
+    case 'possible_reversal':
       return item.provisional === true
     case 'installment_off_script':
       return item.plan_id != null

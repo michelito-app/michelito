@@ -132,14 +132,18 @@ class FlowCache:
         if lock is not None and not lock.locked():
             del self._loading[key]
 
-    def get(self, database: Path, inputs: Hashable, load: Callable[[], Value]) -> Value:
+    def get(
+        self, database: Path, inputs: Hashable, load: Callable[[], Value], slot: str = ""
+    ) -> Value:
         """The value `load` gives for this database and these inputs: a kept one when the file
-        is provably the same, else a new one (kept only if the file can be told apart later)."""
+        is provably the same, else a new one (kept only if the file can be told apart later).
+        `slot`: another value of the same database (the reversed provisionals), kept apart so
+        neither one evicts the other; each counts as an entry."""
         self.prune()
         found = signature(database, self._wall())
         if found is None:
             return load()
-        key = str(database)
+        key = f"{database}#{slot}" if slot else str(database)
         lock = self._lock_of(key)
         if not lock.acquire(blocking=False):  # another request is loading it: wait for that load
             with perf.span("lock"):

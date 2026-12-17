@@ -86,8 +86,8 @@ def auto_candidates(
 ) -> list[str]:
     """The withdrawals to move into cash: those `can_store` accepts, dated on or after `since`,
     that the user did not keep as spending. A provisional one (a bank alert) waits for its
-    statement row: the alert may still be discarded or reversed, and the row that confirms it
-    keeps its fingerprint, so it is marked then."""
+    statement row: the alert may still be reversed (by the user or a reversal alert), and the row
+    that confirms it keeps its fingerprint, so it is marked then."""
     return [
         move.fingerprint
         for move in flow
@@ -99,8 +99,8 @@ def auto_candidates(
 
 
 def record_auto(conn: sqlite3.Connection, fingerprints: Sequence[str]) -> None:
-    """Remembers which `stored` marks the system put (`cash_auto_marks`): discarding or voiding
-    that movement may drop them (`live_store.decide`)."""
+    """Remembers which `stored` marks the system put (`cash_auto_marks`): reversing (voiding) or
+    discarding that movement drops them (`live_store.decide`)."""
     conn.executemany(
         "INSERT INTO cash_auto_marks (fingerprint, created_at) VALUES (?, ?) "
         "ON CONFLICT(fingerprint) DO NOTHING",

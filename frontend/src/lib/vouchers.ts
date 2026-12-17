@@ -227,3 +227,9 @@ export function noteDetail(tx: Tx): string {
     to: isOutLeg ? other : tx.account_label,
   })
 }
+
+/** "Reversed" is offered on a single provisional charge: a folded own transfer shows two legs as
+ * one row, and reversing it would only reverse the out leg. */
+export function canReverse(tx: Tx): boolean {
+  return !tx.own_pair
+}

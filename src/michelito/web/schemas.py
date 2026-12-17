@@ -657,6 +657,9 @@ class TxOut(BaseModel):
     tags: list[TagChipModel] = Field(default_factory=list)  # the tags it is in
     voucher: VoucherTagOut | None = None  # the transfer voucher behind it
     near_alert: NearAlertOut | None = None  # the unconfirmed provisional this row shadows
+    # A reversed provisional: listed but never counted. "pending" until a statement covers its
+    # window, "confirmed" after; null on every counted row.
+    reversal: Literal["pending", "confirmed"] | None = None
 
     @classmethod
     def of(cls, v: TxView) -> TxOut:
@@ -665,6 +668,7 @@ class TxOut(BaseModel):
             fingerprint=v.fingerprint,
             voucher=None if v.voucher is None else VoucherTagOut.of(v.voucher),
             near_alert=None if v.near_alert is None else NearAlertOut.of(v.near_alert),
+            reversal=v.reversal,
             receipts=[ReceiptOut.of(r) for r in v.receipts],
             installment=None if v.installment is None else InstallmentTagOut.of(v.installment),
             loan=None if v.loan is None else LoanTagOut.of(v.loan),

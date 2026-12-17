@@ -6,7 +6,7 @@ import sqlite3
 import unicodedata
 from collections import Counter
 from collections.abc import Callable, Collection, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from decimal import Decimal
 from typing import Literal, get_args
@@ -14,6 +14,7 @@ from typing import Literal, get_args
 from michelito.analysis import catalog, categories, corrections, rates
 from michelito.analysis.accounts import AccountInfo, account_label
 from michelito.analysis.categories import Kind
+from michelito.analysis.live_store import ReversalState
 from michelito.analysis.rates import Rate
 from michelito.analysis.spending import Movement
 from michelito.analysis.vouchers import VoucherTag
@@ -81,6 +82,9 @@ class TxView:
     tags: tuple[TagChip, ...] = ()  # the tags it is in (`web.tag_view`)
     voucher: VoucherTag | None = None  # the transfer voucher behind it (`vouchers.tags`)
     near_alert: NearAlert | None = None  # the provisional this row shadows (`live_near`)
+    # A reversed provisional (`live_store.reversal_states`): listed, never counted. "pending"
+    # until a statement covers its window, "confirmed" after. None: a counted row.
+    reversal: ReversalState | None = None
 
     @property
     def suggested_one_off(self) -> bool:
@@ -191,6 +195,44 @@ def list_transactions(
         )
         for m in selected
     ]
+
+
+def reversed_views(
+    reversed_: Sequence[Movement],
+    states: Mapping[str, ReversalState],
+    counted: Sequence[Movement],
+    accounts: Sequence[AccountInfo],
+    rates_by_month: Mapping[str, Rate],
+    filters: Filters,
+    known: catalog.Catalog | None = None,
+) -> list[TxView]:
+    """The reversed provisionals (`spending.reversed_movements`) the list shows with the
+    counted rows, under the same month, account, text, category and kind filters, newest first.
+    Never under "to confirm" (they no longer are) nor "shared" (nothing links them). `counted`:
+    the flow, for each merchant's purchases in the year."""
+    if filters.provisional or filters.shared is not None:
+        return []
+    shown = [m for m in reversed_ if m.fingerprint in states]
+    views = list_transactions(shown, accounts, rates_by_month, filters, known=known)
+    year_counts = Counter(
+        (m.merchant, m.day.year) for m in counted if m.amount > 0 and m.kind == "expense"
+    )
+    return [
+        replace(
+            v,
+            reversal=states[v.fingerprint],
+            provisional=True,
+            merchant_year_count=year_counts[(v.merchant, v.day.year)],
+        )
+        for v in views
+    ]
+
+
+def merged(counted: Sequence[TxView], reversed_: Sequence[TxView]) -> list[TxView]:
+    """Both lists in one, newest first; within a day the counted rows come first."""
+    rows = [*counted, *reversed_]
+    rows.sort(key=lambda v: v.day, reverse=True)  # stable
+    return rows
 
 
 def provisional_count(

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { t } from '@/i18n'
 import type { Tx, VoucherAccount } from './api'
 import {
+  canReverse,
   bodyOf,
   currenciesOf,
   draftOfTx,
@@ -341,5 +342,12 @@ describe('voucherPerson', () => {
     expect(voucherPerson(sent('confirmed', ''))).toBeNull()
     expect(voucherPerson(sent('confirmed', '', 'own'))).toBeNull()
     expect(voucherPerson({ ...sent('open', ''), voucher: null } as Tx)).toBeNull()
+  })
+})
+
+describe('canReverse', () => {
+  it('is not offered on a folded own transfer', () => {
+    expect(canReverse({ fingerprint: 'alert-5', own_pair: 'A → B' } as unknown as Tx)).toBe(false)
+    expect(canReverse({ fingerprint: 'alert-6' } as unknown as Tx)).toBe(true)
   })
 })

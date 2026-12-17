@@ -10,6 +10,7 @@ import { monthTitle } from '@/lib/months'
 import { useCategories } from '@/lib/queries'
 import { visibleRows } from '@/lib/selection'
 import {
+  counted,
   dayGroups,
   type DayGroup,
   type FieldGroup,
@@ -100,7 +101,10 @@ export function TransactionList({
   const onVisible = picking?.onVisible
   // By day everything is visible; by groups, `FieldGroups` reports it from the open ones.
   // Keyed by the rows themselves: a filtered list is a new array on every render.
-  const visibleKey = items.map((t) => t.fingerprint).join(' ')
+  // A reversed charge cannot be edited: it is never among the rows "Select all" picks.
+  const visibleKey = counted(items)
+    .map((t) => t.fingerprint)
+    .join(' ')
   useEffect(() => {
     if (onVisible && group === 'day') onVisible(visibleKey === '' ? [] : visibleKey.split(' '))
   }, [onVisible, group, visibleKey])
@@ -267,7 +271,7 @@ function FieldGroups({
   })
   const onVisible = picking?.onVisible
   useEffect(() => {
-    if (onVisible) onVisible(visibleRows(groups, open).map((t) => t.fingerprint))
+    if (onVisible) onVisible(counted(visibleRows(groups, open)).map((t) => t.fingerprint))
   }, [onVisible, groups, open])
 
   function toggle(key: string) {

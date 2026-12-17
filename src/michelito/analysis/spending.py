@@ -225,9 +225,7 @@ def load_all(
     cards = list(conn.execute(_CARD_TRANSACTIONS))
     # Before counting occurrences: a repeated printout row must not shift the fingerprints.
     banks = _bank_rows(conn)
-    learned = categories.learn_merchants(
-        (row["description"], row["mcc"]) for row in cards if not _is_payment(row)
-    )
+    learned = _learned(cards)
     fixes = corrections.load(conn, known)
     live = live_store.load(conn)
     seen: Counter[tuple[object, ...]] = Counter()
@@ -245,16 +243,7 @@ def load_all(
         if item.fingerprint not in hidden
     )
     infos = accounts.account_infos(conn)
-    detected = transfers.detect_transfers(
-        movements, infos, holders, card_last4=transfers.last4_by_card_account(conn)
-    )
-    kinds = {info.key: info.kind for info in infos}
-    found = [
-        _with_detected(m, detected[m.fingerprint])
-        if m.fingerprint in detected
-        else _with_keyword(m, known, kinds.get(m.account))
-        for m in movements
-    ]
+    found = _categorized(conn, movements, infos, holders, known)
     # At the end: a reversal takes the debit's final category (detected or corrected).
     reversed_ = reversals.pair_reversals(found, infos)
     paired = [_awaiting(_with_reversal(m, reversed_.get(m.fingerprint), fixes)) for m in found]
@@ -276,6 +265,54 @@ def load_all(
     # Last: the user's links (shared expenses, reimbursements and exchanges) win.
     bank_keys = {info.key for info in infos if info.kind in accounts.BANK_KINDS}
     return with_links(named, links.load(conn), known, bank_keys, rates, groups)
+
+
+def reversed_movements(
+    conn: sqlite3.Connection,
+    holders: Sequence[str] | transfers.Holders = (),
+    known: catalog.Catalog | None = None,
+) -> tuple[Movement, ...]:
+    """The reversed provisionals (`live_store.voided`), which `load_all` leaves out, as they
+    would be if they still counted: the same categorization (corrections and notes by their own
+    fingerprint, merchant rules, learned MCC, detected transfers, keywords). They are judged
+    alone, so a reversed charge never pairs with a counted one; nothing links them (a linked
+    provisional cannot be reversed)."""
+    items = live_store.voided(conn)
+    if not items:
+        return ()
+    known = known or catalog.load(conn)
+    learned = _learned(conn.execute(_CARD_TRANSACTIONS))
+    fixes = corrections.load(conn, known)
+    movements = [_provisional(item, learned, fixes) for item in items]
+    found = _categorized(conn, movements, accounts.account_infos(conn), holders, known)
+    return tuple(_named(_awaiting(m), known) for m in found)
+
+
+def _learned(cards: Iterable[sqlite3.Row]) -> dict[str, str]:
+    """Merchant -> category learned from the card statements' MCCs."""
+    return categories.learn_merchants(
+        (row["description"], row["mcc"]) for row in cards if not _is_payment(row)
+    )
+
+
+def _categorized(
+    conn: sqlite3.Connection,
+    movements: Sequence[Movement],
+    infos: Sequence[accounts.AccountInfo],
+    holders: Sequence[str] | transfers.Holders,
+    known: catalog.Catalog,
+) -> list[Movement]:
+    """Detected transfers first (a correction still wins), then the user's keywords."""
+    detected = transfers.detect_transfers(
+        movements, infos, holders, card_last4=transfers.last4_by_card_account(conn)
+    )
+    kinds = {info.key: info.kind for info in infos}
+    return [
+        _with_detected(m, detected[m.fingerprint])
+        if m.fingerprint in detected
+        else _with_keyword(m, known, kinds.get(m.account))
+        for m in movements
+    ]
 
 
 GROUP_ACCOUNT = accounts.GROUP_ACCOUNT

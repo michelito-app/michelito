@@ -208,7 +208,7 @@ export function MobileDetail({
           {dayLabel(tx.day)} · {tx.account_label}
         </span>
         <span className="text-[13px] text-muted-foreground">{originText(tx)}</span>
-        <ProvisionalNote tx={tx} />
+        <ProvisionalNote tx={tx} onDecided={onSaved} />
         <button
           type="button"
           aria-label={t('transactions.detail.changeCategory', { category: tx.category })}

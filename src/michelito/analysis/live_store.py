@@ -9,13 +9,14 @@
   provisional.
 - A transfer voucher (`source = VOUCHER_SOURCE`) is one more provisional, on a bank account and
   sent (`direction = 'out'`) or received (`'in'`); `live_match` confirms it against a bank row.
-- `load` gives what `spending.load_all` needs: the provisional transactions (not discarded) and
-  the aliases (the content fingerprint of a statement row that confirmed a provisional -> the
-  provisional's fingerprint, `alert-<id>`), so the confirmed row keeps the provisional's
-  identity and everything linked to it.
+- `load` gives what `spending.load_all` needs: the provisional transactions (not voided nor
+  discarded) and the aliases (the content fingerprint of a statement row that confirmed a
+  provisional -> the provisional's fingerprint, `alert-<id>`), so the confirmed row keeps the
+  provisional's identity and everything linked to it.
 - `unmatched`: provisionals that should already be in a statement and are not; `reversals`:
   the ones a reversal alert could not void (they are linked) or that the statement charged
-  anyway.
+  anyway after a reversal (the bank's or the user's); `reversal_states`: the reversed
+  provisionals, and whether a statement already confirmed the reversal.
 
 Nothing here commits: the caller wraps it in `with conn:`. `reconcile` (`live_match`) resolves
 cards and confirms provisionals.
@@ -48,7 +49,11 @@ UNKNOWN_TYPE = "unknown"
 # The `source` of a transfer voucher the user entered (a sent or received bank transfer).
 VOUCHER_SOURCE = "voucher"
 
-# "void": a reversal or decline alert cancelled it (`live_match`), as a logged decision.
+# "void": it was reversed and stops counting, as a logged decision: a reversal or decline alert
+# cancelled it (`live_match`, `alerts.voided_by`) or the user said "Reversed" (`decide` with
+# `by_user`, `alerts.user_reversed = 1`); `live_match` still looks for it in the statement.
+# "discard": only a provisional taken back with its approved email (`hosted.inbox.take_back`) and
+# old log entries; it is not looked for. "keep": counted, reviewed.
 Decision = Literal["discard", "keep", "void"]
 Outcome = Literal["known", "stored", "failed"]
 
@@ -269,6 +274,18 @@ WHERE al.status = 'provisional' AND d.fingerprint IS NULL
 ORDER BY al.day, al.id
 """
 
+# The reversed ones (a `'void'` decision, the user's or a bank reversal alert's), as
+# `reversal_states` sees them: never a `'discard'`.
+_VOIDED = """
+SELECT al.id, al.account_key, a.institution, a.kind, al.day, al.amount_cents, al.currency,
+       al.merchant, {direction}
+FROM alerts al
+JOIN accounts a ON a.key = al.account_key
+JOIN provisional_decisions d ON d.fingerprint = 'alert-' || al.id AND d.decision = 'void'
+WHERE al.status = 'provisional'
+ORDER BY al.day, al.id
+"""
+
 
 def _has_tables(conn: sqlite3.Connection) -> bool:
     row = conn.execute(
@@ -289,20 +306,7 @@ def load(conn: sqlite3.Connection) -> Live:
     (`'out'`) on one that has them but not schema 41's `direction`."""
     if not _has_tables(conn):
         return NONE
-    provisionals = tuple(
-        Provisional(
-            id=row[0],
-            account=row[1],
-            institution=row[2],
-            kind=row[3],
-            day=date.fromisoformat(row[4]),
-            amount_cents=row[5],
-            currency=row[6],
-            merchant=row[7],
-            direction=row[8],
-        )
-        for row in conn.execute(_PROVISIONALS.format(direction=_direction_column(conn)))
-    )
+    provisionals = _provisionals(conn, _PROVISIONALS)
     aliases = {
         str(row[0]): fingerprint(int(row[1]))
         for row in conn.execute(
@@ -315,14 +319,53 @@ def load(conn: sqlite3.Connection) -> Live:
     return Live(provisionals, aliases)
 
 
+def voided(conn: sqlite3.Connection) -> tuple[Provisional, ...]:
+    """The reversed provisionals `load` leaves out (`reversal_states` has their state): still
+    shown, struck through, but never counted."""
+    if not _has_tables(conn):
+        return ()
+    return _provisionals(conn, _VOIDED)
+
+
+def _provisionals(conn: sqlite3.Connection, query: str) -> tuple[Provisional, ...]:
+    return tuple(
+        Provisional(
+            id=row[0],
+            account=row[1],
+            institution=row[2],
+            kind=row[3],
+            day=date.fromisoformat(row[4]),
+            amount_cents=row[5],
+            currency=row[6],
+            merchant=row[7],
+            direction=row[8],
+        )
+        for row in conn.execute(query.format(direction=_direction_column(conn)))
+    )
+
+
 def decisions(conn: sqlite3.Connection) -> dict[str, Decision]:
     rows = conn.execute("SELECT fingerprint, decision FROM provisional_decisions")
     return {str(row[0]): row[1] for row in rows}
 
 
-def decide(conn: sqlite3.Connection, mark: str, decision: Decision | None, now: str) -> None:
-    """Record "Discard" or "Keep" for a provisional (None: forget the decision). Discarding or
-    voiding it also drops the automatic "moved into cash" mark, if the system put one."""
+def decide(
+    conn: sqlite3.Connection,
+    mark: str,
+    decision: Decision | None,
+    now: str,
+    *,
+    by_user: bool = False,
+) -> None:
+    """Record a decision for a provisional (None: forget it). Discarding or voiding it also drops
+    the automatic "moved into cash" mark, if the system put one.
+
+    `by_user`: the user decided it (the API, or undoing it from the log replays the same rows):
+    `alerts.user_reversed` says whether it is now their "Reversed" (1 for `'void'`, 0 for
+    anything else). Without it (`live_match` voiding or bringing back a charge) the flag is left
+    as it is: it remembers who reversed it."""
+    if by_user:
+        _set_user_reversed(conn, mark, decision == "void")
     if decision is None:
         conn.execute("DELETE FROM provisional_decisions WHERE fingerprint = ?", (mark,))
         return
@@ -336,10 +379,21 @@ def decide(conn: sqlite3.Connection, mark: str, decision: Decision | None, now: 
     )
 
 
+def _set_user_reversed(conn: sqlite3.Connection, mark: str, reversed_: bool) -> None:
+    """Only when it changes, so the change log records the flag only then."""
+    found = alert_id(mark)
+    if found is None:
+        return
+    conn.execute(
+        "UPDATE alerts SET user_reversed = ? WHERE id = ? AND user_reversed != ?",
+        (int(reversed_), found, int(reversed_)),
+    )
+
+
 def unmatched(conn: sqlite3.Connection) -> dict[str, date]:
-    """Provisionals (not discarded) whose matching window is already covered by a statement of
-    their account and that no statement row confirmed: fingerprint -> the closing date of the
-    statement that covers the alert's date (the one it should have been in)."""
+    """Provisionals (not voided nor discarded) whose matching window is already covered by a
+    statement of their account and that no statement row confirmed: fingerprint -> the closing
+    date of the statement that covers the alert's date (the one it should have been in)."""
     found: dict[str, date] = {}
     rows = conn.execute(
         "SELECT al.id, al.day, "
@@ -350,17 +404,46 @@ def unmatched(conn: sqlite3.Connection) -> dict[str, date]:
     discarded = {fp for fp, d in decisions(conn).items() if d in ("discard", "void")}
     for row in rows:
         mark = fingerprint(int(row[0]))
-        if row[2] is None or mark in discarded:
+        if mark in discarded or not _covered(row[1], row[2]):
             continue
         day = date.fromisoformat(row[1])
-        if date.fromisoformat(row[2]) < day + timedelta(days=DAYS_AFTER):
-            continue
         covering = conn.execute(
             "SELECT MIN(s.period_end) FROM statements s JOIN accounts a ON a.id = s.account_id "
             "JOIN alerts al ON al.account_key = a.key WHERE al.id = ? AND s.period_end >= ?",
             (row[0], day.isoformat()),
         ).fetchone()[0]
         found[mark] = date.fromisoformat(covering)
+    return found
+
+
+def _covered(day: str, newest: str | None) -> bool:
+    """The newest statement of the alert's account (its closing date, `newest`) covers the
+    whole window a statement row could confirm the alert in (`DAYS_AFTER`)."""
+    if newest is None:
+        return False
+    return date.fromisoformat(newest) >= date.fromisoformat(day) + timedelta(days=DAYS_AFTER)
+
+
+ReversalState = Literal["pending", "confirmed"]
+
+
+def reversal_states(conn: sqlite3.Connection) -> dict[str, ReversalState]:
+    """Every provisional with a `'void'` decision (reversed by the user or by a bank reversal
+    alert), by fingerprint: "confirmed" once a stored statement of its account covers its window
+    (as in `unmatched`) and no row confirmed it, "pending" until then. A `'discard'` (an alert
+    taken back) is not a reversal, whatever `user_reversed` says."""
+    voided = {fp for fp, d in decisions(conn).items() if d == "void"}
+    rows = conn.execute(
+        "SELECT al.id, al.day, "
+        "(SELECT MAX(s.period_end) FROM statements s JOIN accounts a ON a.id = s.account_id "
+        " WHERE a.key = al.account_key) AS newest "
+        "FROM alerts al WHERE al.status = 'provisional'"
+    ).fetchall()
+    found: dict[str, ReversalState] = {}
+    for alert_id, day, newest in rows:
+        mark = fingerprint(int(alert_id))
+        if mark in voided:
+            found[mark] = "confirmed" if _covered(day, newest) else "pending"
     return found
 
 
@@ -429,23 +512,26 @@ def _drop_auto_mark(conn: sqlite3.Connection, mark: str) -> None:
     conn.execute("DELETE FROM cash_auto_marks WHERE fingerprint = ?", (mark,))
 
 
-Reversal = Literal["pending", "charged"]
+Reversal = Literal["pending", "charged", "charged_manual"]
 
 
 def reversals(conn: sqlite3.Connection) -> dict[str, Reversal]:
-    """Purchases a reversal alert named but that still count, by the fingerprint they have now:
-    "pending", a provisional the reversal could not void (it is linked, or the void was undone);
-    "charged", one the statement had anyway (confirmed after the reversal)."""
+    """Purchases reversed (by a reversal alert or by the user) that still count, by the
+    fingerprint they have now: "pending", a provisional a reversal alert could not void (it is
+    linked, or the void was undone); "charged", one the statement had anyway after a reversal
+    alert; "charged_manual", one the statement had anyway after the user said it was reversed
+    (`user_reversed` stays 1 on the confirmed alert as that origin)."""
     found: dict[str, Reversal] = {}
     cancelled = {fp for fp, d in decisions(conn).items() if d in ("discard", "void")}
     rows = conn.execute(
-        "SELECT id, status, statement_fingerprint, keeps_identity FROM alerts "
-        "WHERE voided_by IS NOT NULL AND status IN ('provisional', 'confirmed')"
+        "SELECT id, status, statement_fingerprint, keeps_identity, user_reversed FROM alerts "
+        "WHERE (voided_by IS NOT NULL AND status IN ('provisional', 'confirmed')) "
+        "OR (user_reversed = 1 AND status = 'confirmed')"
     )
-    for alert_id, status, statement, keeps in rows:
+    for alert_id, status, statement, keeps, manual in rows:
         mark = fingerprint(int(alert_id))
         if status == "provisional" and mark not in cancelled:
             found[mark] = "pending"
         elif status == "confirmed":
-            found[mark if keeps else str(statement)] = "charged"
+            found[mark if keeps else str(statement)] = "charged_manual" if manual else "charged"
     return found

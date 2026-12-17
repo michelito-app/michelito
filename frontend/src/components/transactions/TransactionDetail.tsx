@@ -38,7 +38,7 @@ import { ReserveSection } from './ReserveSection'
 import { type Correction, useCorrection } from './useCorrection'
 
 /** Below this width the detail is a bottom sheet (see TransactionsPage). */
-const SHEET_QUERY = '(max-width: 1279.98px)'
+export const SHEET_QUERY = '(max-width: 1279.98px)'
 
 /** Id of the title, for the panel's `aria-labelledby`. */
 export const DETAIL_TITLE_ID = 'tx-detail-title'
@@ -109,7 +109,7 @@ export function TransactionDetail({
             {amount.main}
           </span>
           <span className="text-[13px] text-muted-foreground">{originText(tx)}</span>
-          <ProvisionalNote tx={tx} />
+          <ProvisionalNote tx={tx} onDecided={onSaved} />
         </div>
         <button
           type="button"

@@ -247,6 +247,12 @@ describe('apiPath', () => {
       apiPath('2026-09', { accounts: null, category: null, q: '', kind: null, shared: null, provisional: true }),
     ).toBe('/api/transactions?month=2026-09&provisional=true')
   })
+
+  it('asks for the reversed charges only when told to (Transactions)', () => {
+    const none = { accounts: null, category: null, q: '', kind: null, shared: null, provisional: false }
+    expect(apiPath('2026-09', none, undefined, true)).toBe('/api/transactions?month=2026-09&reversed=true')
+    expect(apiPath('2026-09', none)).toBe('/api/transactions?month=2026-09')
+  })
 })
 
 describe('dayLabel', () => {
@@ -642,6 +648,14 @@ describe('totalsOf', () => {
       income_cents: 500_000,
       unconverted_usd_cents: 1_199,
     })
+  })
+
+  it('a reversed charge is listed but neither counted nor added', () => {
+    const items = [tx({ amount_dop_cents: 100_000 }), tx({ amount_dop_cents: 50_000, reversal: 'confirmed' })]
+    const totals = totalsOf(items)
+    expect(totals.items).toBe(items)
+    expect(totals.count).toBe(1)
+    expect(totals.total_cents).toBe(100_000)
   })
 })
 

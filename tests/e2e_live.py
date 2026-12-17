@@ -1,7 +1,9 @@
 """Live sync in the e2e test server (`tests.e2e_server --live`, made-up data only).
 
-The base e2e data plus four made-up provisional purchases on the synthetic Popular card (its
-last statement closes on January 13) and a test-only route the Playwright specs call:
+The base e2e data plus six made-up provisional purchases on the synthetic Popular card (its
+last statement closes on January 13) and a test-only route the Playwright specs call. Two of them
+are a corrected charge: the bakery charged RD$ 1,900 and then, the same day, RD$ 1,520 (Review asks
+whether the first was reversed); the statement does not cover their day.
 
 - `POST /e2e/live/statement`: stores a synthetic Popular statement (January 14 to February 13)
   through ingestion, as a downloaded statement would be. It has the colmado purchase (so that
@@ -40,12 +42,18 @@ VANISHED = ("2026-02-04", "ZAPATERIA FICTICIA", "990.00")
 NEAR = ("2026-02-05", "HELADOS INVENTADOS", "900.00")
 NEAR_ROW = ("2026-02-06", "HELADOS INVENTADOS SANTO DOMINGO", "1150.00")
 OTHER_ROW = ("2026-01-20", "FERRETERIA FICTICIA", "410.00")
+# A charge the merchant reversed and charged again with another amount (after the statement).
+FIRST_CHARGE = ("2026-02-17", "PANADERIA IMAGINARIA", "1900.00")
+SECOND_CHARGE = ("2026-02-17", "PANADERIA IMAGINARIA", "1520.00")
 # spanish-data: end
+
+# In alert order: the second charge comes after the first.
+PROVISIONALS = (CONFIRMED, PENDING, VANISHED, NEAR, FIRST_CHARGE, SECOND_CHARGE)
 
 
 def add_provisionals(conn: sqlite3.Connection) -> None:
     with conn:
-        for number, (day, merchant, amount) in enumerate((CONFIRMED, PENDING, VANISHED, NEAR), 1):
+        for number, (day, merchant, amount) in enumerate(PROVISIONALS, 1):
             made = live_store.Made(
                 message_id=f"e2e-alert-{number}",
                 account=ACCOUNT,

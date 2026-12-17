@@ -83,6 +83,16 @@ describe('dayTotal', () => {
     expect(dayTotal([tx({ amount_dop_cents: null, currency: 'USD' })])).toBeNull()
     expect(dayTotal([])).toBeNull()
   })
+
+  it('leaves a reversed charge out: listed, never added', () => {
+    const reversed = tx({ amount_dop_cents: 1_900_00, provisional: true, reversal: 'pending' })
+    expect(dayTotal([tx({ amount_dop_cents: 1_520_00 }), reversed])).toEqual({ cents: 1_520_00, income: false })
+    expect(dayTotal([reversed])).toBeNull()
+    expect(dayTotal([reversed, tx({ kind: 'income', amount_dop_cents: -50_00 })])).toEqual({
+      cents: 50_00,
+      income: true,
+    })
+  })
 })
 
 describe('headlineTitle / chipLabel', () => {
@@ -120,6 +130,23 @@ describe('sentenceParts', () => {
     expect(sentenceParts(list([tx()], { total_cents: 100_00 })).money?.key).toBe('spent')
     expect(sentenceParts(list([])).money).toBeNull()
   })
+
+  it('a month of only reversed charges says so instead of a count of nothing', () => {
+    const reversed = [
+      tx({ fingerprint: 'a', provisional: true, reversal: 'pending' }),
+      tx({ fingerprint: 'b', provisional: true, reversal: 'confirmed' }),
+    ]
+    const parts = sentenceParts(list(reversed, { count: 0 }))
+    expect(parts.count).toBe(t('transactions.sentence.onlyReversed', { count: 2 }))
+    expect(parts.money).toBeNull()
+  })
+
+  it('reversed charges next to counted ones change nothing in the sentence', () => {
+    const items = [tx(), tx({ fingerprint: 'r', provisional: true, reversal: 'pending' })]
+    const parts = sentenceParts(list(items, { count: 1, total_cents: 100_00 }))
+    expect(parts.count).toBe(t('transactions.sentence.count', { count: 1 }))
+    expect(parts.money?.spent).toBe(formatDop(100_00))
+  })
 })
 
 describe('rowQuestions', () => {
@@ -142,6 +169,10 @@ describe('rowQuestions', () => {
       t('transactions.question.nearAlert', { amount: formatDop(900_00) }),
     ])
     expect(rowQuestions(tx({ near_alert: null }))).toEqual([])
+  })
+
+  it('a reversed charge asks nothing', () => {
+    expect(rowQuestions(tx({ suggested_one_off: true, reversal: 'pending' }))).toEqual([])
   })
 
   it('asks nothing once it is answered', () => {

@@ -363,7 +363,8 @@ _CHANGE: dict[str, Any] = {
         "enum": list(REVIEW_KINDS),
         "description": "A review kind (get_review_items) to mark as reviewed. For possible_rule "
         "it dismisses that rule for good, for possible_receipt it refuses that receipt, for "
-        "installment_off_script it takes the charge out of the plan.",
+        "installment_off_script it takes the charge out of the plan, for possible_reversal it says "
+        "they are two separate purchases (it was not reversed).",
     },
     "reason": _REASON,
 }

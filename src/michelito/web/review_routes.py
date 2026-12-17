@@ -27,6 +27,7 @@ from michelito.analysis import (
     rates,
     receipt_match,
     receipt_store,
+    reversible,
     review_marks,
     vouchers,
 )
@@ -89,6 +90,7 @@ def register(
             book=ledger_store.load(conn),
             unmatched=live_store.unmatched(conn),
             decisions=live_store.decisions(conn),
+            unreversible=reversible.unreversible(conn, flow),
             reversals=live_store.reversals(conn),
             receipts=_receipt_proposals(conn, flow),
             vouchers={mark: tag.mode for mark, tag in vouchers.tags(conn).items()},

@@ -151,6 +151,15 @@ def test_other_inputs_load_again(cache: FlowCache, database: Path) -> None:
     assert cache.get(database, ("holders", date(2026, 1, 2)), load) == (2,)
 
 
+def test_a_slot_keeps_its_value_beside_the_flow(cache: FlowCache, database: Path) -> None:
+    flow, other = Loader(), Loader()
+    for _ in range(2):
+        cache.get(database, "inputs", flow)
+        cache.get(database, ("other",), other, slot="reversed")
+
+    assert (flow.calls, other.calls) == (1, 1)
+
+
 def test_a_missing_file_is_loaded_every_time(cache: FlowCache, tmp_path: Path) -> None:
     load = Loader()
 

@@ -82,7 +82,7 @@ export const queryKeys = {
   summaries: ['summary'] as const,
   summary: (month: string, selection: Selection) => ['summary', month, scope(selection)] as const,
   transactions: ['transactions'] as const,
-  transactionList: (month: string, filters: ListFilters, limit?: number) =>
+  transactionList: (month: string, filters: ListFilters, limit?: number, reversed = false) =>
     [
       'transactions',
       // The whole history has no month: its key holds how many rows were asked for.
@@ -93,6 +93,8 @@ export const queryKeys = {
       filters.kind,
       filters.shared,
       filters.provisional,
+      // Only Transactions lists the reversed charges: its list is not another screen's.
+      reversed,
     ] as const,
   accounts: ['accounts'] as const,
   netWorth: ['net-worth'] as const,
@@ -220,11 +222,13 @@ export function usePending(selection: Selection = null, enabled = true) {
 /** Transactions of the month with the filters; when a filter changes the previous list stays. */
 /** The month's transactions, or a whole-history search (`scope: 'all'`, only with text; `limit`:
  * how many rows, the pages shown so far). */
-export function useTransactions(month: string | null, filters: ListFilters, limit?: number) {
+/** A list of transactions. `reversed` (only the Transactions screen): the reversed provisionals
+ * come too, listed but not counted (`Tx.reversal`). */
+export function useTransactions(month: string | null, filters: ListFilters, limit?: number, reversed = false) {
   const history = filters.scope === 'all'
   return useQuery({
-    queryKey: queryKeys.transactionList(month ?? '', filters, limit),
-    queryFn: () => request<Transactions>(apiPath(month ?? '', filters, limit)),
+    queryKey: queryKeys.transactionList(month ?? '', filters, limit, reversed),
+    queryFn: () => request<Transactions>(apiPath(month ?? '', filters, limit, reversed)),
     enabled: history ? searchesHistory(filters) : month !== null,
     // While the next answer loads the previous list stays, but only within the same scope: a
     // month's rows (and totals) never stand in for the whole history's, nor the other way round.
@@ -436,7 +440,7 @@ export function useMarkReviewed() {
         body: JSON.stringify({ reviewed }),
       }),
     // "Keep" on a provisional can make it count again (it was shadowed by a near statement row):
-    // every figure may change, as with "Discard".
+    // every figure may change, as with "Reversed".
     onSuccess: (_answer, { kind }) =>
       markChangesTotals(kind)
         ? client.invalidateQueries()
@@ -462,8 +466,10 @@ export function useMarkExchange() {
   })
 }
 
-/** "Discard" or "Keep" a provisional (from a bank alert) that did not show up in its statement;
- * null forgets the decision. Discarding removes it from every total: everything is refetched. */
+/** "Reversed" or "Keep" a provisional (from a bank alert or a voucher); null forgets the decision
+ * (it undoes a reversal). Reversing takes it out of every total and undoing it puts it back, as
+ * `markChangesTotals` says of the unconfirmed kinds: everything is refetched. A provisional in a
+ * link answers 409 with the reason, said as the error's message. */
 export function useDecideProvisional() {
   const client = useQueryClient()
   return useMutation({
@@ -478,7 +484,7 @@ export function useDecideProvisional() {
 
 /** "It is this one": the unconfirmed alert `fingerprint` is confirmed by the near statement row
  * `row`, which takes the alert's identity (category, note, links). Totals change as with
- * "Discard": everything is refetched, after a failure too. A row no longer near answers 409,
+ * "Reversed": everything is refetched, after a failure too. A row no longer near answers 409,
  * said in words. */
 export function useLinkProvisional() {
   const client = useQueryClient()

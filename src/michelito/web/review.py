@@ -17,6 +17,7 @@ from michelito.analysis import (
     ledger_cover,
     ledger_suggest,
     reserves,
+    reversal_suggest,
     review,
 )
 from michelito.analysis import links as link_data
@@ -26,6 +27,7 @@ from michelito.analysis.live_match import Candidate
 from michelito.analysis.live_store import Provisional
 from michelito.analysis.rates import Rate, rate_for, to_dop
 from michelito.analysis.recurring_marks import Mark
+from michelito.analysis.report import money
 from michelito.analysis.reserves import Reserve
 from michelito.analysis.spending import Movement
 from michelito.analysis.vouchers import Mode
@@ -117,6 +119,24 @@ class Context:
     # shadowed provisionals: a near row counts instead, so they are not in `flow`.
     near: Mapping[str, Sequence[Candidate]] = field(default_factory=dict)
     shadowed: Sequence[Provisional] = ()
+    # Provisionals "Reversed" refuses (in a link, the shared ledger or a voucher's group payment):
+    # never asked "Was it reversed?".
+    unreversible: Collection[str] = frozenset()
+
+    @cached_property
+    def possible_reversals(self) -> dict[str, reversal_suggest.Suggestion]:
+        """ "Was it reversed?" for every undecided provisional (computed once): a kept or reversed
+        one is decided (a reversed one is not even in the flow). One the statement already left
+        out is asked as Unconfirmed instead, and a linked one could not be reversed."""
+        waiting = [
+            m
+            for m in self.flow
+            if m.provisional
+            and m.fingerprint not in self.decisions
+            and m.fingerprint not in self.unmatched
+            and m.fingerprint not in self.unreversible
+        ]
+        return reversal_suggest.find(waiting, self.flow, self.vouchers) if waiting else {}
 
     @cached_property
     def hints(self) -> dict[str, review.Hint]:
@@ -166,6 +186,7 @@ def month_items(ctx: Context, month: str) -> list[ReviewView]:
         *_cover_items(ctx, month),
         *_unconfirmed_items(ctx, mine, month),
         *_reversal_items(ctx, mine, month),
+        *_possible_reversal_items(ctx, mine, month),
         *_receipt_items(ctx, mine, month),
         *_installment_items(ctx, mine, month),
         *_loan_items(ctx, mine, month),
@@ -336,7 +357,7 @@ def _near_rows(rows: Sequence[Candidate], amount: Decimal) -> tuple[review.NearR
 def _unconfirmed_items(ctx: Context, mine: Sequence[Movement], month: str) -> list[review.Item]:
     """For each provisional of the month missing from its statement (also a shadowed one, out
     of the flow): its near rows (`live_near`) and "Is it this one?", or, without any, "it was
-    probably never charged". One already kept comes out as reviewed."""
+    probably reversed". One already kept comes out as reviewed."""
     items = []
     for move in _waiting(ctx, mine):
         closing = ctx.unmatched.get(move.fingerprint)
@@ -451,16 +472,24 @@ def _loan_items(ctx: Context, mine: Sequence[Movement], month: str) -> list[revi
     return items
 
 
+# The reason of a reversal item by its `live_store.reversals` state ("pending": linked).
+_REVERSAL_REASONS = {
+    "charged": "web.review.reversal_charged",
+    "charged_manual": "web.review.reversal_charged_manual",
+}
+
+
 def _reversal_items(ctx: Context, mine: Sequence[Movement], month: str) -> list[review.Item]:
     """ "The bank reported a reversal…" for each purchase of the month a reversal alert named
-    that still counts (linked, so not voided; or charged by the statement anyway)."""
+    that still counts (linked, so not voided; or charged by the statement anyway), and "You
+    marked it as reversed…" for one the user reversed that the statement charged anyway."""
     items = []
     for move in mine:
         state = ctx.reversals.get(move.fingerprint)
         if state is None or move.month != month:
             continue
         amount = abs(move.gross if move.gross is not None else move.amount)
-        key = "web.review.reversal_charged" if state == "charged" else "web.review.reversal_linked"
+        key = _REVERSAL_REASONS.get(state, "web.review.reversal_linked")
         items.append(
             review.Item(
                 kind="reversal",
@@ -475,6 +504,51 @@ def _reversal_items(ctx: Context, mine: Sequence[Movement], month: str) -> list[
                 reason=t(key),
                 reviewed=ctx.decisions.get(move.fingerprint) == "keep",
                 provisional=move.provisional,
+            )
+        )
+    return items
+
+
+def _possible_reversal_items(
+    ctx: Context, mine: Sequence[Movement], month: str
+) -> list[review.Item]:
+    """ "Was the RD$ 1,900 one reversed? Another one of RD$ 1,520 came at the store on 3 March."
+    on each undecided provisional of the month the same merchant charged again with another
+    amount right after (`reversal_suggest`); one answered "No, two purchases" comes out as
+    reviewed."""
+    items = []
+    for move in mine:
+        found = ctx.possible_reversals.get(move.fingerprint)
+        if found is None or move.month != month:
+            continue
+        amount = abs(move.gross if move.gross is not None else move.amount)
+        day = t(
+            "web.review.day",
+            day=found.other_day.day,
+            month=reserves.month_name(found.other_day.isoformat()),
+        )
+        reason = t(
+            "web.review.possible_reversal_reason",
+            amount=money(amount, move.currency),
+            other=money(Decimal(found.other_amount_cents) / 100, found.currency),
+            merchant=found.merchant,
+            day=day,
+        )
+        items.append(
+            review.Item(
+                kind="possible_reversal",
+                fingerprint=move.fingerprint,
+                day=move.day,
+                merchant=move.merchant,
+                description=move.description,
+                account=move.account,
+                amount=amount,
+                currency=move.currency,
+                amount_dop=to_dop(amount, move.currency, rate_for(ctx.rates, month)),
+                reason=reason,
+                reviewed=(move.fingerprint, "possible_reversal") in ctx.reviewed,
+                provisional=True,
+                other_fingerprint=found.other_fingerprint,
             )
         )
     return items

@@ -3,7 +3,7 @@ another amount (`.superpowers/sdd/near-statement-matches.md`).
 
 Only exact cents confirm a provisional on their own (`live_match`). For each *unmatched* one
 (`live_store.unmatched`: its statement window is covered and nothing confirmed it; never a
-discarded or voided one) this module finds its **near rows**: statement rows of the same account,
+reversed or discarded) this module finds its **near rows**: statement rows of the same account,
 currency and direction, dated in the matching window (`DAYS_BEFORE` before to `DAYS_AFTER`
 after), not claimed by another alert nor in its `excluded_fingerprint` list, with a similar
 merchant (`similar`) and an amount within `TOLERANCE_PERCENT` of the alert's (but not equal:

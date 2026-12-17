@@ -32,11 +32,15 @@ Pure functions over already loaded transactions. Kinds (`Kind`):
   the payment's month). "Yes" opens that payment's "Also paid for…" in the group; "No"
   dismisses it in the ledger (`ledger_dismissals`), not here.
 - "unconfirmed": a provisional transaction (from a bank alert) that did not show up in the
-  statement covering its date (`live_store.unmatched`; the caller adds it). "Discard" hides it,
-  "Keep" leaves it counted and marks it reviewed; both go in `provisional_decisions`.
+  statement covering its date (`live_store.unmatched`; the caller adds it). "Reversed" voids
+  it (it stops counting; the statement still checks it), "Keep" leaves it counted and marks it
+  reviewed; both go in `provisional_decisions`.
 - "reversal": the bank sent a reversal alert for a purchase that still counts: a provisional it
-  could not void because it is linked (Discard once it is out of the link, or Keep), or one the
+  could not void because it is linked ("Reversed" once it is out of the link, or Keep), or one the
   statement charged anyway (Keep). `live_store.reversals`; the caller adds it.
+- "possible_reversal": an undecided provisional the same merchant charged again with another
+  amount right after ("Was it reversed?"; `reversal_suggest.find`, the caller adds it). "Yes"
+  reverses it (`PUT /api/provisional`), "No, two purchases" marks it reviewed.
 
 What already belongs to an investment doesn't show up as "large_third_party" (a contribution is
 "Investments", not "Transfers to third parties") nor as "unusual_income" (neither the yield nor
@@ -82,6 +86,7 @@ Kind = Literal[
     "possible_receipt",
     "installment_off_script",
     "loan_difference",
+    "possible_reversal",
 ]
 KINDS: tuple[Kind, ...] = get_args(Kind)
 
@@ -133,7 +138,7 @@ class Item:
     contact_id: int | None = None
     payment_id: int | None = None
     payment_ids: tuple[int, ...] = ()  # possible cover: every payment of the suggestion
-    provisional: bool = False  # the movement is still provisional (it can be discarded)
+    provisional: bool = False  # still provisional: it can be reversed ("Reversed")
     receipt_id: int | None = None  # possible receipt: the merchant receipt proposed for it
     plan_id: int | None = None  # installment off script: the plan the charge looks like
     installment_number: int | None = None  # ... and the installment it would be
@@ -141,6 +146,7 @@ class Item:
     # Unconfirmed: the transfer voucher's mode ("out", "in" or "own"); None for a bank alert.
     voucher_mode: Mode | None = None
     near: tuple[NearRow, ...] = ()  # unconfirmed: the statement rows that are probably it
+    other_fingerprint: str | None = None  # possible reversal: the later charge
 
 
 @dataclass(frozen=True)

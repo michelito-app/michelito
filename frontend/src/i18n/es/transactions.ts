@@ -30,6 +30,11 @@ export const transactions = {
   'transactions.sentence.spent': 'Gastaste {spent}.',
   'transactions.sentence.income': 'Entraron {income}.',
   'transactions.sentence.unconverted': 'Además, {amount} sin tasa.',
+  // A month whose only rows are reversed charges (they are listed, never counted).
+  'transactions.sentence.onlyReversed': {
+    one: '{count} cargo reversado, que no cuenta.',
+    other: '{count} cargos reversados, que no cuentan.',
+  },
   // A row's pending question, on its own line under it.
   'transactions.question.oneOff': '¿Gasto único?',
   'transactions.question.exchange': '¿Cambio de moneda?',
@@ -151,9 +156,18 @@ export const transactions = {
   'transactions.list.hasNote': 'Tiene nota',
   'transactions.badge.corrected': 'Corregida',
   'transactions.badge.provisional': 'Por confirmar',
+  'transactions.badge.reversed': 'Reversado',
   'transactions.provisional.title': 'Por confirmar.',
   'transactions.provisional.detail':
     'Viene de la alerta del banco y ya cuenta en tus totales. Cuando llegue el estado se confirma y conserva lo que cambies aquí.',
+  // ProvisionalNote.tsx and NearAlertSection.tsx: a provisional charge the merchant reversed.
+  'transactions.reverse.action': 'Se reversó',
+  'transactions.reverse.label': 'Se reversó, no se cobró: {merchant}',
+  'transactions.reverse.undo': 'No se reversó',
+  'transactions.reversed.pending': 'Reversado',
+  'transactions.reversed.confirmed': 'Reversado · confirmado por el estado',
+  'transactions.reversed.pendingDetail': 'No cuenta en tus totales. Cuando llegue el estado, se verifica.',
+  'transactions.reversed.confirmedDetail': 'No cuenta en tus totales.',
   // NearAlertSection.tsx: a statement row that may be an unconfirmed alert with another amount.
   'transactions.near.title': '¿Es tu aviso?',
   'transactions.near.intro':
@@ -162,8 +176,6 @@ export const transactions = {
   'transactions.near.difference': '{amount} en el estado',
   'transactions.near.yes': 'Sí, es este',
   'transactions.near.yesLabel': 'Sí, es este: el aviso de {merchant}',
-  'transactions.near.discard': 'Descartar aviso',
-  'transactions.near.discardLabel': 'Descartar aviso: el de {merchant} no se cobró',
   'transactions.near.keep': 'Mantener los dos',
   'transactions.near.keepLabel': 'Mantener los dos: el aviso de {merchant} es otro cargo',
   // TransactionDetail.tsx
