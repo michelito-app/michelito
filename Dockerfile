@@ -4,7 +4,7 @@
 # server commands) when deploy/docker-compose.yml says so. See docs/deployment.md. Base images are pinned by digest (Dependabot bumps them).
 
 # 1. The interface: builds frontend/ into src/michelito/web/static/ (like `npm run build`).
-FROM node:26-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS frontend
+FROM node:26-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS frontend
 WORKDIR /src/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
