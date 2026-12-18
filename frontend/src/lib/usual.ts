@@ -102,3 +102,69 @@ export function usualDriver(found: Verdict, lines: readonly CategoryPace[]): str
   }
   return best?.category ?? null
 }
+
+/** Where a value is written beside its dot: `anchor` says which way the text grows from `x`. */
+export interface ChartLabel {
+  x: number
+  y: number
+  anchor: 'start' | 'end'
+}
+
+/** The values written on the chart: the month's and the usual's at today (the last day once it is
+ * over) and, in a month in progress, the usual whole month at the end of the dashed line. */
+export interface ChartLabels {
+  month: ChartLabel
+  usual: ChartLabel
+  whole: ChartLabel | null
+}
+
+/** Space between a dot and its value (px). */
+const LABEL_GAP = 8
+/** Width a value needs ("usual RD$ 42.5 k"), to choose its side and to keep labels apart (px). */
+const LABEL_WIDTH = 120
+/** Height of a line of labels: two values closer than this are pulled apart (px). */
+export const LABEL_LINE = 14
+
+/** How far a value sits above the higher dot / below the lower one, off both lines (px). */
+const LABEL_RISE = 11
+const LABEL_DROP = 13
+/** A value never goes above this, or it would be cut at the top of the plot (px). */
+const LABEL_TOP = 7
+
+/** Today's values beside their dots, each off both lines: the higher dot's value above it and to
+ * its left (the lines climb from the left, below it), the lower one's under it and to its right
+ * (the dashed line goes on rising to the right); each takes the other side when there is no room.
+ * Then the usual whole month under the end of the dashed line, when it does not sit on today's
+ * values. `width` is the plot's. */
+export function chartLabels(chart: Pick<UsualChart, 'end' | 'usual' | 'zero'>, width: number, finished: boolean): ChartLabels {
+  const { month, usual } = chart.end
+  const at = (point: Point, y: number, left: boolean): ChartLabel =>
+    left
+      ? { x: point.x - LABEL_GAP, y: Math.max(y, LABEL_TOP), anchor: 'end' }
+      : { x: point.x + LABEL_GAP, y: Math.max(y, LABEL_TOP), anchor: 'start' }
+  const upper = (point: Point) => at(point, point.y - LABEL_RISE, point.x >= LABEL_WIDTH)
+  const lower = (point: Point) => at(point, point.y + LABEL_DROP, width - point.x < LABEL_WIDTH)
+  const monthAbove = month.y < usual.y
+  let high = upper(monthAbove ? month : usual)
+  let low = lower(monthAbove ? usual : month)
+  // Under the zero line sit «HOY» and the days: the lower value stays above it, the higher one
+  // a line above that.
+  const floor = chart.zero - LABEL_LINE / 2
+  if (low.y > floor) low = { ...low, y: floor }
+  if (low.y - high.y < LABEL_LINE) high = { ...high, y: low.y - LABEL_LINE }
+  const labels = monthAbove ? { month: high, usual: low } : { month: low, usual: high }
+  const last = chart.usual[chart.usual.length - 1]
+  // Finished, or on the last day: the usual dot already is the whole month.
+  if (finished || last === undefined || usual.x >= last.x) return { ...labels, whole: null }
+  const whole: ChartLabel = { x: width, y: last.y + LABEL_LINE, anchor: 'end' }
+  const clashes = [labels.month, labels.usual].some((label) => overlap(label, whole))
+  return { ...labels, whole: clashes ? null : whole }
+}
+
+/** Whether two labels would be drawn over each other. */
+function overlap(a: ChartLabel, b: ChartLabel): boolean {
+  const span = (label: ChartLabel) => (label.anchor === 'start' ? [label.x, label.x + LABEL_WIDTH] : [label.x - LABEL_WIDTH, label.x])
+  const [aFrom, aTo] = span(a)
+  const [bFrom, bTo] = span(b)
+  return aFrom < bTo && bFrom < aTo && Math.abs(a.y - b.y) < LABEL_LINE
+}

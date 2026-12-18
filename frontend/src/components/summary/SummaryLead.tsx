@@ -1,10 +1,10 @@
 import type { UseQueryResult } from '@tanstack/react-query'
 import { Headline } from '@/components/calm/Headline'
-import { FIGURE } from '@/components/calm/styles'
+import { FIGURE, NOTE } from '@/components/calm/styles'
 import { Skeleton } from '@/components/ui/skeleton'
 import { t } from '@/i18n'
 import type { Pace } from '@/lib/homeQueries'
-import { emphasize, headlineSub, headlineTitle, roomLine } from '@/lib/summaryHeadline'
+import { emphasize, headlineSub, headlineTitle, oneOffLine, projectionLine, roomLine } from '@/lib/summaryHeadline'
 import { paydayLine } from '@/lib/payday'
 import type { Payday, Room } from '@/lib/today'
 import { cn } from '@/lib/utils'
@@ -31,9 +31,10 @@ interface SummaryLeadProps {
   className?: string
 }
 
-/** The Summary's lead: the sentence (how the month goes against what is usual), the line that
- * says by how much, the chart of both against each other (with the one-offs left out under it)
- * and the "left to spend" line (or, when the next pay falls this month, the line of the pay). */
+/** The Summary's lead: what the month has spent (the sentence), the one-offs inside that figure,
+ * what is usual by today and by how much the month is off it, how it would close at this pace, the
+ * chart of both against each other and the "left to spend" line (or, when the next pay falls this
+ * month, the line of the pay). */
 export function SummaryLead({
   pace,
   room,
@@ -73,13 +74,32 @@ export function SummaryLead({
   const found = usualVerdict(data)
   const pay = paydayLine(payday, room, today)
   const leftLine = pay ? null : roomLine(room)
+  const oneOffs = found.kind === 'compared' ? oneOffLine(data) : null
+  const projection = found.kind === 'first' ? null : projectionLine(data)
+  const sub = (
+    <>
+      {oneOffs && (
+        <span className={cn(NOTE, 'mb-1.5 block [&_b]:font-bold [&_b]:text-ink')} data-one-offs="">
+          <Segments parts={oneOffs} />
+        </span>
+      )}
+      <span className="block" data-usual-line="">
+        <Segments parts={headlineSub(data, found)} />
+      </span>
+      {projection && (
+        <span className={cn(NOTE, 'mt-1.5 block tabular-nums')} data-projection="">
+          {projection}
+        </span>
+      )}
+    </>
+  )
   return (
     <div
       data-testid="summary-lead"
       data-verdict={found.kind === 'compared' ? found.delta.direction : found.kind}
       className={cn('flex min-w-0 flex-col', className)}
     >
-      <Headline title={headlineTitle(data, found)} sub={<Segments parts={headlineSub(data, found)} />} intro="summary" introHidden={introHidden}>
+      <Headline title={headlineTitle(data, found)} sub={sub} intro="summary" introHidden={introHidden}>
         {found.kind !== 'first' && <UsualChart pace={data} href={spendingHref} />}
       </Headline>
       {pay && <PaydayLine line={pay} />}

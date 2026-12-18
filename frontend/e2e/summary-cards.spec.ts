@@ -76,9 +76,12 @@ async function withPace(page: Page, patch: (body: PaceBody) => object) {
 test('the current month opens by default with its sentence; the chip names it', async ({ page }) => {
   const months = (await (await page.request.get('/api/months')).json()) as MonthOption[]
   expect(months[0].month).toBe(NEWEST)
+  const pace = await paceOf(page, NEWEST)
   await page.goto('/')
   await ready(page)
-  await expect(headline(page)).toHaveText(t('home.calm.title.above'))
+  await expect(headline(page)).toHaveText(
+    t('home.calm.title.spent', { amount: dop(pace.total_to_date_cents), month: monthName(NEWEST) }),
+  )
   await expect(page.getByRole('button', { name: t('months.chipLabel', { month: monthSubject(NEWEST) }) })).toBeVisible()
   // No account has closed the month yet: the freshness line counts the statements missing.
   await expect(page.getByTestId('coverage-pill')).toContainText(t('summary.coverage.missing', { count: 4 }))
@@ -107,7 +110,7 @@ test.describe('each part leads to the list that explains it', () => {
     await page.goto(`/?month=${NEWEST}&accounts=${CARD_ACCOUNT}`)
     await ready(page)
     await lead(page)
-      .getByRole('link', { name: t('home.calm.chart.link', { month: monthSubject(NEWEST) }) })
+      .getByRole('link', { name: t('home.calm.chart.link', { month: monthName(NEWEST) }) })
       .click()
     await expect(page).toHaveURL(`/transactions?month=${NEWEST}&kind=expense&accounts=${CARD_ACCOUNT}`)
     await page.goBack()
@@ -232,8 +235,8 @@ test('«Back» from a latest transaction returns to the same scroll position', a
   await expect.poll(() => scrollY(page)).toBe(before)
 })
 
-// The sentence: how the month is going against what is usual (the mean of the months before, day
-// by day, without one-offs) up to the same day.
+// The sentence: what the month has spent; under it, how it goes against what is usual (the mean of
+// the months before, day by day, without one-offs) up to the same day and how it would close.
 
 test("the month in progress: the sentence, its line, the chart and what is left are the API's", async ({ page }) => {
   const pace = await paceOf(page, NEWEST)
@@ -242,19 +245,27 @@ test("the month in progress: the sentence, its line, the chart and what is left 
   await page.goto(`/?month=${NEWEST}`)
   await ready(page)
   await expect(lead(page)).toHaveAttribute('data-verdict', 'up')
-  const sub = lead(page).locator('p').first()
+  const sub = lead(page).locator('[data-usual-line]')
   await expect(sub).toContainText(
-    t('home.calm.sub.above', { amount: dop(current - pace.average_same_day_cents!), day: pace.through_day }),
+    t('home.calm.sub.usualToDate', { day: pace.through_day, usual: dop(pace.average_same_day_cents!) }),
   )
+  await expect(sub).toContainText(t('home.calm.gap.above', { amount: dop(current - pace.average_same_day_cents!) }))
   await expect(sub).toContainText(pace.categories[0].category)
+  // How it would close: what is spent plus what is usual from today to the end.
+  await expect(lead(page).locator('[data-projection]')).toContainText(
+    dop(pace.average_cents.at(-1)!),
+  )
   // The month (solid) against what is usual (dashed, named in the legend), today marked.
   const chart = lead(page).locator('[data-usual-chart]')
   await expect(chart.getByRole('img', { name: t('home.calm.chart.label') })).toBeVisible()
   await expect(chart.locator('[data-line="month"]')).toHaveCount(1)
   await expect(chart.locator('[data-line="usual"]')).toHaveCount(1)
   await expect(chart.locator('[data-today]')).toHaveText(t('home.calm.chart.today'))
+  // Today's values written beside their dots, without touching anything.
+  await expect(chart.locator('[data-value="month"]')).toBeVisible()
+  await expect(chart.locator('[data-value="usual"]')).toBeVisible()
   await expect(chart).toContainText(t('home.calm.chart.usual', { count: pace.average_months }))
-  await expect(chart.locator('[data-one-offs]')).toHaveCount(0)
+  await expect(lead(page).locator('[data-one-offs]')).toHaveCount(0)
   const room = page.getByTestId('room-line')
   const left = today.room.left_cents as number
   await expect(room).toContainText(
@@ -278,10 +289,14 @@ test('the categories carry a pill with words', async ({ page }) => {
   expect(box.height).toBeGreaterThanOrEqual(44)
 })
 
-test('a finished month against the whole usual month, with no «HOY»', async ({ page }) => {
+test('a finished month against the whole usual month, with no «HOY» and no projection', async ({ page }) => {
+  const pace = await paceOf(page, '2026-01')
   await page.goto('/?month=2026-01')
   await ready(page)
-  await expect(headline(page)).toHaveText(t('home.calm.title.belowWhole'))
+  await expect(headline(page)).toHaveText(
+    t('home.calm.title.spentWhole', { amount: dop(pace.total_to_date_cents), month: monthName('2026-01') }),
+  )
+  await expect(lead(page).locator('[data-projection]')).toHaveCount(0)
   await expect(lead(page)).toHaveAttribute('data-verdict', 'down')
   const chart = lead(page).locator('[data-usual-chart]')
   await expect(chart.locator('[data-line="month"]')).toHaveCount(1)
@@ -309,7 +324,7 @@ test('on the 1st with almost nothing spent it is «about the same», flagged as 
   await page.goto(`/?month=${NEWEST}`)
   await ready(page)
   await expect(lead(page)).toHaveAttribute('data-verdict', 'same')
-  await expect(headline(page)).toHaveText(t('home.calm.title.same'))
+  await expect(lead(page).locator('[data-usual-line]')).toContainText(t('home.calm.gap.even'))
   await expect(lead(page)).toContainText(t('home.calm.sub.early'))
 })
 
@@ -336,9 +351,12 @@ test('a month with nothing spent yet says so; a one-off is left out by name', as
   }))
   await page.goto(`/?month=${NEWEST}`)
   await ready(page)
-  // Left out of the comparison, and said apart under the chart.
+  // Inside the spent figure, said under it; the chart's legend says its line leaves it out.
   await expect(lead(page).locator('[data-one-offs]')).toHaveText(
     t('home.calm.oneOff', { merchant: 'MADE-UP TRIP', amount: dop(4_500_000) }),
+  )
+  await expect(lead(page).locator('[data-usual-chart]')).toContainText(
+    t('home.calm.chart.withoutOneOffs', { month: monthSubject(NEWEST) }),
   )
 })
 

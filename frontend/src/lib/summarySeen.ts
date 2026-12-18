@@ -2,7 +2,7 @@
 // at once (to start the record), otherwise only when the person opens «See all» or leaves the
 // Summary after the «Since…» card was on screen. Never on load: the card survives a glance.
 import { useQueryClient } from '@tanstack/react-query'
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Since } from './today'
 import { postSeen } from './todayQueries'
 
@@ -15,9 +15,33 @@ export interface SeenRecord {
   sendNow: (since: Since) => void
 }
 
+/** What to send and when (pure): the card shown waits for the person to leave; «See all» sends
+ * it at once, and the same expenses coming on screen after that (the page scrolls to the link as
+ * it is tapped) are not sent again. */
+export function seenTracker() {
+  let pending: Since | null = null
+  let sent: string | null = null
+  const key = (value: Since) => value.fingerprints.join(',')
+  return {
+    shown(value: Since): void {
+      if (key(value) !== sent) pending = value
+    },
+    sendNow(value: Since): Since {
+      pending = null
+      sent = key(value)
+      return value
+    },
+    leave(): Since | null {
+      const value = pending
+      pending = null
+      return value
+    },
+  }
+}
+
 export function useSeenRecord(since: Since | undefined): SeenRecord {
   const client = useQueryClient()
-  const pending = useRef<Since | null>(null)
+  const [tracker] = useState(seenTracker)
   const started = useRef(false)
 
   const send = useCallback(
@@ -41,22 +65,13 @@ export function useSeenRecord(since: Since | undefined): SeenRecord {
   // Leaving the Summary: what the card showed is seen.
   useEffect(
     () => () => {
-      const shown = pending.current
-      pending.current = null
+      const shown = tracker.leave()
       if (shown) send(shown)
     },
-    [send],
+    [send, tracker],
   )
 
-  const shown = useCallback((value: Since) => {
-    pending.current = value
-  }, [])
-  const sendNow = useCallback(
-    (value: Since) => {
-      pending.current = null
-      send(value)
-    },
-    [send],
-  )
+  const shown = useCallback((value: Since) => tracker.shown(value), [tracker])
+  const sendNow = useCallback((value: Since) => send(tracker.sendNow(value)), [send, tracker])
   return { shown, sendNow }
 }

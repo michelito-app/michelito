@@ -4,7 +4,8 @@ import { t } from '@/i18n'
 import type { Pace } from './homeQueries'
 import { formatDop, unbreakableDop } from './money'
 import type { Room } from './today'
-import { usualDriver, usualVerdict } from './usual'
+import { monthName } from './months'
+import { usualDriver, usualToDate, usualVerdict } from './usual'
 import { isEarly, monthSubject, oneOffsTotal, type Verdict } from './verdict'
 
 /** A piece of a sentence; `strong` pieces are amounts the sentence leans on. */
@@ -24,36 +25,28 @@ export function emphasize(text: string, amount: string | null): Segment[] {
   ]
 }
 
-/** The screen's sentence ("You are below what is usual."). */
+/** The screen's sentence: what the month has spent ("RD$ 16,728 so far in February"), one-offs
+ * and provisional ones included; the first month and one not started say so instead. */
 export function headlineTitle(pace: Pace, found: Verdict = usualVerdict(pace)): string {
-  const month = monthSubject(pace.month)
-  if (found.kind === 'first') return t('home.calm.title.first', { month })
-  if (found.kind === 'notStarted') return t('home.calm.title.notStarted', { month })
+  if (found.kind === 'first') return t('home.calm.title.first', { month: monthSubject(pace.month) })
+  if (found.kind === 'notStarted') return t('home.calm.title.notStarted', { month: monthSubject(pace.month) })
+  const amount = unbreakableDop(formatDop(pace.total_to_date_cents))
+  const month = monthName(pace.month)
+  return pace.finished ? t('home.calm.title.spentWhole', { amount, month }) : t('home.calm.title.spent', { amount, month })
+}
+
+/** How far the month is from what is usual ("RD$ 2,843 above"), and the amount in it. */
+function gapPhrase(cents: number, pace: Pace): { text: string; amount: string | null } {
+  const amount = unbreakableDop(formatDop(Math.abs(cents)))
   const whole = pace.finished
-  switch (found.delta.direction) {
-    case 'up':
-      return whole ? t('home.calm.title.aboveWhole') : t('home.calm.title.above')
-    case 'down':
-      return whole ? t('home.calm.title.belowWhole') : t('home.calm.title.below')
-    default:
-      return whole ? t('home.calm.title.sameWhole') : t('home.calm.title.same')
-  }
+  if (cents === 0) return { text: whole ? t('home.calm.gap.evenWhole') : t('home.calm.gap.even'), amount: null }
+  const key = cents > 0 ? (whole ? 'home.calm.gap.aboveWhole' : 'home.calm.gap.above') : whole ? 'home.calm.gap.belowWhole' : 'home.calm.gap.below'
+  return { text: t(key, { amount }), amount }
 }
 
-/** How far the month is from what is usual ("RD$ 2,842 more than your average on day 20"). */
-function gapLine(cents: number, pace: Pace): string {
-  const amount = formatDop(Math.abs(cents))
-  const day = pace.through_day
-  if (pace.finished) {
-    if (cents === 0) return t('home.calm.sub.evenWhole')
-    return cents > 0 ? t('home.calm.sub.aboveWhole', { amount }) : t('home.calm.sub.belowWhole', { amount })
-  }
-  if (cents === 0) return t('home.calm.sub.even', { day })
-  return cents > 0 ? t('home.calm.sub.above', { amount, day }) : t('home.calm.sub.below', { amount, day })
-}
-
-/** The line under the sentence: by how much against what is usual, mainly because of what and,
- * in the first days, that it is early. Amounts never break. */
+/** The line under the sentence: what is usual by today (the whole month once it is over), by how
+ * much the month is off it (one-offs left out), mainly because of what and, in the first days,
+ * that it is early. Amounts never break; the gap is the strong one. */
 export function headlineSub(pace: Pace, found: Verdict = usualVerdict(pace)): Segment[] {
   if (found.kind === 'first') {
     const amount = formatDop(pace.total_to_date_cents)
@@ -63,16 +56,25 @@ export function headlineSub(pace: Pace, found: Verdict = usualVerdict(pace)): Se
     const amount = formatDop(found.previous)
     return emphasize(unbreakableDop(t('home.calm.sub.notStarted', { amount })), unbreakableDop(amount))
   }
-  let line = gapLine(found.delta.cents, pace)
+  const usualAmount = formatDop(found.previous)
+  const usual = pace.finished
+    ? t('home.calm.sub.usualWhole', { usual: usualAmount })
+    : t('home.calm.sub.usualToDate', { day: pace.through_day, usual: usualAmount })
+  const gap = gapPhrase(found.delta.direction === 'same' ? 0 : found.delta.cents, pace)
+  let line = t('home.calm.sub.gap', { usual, gap: gap.text })
   const category = usualDriver(found, pace.categories)
   if (category !== null) line = t('home.calm.sub.driver', { line, category })
   line = t('home.calm.sub.end', { line })
   if (isEarly(pace)) line = `${line} ${t('home.calm.sub.early')}`
-  const lead = found.delta.cents === 0 ? null : unbreakableDop(formatDop(Math.abs(found.delta.cents)))
-  return emphasize(unbreakableDop(line), lead)
+  line = unbreakableDop(line)
+  // The gap comes after the usual amount: cut around its own place, not the first match.
+  if (gap.amount === null) return [{ text: line }]
+  const at = line.indexOf(gap.text)
+  return [{ text: line.slice(0, at) }, ...emphasize(line.slice(at), gap.amount)]
 }
 
-/** The one-offs left out of the comparison, said apart under the chart; null without any. */
+/** The one-offs inside the spent figure ("includes RD$ 22,000 of one one-off at …"), said
+ * under the sentence; the comparison and the chart leave them out. Null without any. */
 export function oneOffLine(pace: Pick<Pace, 'one_offs'>): Segment[] | null {
   const { count, cents } = oneOffsTotal(pace)
   if (count === 0) return null
@@ -82,6 +84,20 @@ export function oneOffLine(pace: Pick<Pace, 'one_offs'>): Segment[] | null {
       ? t('home.calm.oneOff', { amount, merchant: pace.one_offs[0].merchant })
       : t('home.calm.oneOffs', { count, amount })
   return emphasize(text, amount)
+}
+
+/** Projections round to RD$ 100: an estimate should not read as a count. */
+const PROJECTION_STEP = 10_000
+
+/** How the month would close: what it has spent plus what is usual from today to its end (never
+ * less than nothing), against a usual whole month. Null once it is over or with nothing usual. */
+export function projectionLine(pace: Pace): string | null {
+  const curve = pace.average_cents
+  if (pace.finished || pace.average_months === 0 || curve.length === 0) return null
+  const whole = curve[curve.length - 1]
+  const rest = Math.max(whole - usualToDate(pace), 0)
+  const closing = Math.max(Math.round((pace.total_to_date_cents + rest) / PROJECTION_STEP) * PROJECTION_STEP, 0)
+  return unbreakableDop(t('home.calm.projection', { amount: formatDop(closing), usual: formatDop(whole) }))
 }
 
 export interface RoomLine {

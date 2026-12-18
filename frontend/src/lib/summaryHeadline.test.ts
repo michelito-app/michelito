@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { t } from '@/i18n'
 import type { Pace } from './homeQueries'
-import { emphasize, headlineSub, headlineTitle, oneOffLine, roomLine } from './summaryHeadline'
+import { emphasize, headlineSub, headlineTitle, oneOffLine, projectionLine, roomLine } from './summaryHeadline'
 import type { Room } from './today'
 
 const NBSP = ' '
@@ -36,13 +36,12 @@ function pace(patch: Partial<Pace> = {}): Pace {
 const text = (parts: { text: string }[]) => parts.map((part) => part.text).join('')
 
 describe('headlineTitle', () => {
-  it('says the direction against what is usual', () => {
-    expect(headlineTitle(pace())).toBe(t('home.calm.title.above'))
-    expect(headlineTitle(pace())).toBe('Vas por encima de lo usual.') // spanish-ui
+  it('says what the month has spent so far, one-offs and provisional ones included', () => {
+    expect(headlineTitle(pace())).toBe(t('home.calm.title.spent', { amount: `RD$${NBSP}16,728`, month: 'febrero' }))
+    expect(headlineTitle(pace())).toBe(`Llevas RD$${NBSP}16,728 en febrero`) // spanish-ui
   })
-  it('says a finished month against the whole usual month', () => {
-    // RD$ 16,728 against the usual RD$ 19,439 for the whole month: below.
-    expect(headlineTitle(pace({ finished: true }))).toBe('Gastaste menos de lo usual.') // spanish-ui
+  it('says what a finished month spent', () => {
+    expect(headlineTitle(pace({ finished: true }))).toBe(`Gastaste RD$${NBSP}16,728 en febrero`) // spanish-ui
   })
   it('names the first month (nothing to average) and one not started', () => {
     expect(headlineTitle(pace({ average_months: 0, average_cents: [] }))).toBe(
@@ -51,22 +50,26 @@ describe('headlineTitle', () => {
     const empty = pace({ total_to_date_cents: 0, current_cents: [0] })
     expect(headlineTitle(empty)).toBe(t('home.calm.title.notStarted', { month: FEBRUARY }))
   })
-  it('reads about the same within the noise', () => {
-    expect(headlineTitle(pace({ current_cents: [1_400_000] }))).toBe(t('home.calm.title.same'))
-  })
-  it('compares with the usual to the same day, not with last month', () => {
-    // Last month ran far higher; the average decides.
-    const higher = pace({ previous_same_day_cents: 9_000_000, current_cents: [1_000_000] })
-    expect(headlineTitle(higher)).toBe(t('home.calm.title.below'))
-  })
 })
 
 describe('headlineSub', () => {
-  it('says by how much against the average on that day, mainly because of what', () => {
+  it('says what is usual by today and by how much the month is off it, mainly because of what', () => {
     const parts = headlineSub(pace())
-    expect(parts[0]).toEqual({ text: `RD$${NBSP}2,843`, strong: true })
     expect(text(parts)).toBe(
-      `RD$${NBSP}2,843 más que tu promedio al día 20, sobre todo por Made-up food.`, // spanish-ui
+      `Lo usual al día 20: RD$${NBSP}13,885 · vas RD$${NBSP}2,843 por encima, sobre todo por Made-up food.`, // spanish-ui
+    )
+    expect(parts.find((part) => part.strong)).toEqual({ text: `RD$${NBSP}2,843`, strong: true })
+  })
+  it('compares with the usual to the same day, not with last month', () => {
+    // Last month ran far higher; the average decides.
+    const lower = pace({ previous_same_day_cents: 9_000_000, current_cents: [1_000_000], categories: [] })
+    expect(text(headlineSub(lower))).toBe(
+      `Lo usual al día 20: RD$${NBSP}13,885 · vas RD$${NBSP}3,885 por debajo.`, // spanish-ui
+    )
+  })
+  it('reads about the same within the noise', () => {
+    expect(text(headlineSub(pace({ current_cents: [1_400_000], categories: [] })))).toBe(
+      `Lo usual al día 20: RD$${NBSP}13,885 · vas casi igual que siempre.`, // spanish-ui
     )
   })
   it('flags the first days as early', () => {
@@ -74,8 +77,8 @@ describe('headlineSub', () => {
     expect(text(headlineSub(early))).toContain(t('home.calm.sub.early'))
   })
   it('speaks of the whole month once it is over', () => {
-    expect(text(headlineSub(pace({ finished: true })))).toContain(
-      t('home.calm.sub.belowWhole', { amount: `RD$${NBSP}2,711` }),
+    expect(text(headlineSub(pace({ finished: true, categories: [] })))).toBe(
+      `Un mes usual: RD$${NBSP}19,439 · gastaste RD$${NBSP}2,711 menos.`, // spanish-ui
     )
   })
   it('without history says what there is; not started says what is usual by now', () => {
@@ -86,11 +89,11 @@ describe('headlineSub', () => {
 })
 
 describe('oneOffLine', () => {
-  it('names a single one-off, counts several, and is absent without any', () => {
+  it('says the spent figure holds the one-offs: names a single one, counts several, absent without any', () => {
     const one = pace({
       one_offs: [{ fingerprint: 'a', day: '2026-02-03', merchant: 'Made-up trip', amount_cents: 2_200_000 }],
     })
-    expect(text(oneOffLine(one)!)).toBe(`Sin contar 1 gasto único: RD$${NBSP}22,000 en Made-up trip.`) // spanish-ui
+    expect(text(oneOffLine(one)!)).toBe(`Incluye RD$${NBSP}22,000 de un gasto único en Made-up trip.`) // spanish-ui
     const two = pace({
       one_offs: [
         { fingerprint: 'a', day: '2026-02-03', merchant: 'A', amount_cents: 100_000 },
@@ -99,6 +102,28 @@ describe('oneOffLine', () => {
     })
     expect(text(oneOffLine(two)!)).toBe(t('home.calm.oneOffs', { count: 2, amount: `RD$${NBSP}2,000` }))
     expect(oneOffLine(pace())).toBeNull()
+  })
+})
+
+describe('projectionLine', () => {
+  it('what is spent plus what is usual from today to the end, rounded to RD$ 100', () => {
+    // RD$ 16,728 + (19,439 − 13,885) = RD$ 22,282 → ~RD$ 22,300.
+    expect(projectionLine(pace())).toBe(
+      `A este paso cierras en ~RD$${NBSP}22,300 · un mes usual: RD$${NBSP}19,439`, // spanish-ui
+    )
+  })
+  it('never takes away when what is usual dips after today (refunds)', () => {
+    const dipping = pace({
+      average_cents: [...Array.from({ length: 20 }, () => 2_000_000), ...Array.from({ length: 8 }, () => 1_500_000)],
+    })
+    expect(projectionLine(dipping)).toContain(`~RD$${NBSP}16,700`)
+  })
+  it('holds a month not started too: what is usual is the estimate', () => {
+    expect(projectionLine(pace({ total_to_date_cents: 0, current_cents: [0] }))).toContain(`~RD$${NBSP}5,600`)
+  })
+  it('is absent once the month is over or with nothing to average', () => {
+    expect(projectionLine(pace({ finished: true }))).toBeNull()
+    expect(projectionLine(pace({ average_months: 0, average_cents: [] }))).toBeNull()
   })
 })
 

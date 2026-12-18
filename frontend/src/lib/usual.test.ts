@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Pace } from './homeQueries'
-import { AXIS_ROOM, pathOf, usualChart, usualDriver, usualToDate, usualVerdict } from './usual'
+import { AXIS_ROOM, chartLabels, LABEL_LINE, pathOf, type Point, usualChart, usualDriver, usualToDate, usualVerdict } from './usual'
 
 // A made-up month of 30 days, in progress on the 10th.
 function pace(patch: Partial<Pace> = {}): Pace {
@@ -124,5 +124,58 @@ describe('usualChart', () => {
   it('writes SVG paths', () => {
     expect(pathOf([{ x: 1, y: 2 }, { x: 3.04, y: 4 }])).toBe('M1.0,2.0 L3.0,4.0')
     expect(pathOf([{ x: 1, y: 2 }], true)).toBe('M1.0,2.0Z')
+  })
+})
+
+describe('chartLabels', () => {
+  const end = (month: Point, usual: Point) => ({ end: { month, usual }, usual: [{ x: 0, y: 100 }, { x: 300, y: 10 }], zero: 140 })
+  it('writes the higher value above and to the left of its dot, the lower one under and to the right', () => {
+    const labels = chartLabels(end({ x: 130, y: 80 }, { x: 130, y: 40 }), 300, false)
+    expect(labels.month).toEqual({ x: 138, y: 93, anchor: 'start' })
+    expect(labels.usual).toEqual({ x: 122, y: 29, anchor: 'end' })
+  })
+  it('the higher value goes right when the month has just begun', () => {
+    expect(chartLabels(end({ x: 20, y: 80 }, { x: 20, y: 40 }), 300, false).usual.anchor).toBe('start')
+  })
+  it('puts the month above its line when it runs over what is usual, never past the top', () => {
+    const labels = chartLabels(end({ x: 100, y: 12 }, { x: 100, y: 60 }), 300, false)
+    expect(labels.month.y).toBe(7)
+    expect(labels.usual.y).toBe(73)
+  })
+  it('turns them to the left near the end of the month', () => {
+    const labels = chartLabels(end({ x: 280, y: 80 }, { x: 280, y: 40 }), 300, false)
+    expect(labels.month.anchor).toBe('end')
+    expect(labels.month.x).toBe(272)
+  })
+  it('keeps two close values apart, in their order', () => {
+    const labels = chartLabels(end({ x: 100, y: 62 }, { x: 100, y: 58 }), 300, false)
+    expect(labels.month.y - labels.usual.y).toBeGreaterThanOrEqual(LABEL_LINE)
+  })
+  it('names the usual whole month at the end of the dashed line, unless today\'s values sit there', () => {
+    expect(chartLabels(end({ x: 40, y: 80 }, { x: 40, y: 40 }), 300, false).whole).toEqual({
+      x: 300,
+      y: 10 + LABEL_LINE,
+      anchor: 'end',
+    })
+    expect(chartLabels(end({ x: 250, y: 25 }, { x: 250, y: 30 }), 300, false).whole).toBeNull()
+  })
+  it('has no whole-month label once the month is over: the usual dot already is the whole month', () => {
+    expect(chartLabels(end({ x: 300, y: 80 }, { x: 300, y: 10 }), 300, true).whole).toBeNull()
+  })
+})
+
+describe('chartLabels at the edges', () => {
+  const at = (month: Point, usual: Point) => ({
+    end: { month, usual },
+    usual: [{ x: 0, y: 100 }, { x: 300, y: 10 }],
+    zero: 140,
+  })
+  it('never writes the lower value under the zero line (where «HOY» and the days are)', () => {
+    const labels = chartLabels(at({ x: 40, y: 138 }, { x: 40, y: 130 }), 300, false)
+    expect(labels.month.y).toBeLessThanOrEqual(140 - LABEL_LINE / 2)
+    expect(labels.month.y - labels.usual.y).toBeGreaterThanOrEqual(LABEL_LINE)
+  })
+  it('on the last day of a month in progress the usual dot already is the whole month: no second label', () => {
+    expect(chartLabels(at({ x: 300, y: 60 }, { x: 300, y: 10 }), 300, false).whole).toBeNull()
   })
 })
