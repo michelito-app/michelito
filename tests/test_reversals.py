@@ -105,6 +105,11 @@ class TestPairReversals:
         back = mv("2026-01-12", DEV, "-900")
         assert pair([fixed, back]) == {back.fingerprint: cat.HOUSING}
 
+    def test_pairs_give_the_debit_itself(self) -> None:
+        sent = mv("2026-01-10", "LBTR 1 A", "900", cat.OWN_TRANSFER)
+        back = mv("2026-01-12", DEV, "-900")
+        assert reversals.reversal_pairs([sent, back], ACCOUNTS) == {back.fingerprint: sent}
+
 
 class TestLoadAll:
     ROWS = [
@@ -124,6 +129,17 @@ class TestLoadAll:
         assert (sent.category, back.category) == (cat.OWN_TRANSFER, cat.OWN_TRANSFER)
         assert back.original_category == cat.OWN_TRANSFER
         assert sent.amount + back.amount == 0
+
+    def test_a_paired_reversal_knows_its_debit(self, conn) -> None:
+        _add_bank_rows(conn, self.ROWS)
+        found = {m.description: m for m in spending.load_all(conn)}
+        sent, back = found[self.ROWS[0][1]], found[DEV]
+        assert back.reversal_of == sent.fingerprint
+        assert sent.reversal_of == ""
+
+    def test_an_unpaired_reversal_has_no_debit(self, conn) -> None:
+        _add_bank_rows(conn, [("2026-01-12", DEV, "credit", "90000")])
+        assert _bank_rows(conn)[DEV].reversal_of == ""
 
     def test_reversal_of_a_third_party_transfer_is_not_income(self, conn) -> None:
         _add_bank_rows(conn, self.ROWS)

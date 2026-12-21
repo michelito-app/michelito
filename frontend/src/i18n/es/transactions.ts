@@ -157,6 +157,16 @@ export const transactions = {
   'transactions.badge.corrected': 'Corregida',
   'transactions.badge.provisional': 'Por confirmar',
   'transactions.badge.reversed': 'Reversado',
+  'transactions.badge.returned': 'Devuelto',
+  'transactions.badge.returnOf': 'Devolución',
+  'transactions.bankReversal.returnedTitle': 'Te lo devolvieron',
+  'transactions.bankReversal.returnedBody':
+    'El banco devolvió {amount} el {day}. Los dos movimientos se compensan entre sí.',
+  'transactions.bankReversal.seeReturn': 'Ver la devolución',
+  'transactions.bankReversal.returnOfTitle': 'Devolución',
+  'transactions.bankReversal.returnOfBody':
+    'Devuelve «{merchant}» del {day}. Los dos movimientos se compensan entre sí.',
+  'transactions.bankReversal.seeOriginal': 'Ver el movimiento devuelto',
   'transactions.provisional.title': 'Por confirmar.',
   'transactions.provisional.detail':
     'Viene de la alerta del banco y ya cuenta en tus totales. Cuando llegue el estado se confirma y conserva lo que cambies aquí.',

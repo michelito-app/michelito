@@ -148,7 +148,8 @@ READ_TOOLS: tuple[ReadTool, ...] = (
         "null; count and the totals are always of every matching row, so never add up pages. "
         "searched says which months were looked in, also when nothing matched. To add up what a"
         " card billed use get_account_billing instead. Use each row's fingerprint to name it in"
-        " other tools.",
+        ' other tools. bank_reversal pairs a bank debit with the "DEV ..." credit that gave it '
+        "back (both rows name the other half; together they add up to zero).",
         "/api/transactions",
         {
             "month": MONTH,

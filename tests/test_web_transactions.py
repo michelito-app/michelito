@@ -283,3 +283,32 @@ def test_errors_that_can_reach_the_ui_come_from_the_catalog() -> None:
     with pytest.raises(LookupError) as empty:
         summary.build_summary([], [], {}, "2026-02")
     assert str(empty.value) == t("web.month_without_movements", month="2026-02")
+
+
+def test_a_paired_bank_reversal_and_its_debit_point_at_each_other():
+    sent = movement("2026-10-31", "600", cat.CARD_PAYMENT, "LBTR A", fp="sent")
+    back = replace(
+        movement("2026-11-02", "-600", cat.CARD_PAYMENT, "DEV LBTR", fp="back"),
+        reversal_of="sent",
+    )
+    other = movement("2026-11-03", "50", fp="other")
+    moves = [sent, back, other]
+    november = transactions.list_transactions(moves, ACCOUNTS, {}, Filters("2026-11"))
+    by_fp = {v.fingerprint: v for v in november}
+    assert by_fp["other"].bank_reversal is None
+    returned = by_fp["back"].bank_reversal
+    assert returned is not None
+    assert (returned.role, returned.fingerprint, returned.day) == (
+        "return_of",
+        "sent",
+        date(2026, 10, 31),
+    )
+    assert (returned.merchant, returned.account_label, returned.amount) == (
+        "LBTR A",
+        "Card A",
+        Decimal(600),
+    )
+    october = transactions.list_transactions(moves, ACCOUNTS, {}, Filters("2026-10"))
+    debit = october[0].bank_reversal
+    assert debit is not None
+    assert (debit.role, debit.fingerprint, debit.amount) == ("returned", "back", Decimal(-600))

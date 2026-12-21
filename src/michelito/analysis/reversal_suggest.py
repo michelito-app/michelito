@@ -9,6 +9,10 @@ equal one is the duplicate check's, `review`). On the same day, a provisional is
 its alert arrived after (a higher alert id), so two alerts never ask about each other. Several
 later ones: the closest in time wins, then the first loaded.
 
+A merchant charged often (`FREQUENT` charges or more in the `FREQUENT_DAYS` before, a ride app
+say) charges several different amounts the same day as a matter of course: it is asked only when
+the later amount is almost the same (`ALMOST_EQUAL`), the way a corrected charge looks.
+
 Only charges: an income, an own transfer or a voucher's movement (`skip`) never asks nor answers,
 a "reversal" of those is a different thing.
 
@@ -26,6 +30,9 @@ from michelito.analysis import live_near, live_store
 from michelito.analysis.spending import Movement
 
 DAYS_AFTER = 2  # the later charge comes at most this many days after (48 h)
+FREQUENT = 5  # charges of the merchant in the days before that make it "charged often"
+FREQUENT_DAYS = 30
+ALMOST_EQUAL = Decimal("0.05")  # at most this share of the larger amount apart
 
 
 @dataclass(frozen=True)
@@ -68,6 +75,31 @@ def _later(first: Movement, other: Movement) -> bool:
     )
 
 
+def _often(first: Movement, movements: Sequence[Movement], skip: Collection[str]) -> bool:
+    """The merchant charged at least `FREQUENT` times, in `first`'s currency and on any card, in
+    the `FREQUENT_DAYS` before `first` (a voucher's movements in `skip` are not charges)."""
+    count = 0
+    for move in movements:
+        offset = (first.day - move.day).days
+        if (
+            0 < offset <= FREQUENT_DAYS
+            and move.kind == "expense"
+            and move.currency == first.currency
+            and move.fingerprint not in skip
+            and _signed(move) > 0
+            and live_near.similar(first.description, move.description)
+        ):
+            count += 1
+            if count >= FREQUENT:
+                return True
+    return False
+
+
+def _almost_equal(first: Movement, other: Movement) -> bool:
+    amount, other_amount = abs(_signed(first)), abs(_signed(other))
+    return abs(amount - other_amount) <= ALMOST_EQUAL * max(amount, other_amount)
+
+
 def find(
     provisionals: Iterable[Movement],
     movements: Sequence[Movement],
@@ -86,6 +118,8 @@ def find(
         ):
             continue
         later = [m for m in movements if m.fingerprint not in skip and _later(first, m)]
+        if later and _often(first, movements, skip):
+            later = [m for m in later if _almost_equal(first, m)]
         if not later:
             continue
         best = min(later, key=lambda m: (m.day - first.day).days)

@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { FOCUS } from '@/components/summary/styles'
 import { t } from '@/i18n'
 import { CategoryOptions } from './Filters'
+import { BankReversalSection } from './BankReversalSection'
 import { NearAlertSection } from './NearAlertSection'
 import { ProvisionalNote } from './ProvisionalNote'
 import { NewCategoryDialog } from '@/components/categories/NewCategoryDialog'
@@ -132,6 +133,7 @@ export function TransactionDetail({
       </div>
 
       <NearAlertSection tx={tx} onLinked={onClose} onDecided={onSaved} />
+      <BankReversalSection tx={tx} />
       <SalaryCard tx={tx} />
       <ReceiptBox tx={tx} />
 

@@ -396,9 +396,25 @@ export interface Tx {
   // (`reversed=true`) but never counted. "confirmed" once a statement covered its window without
   // the charge; absent or null for every other row.
   reversal?: Reversal | null
+  // A bank debit given back by a "DEV ..." credit, or that credit: the other half of the pair
+  // (the two cancel out); null or absent for every other row.
+  bank_reversal?: BankReversal | null
   // Set by the list, never by the server: an own transfer's out leg shown as the one row of its
   // pair, named "from → to" (`foldOwnPairs`).
   own_pair?: string
+}
+
+/** The other half of a paired bank reversal (`Tx.bank_reversal`): on the debit, the credit that
+ * gave it back (`returned`); on that credit, the debit it gives back (`return_of`).
+ * `amount_cents` is as on the statement (the credit is negative). */
+export interface BankReversal {
+  role: 'returned' | 'return_of'
+  fingerprint: string
+  day: string
+  merchant: string
+  account_label: string
+  amount_cents: number
+  currency: string
 }
 
 /** A reversed provisional's state (`Tx.reversal`). */

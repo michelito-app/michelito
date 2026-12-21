@@ -591,3 +591,29 @@ def test_summary_third_party_is_out_of_spending_but_lowers_net(db_path: Path) ->
         params={"month": "2026-01", "category": categories.THIRD_PARTY},
     ).json()["items"]
     assert [t["description"] for t in sent] == ["MB a 0000000001 PERSONA INVENTADA"]
+
+
+def test_a_bank_reversal_and_its_debit_show_each_other(client: TestClient, db_path: Path) -> None:
+    sent_text = "LBTR/IB/ VIA LBTR 0088001234567 PERSONA INVENTADA BANCO X"
+    back_text = "DEV LBTR E765432.ADEV9876CAS"
+    with closing(db.connect(db_path)) as conn:
+        _add_bank_rows(
+            conn,
+            [
+                ("2026-01-10", sent_text, "debit", "60000"),
+                ("2026-01-10", back_text, "credit", "60000"),
+            ],
+        )
+    items = client.get("/api/transactions", params={"month": "2026-01"}).json()["items"]
+    sent = next(t for t in items if t["description"] == sent_text)
+    back = next(t for t in items if t["description"] == back_text)
+    assert sent["bank_reversal"]["role"] == "returned"
+    assert sent["bank_reversal"]["fingerprint"] == back["fingerprint"]
+    assert sent["bank_reversal"]["amount_cents"] == -60000
+    assert back["bank_reversal"]["role"] == "return_of"
+    assert back["bank_reversal"]["fingerprint"] == sent["fingerprint"]
+    assert back["bank_reversal"]["day"] == "2026-01-10"
+    unrelated = [
+        t for t in items if t["fingerprint"] not in (sent["fingerprint"], back["fingerprint"])
+    ]
+    assert all(t["bank_reversal"] is None for t in unrelated)

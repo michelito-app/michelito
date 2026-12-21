@@ -30,7 +30,7 @@ from michelito.web.installments import Tag
 from michelito.web.loans import Tag as LoanTag
 from michelito.web.receipts import ReceiptView
 from michelito.web.recurring_schemas import GroupKey
-from michelito.web.transactions import NearAlert, TxView
+from michelito.web.transactions import BankReversal, NearAlert, TxView
 
 _RATE_QUANTUM = Decimal("0.0001")
 
@@ -351,6 +351,31 @@ class CandidateOut(LinkedTxOut):
         return cls(**LinkedTxOut.of(v).model_dump(), primary=primary)
 
 
+class BankReversalOut(BaseModel):
+    """The other half of a paired bank reversal: on the debit, the "DEV ..." credit that gave it
+    back (role "returned"); on that credit, the debit it gives back ("return_of")."""
+
+    role: Literal["returned", "return_of"]
+    fingerprint: str
+    day: str
+    merchant: str
+    account_label: str
+    amount_cents: int  # as on the statement; a credit is negative
+    currency: str
+
+    @classmethod
+    def of(cls, v: BankReversal) -> BankReversalOut:
+        return cls(
+            role=v.role,
+            fingerprint=v.fingerprint,
+            day=v.day.isoformat(),
+            merchant=v.merchant,
+            account_label=v.account_label,
+            amount_cents=to_cents(v.amount),
+            currency=v.currency,
+        )
+
+
 def _linked(v: links_view.LinkedTx | None) -> LinkedTxOut | None:
     return None if v is None else LinkedTxOut.of(v)
 
@@ -660,6 +685,8 @@ class TxOut(BaseModel):
     # A reversed provisional: listed but never counted. "pending" until a statement covers its
     # window, "confirmed" after; null on every counted row.
     reversal: Literal["pending", "confirmed"] | None = None
+    # A bank debit given back by a "DEV ..." credit, or that credit: the other half (null: none).
+    bank_reversal: BankReversalOut | None = None
 
     @classmethod
     def of(cls, v: TxView) -> TxOut:
@@ -669,6 +696,7 @@ class TxOut(BaseModel):
             voucher=None if v.voucher is None else VoucherTagOut.of(v.voucher),
             near_alert=None if v.near_alert is None else NearAlertOut.of(v.near_alert),
             reversal=v.reversal,
+            bank_reversal=None if v.bank_reversal is None else BankReversalOut.of(v.bank_reversal),
             receipts=[ReceiptOut.of(r) for r in v.receipts],
             installment=None if v.installment is None else InstallmentTagOut.of(v.installment),
             loan=None if v.loan is None else LoanTagOut.of(v.loan),

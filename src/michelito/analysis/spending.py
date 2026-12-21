@@ -138,6 +138,9 @@ class Movement:
     # A scheduled cash occurrence nobody answered (`cash_box.entry_state`): "pending" (within the
     # first days) or "unconfirmed" (a payment kept as paid); empty otherwise.
     cash_state: str = ""
+    # A bank reversal ("DEV ...") paired with the debit it cancels (`reversals`): that debit's
+    # fingerprint. Empty: not a paired reversal.
+    reversal_of: str = ""
 
     @property
     def ref(self) -> str:
@@ -245,7 +248,7 @@ def load_all(
     infos = accounts.account_infos(conn)
     found = _categorized(conn, movements, infos, holders, known)
     # At the end: a reversal takes the debit's final category (detected or corrected).
-    reversed_ = reversals.pair_reversals(found, infos)
+    reversed_ = reversals.reversal_pairs(found, infos)
     paired = [_awaiting(_with_reversal(m, reversed_.get(m.fingerprint), fixes)) for m in found]
     # What was entered by hand in the cash box, after detecting transfers and reversals: it
     # doesn't come from a statement (see `cash_box`).
@@ -587,18 +590,22 @@ def _with_detected(item: Movement, category: str | None) -> Movement:
 
 
 def _with_reversal(
-    item: Movement, category: str | None, fixes: corrections.Corrections
+    item: Movement, debit: Movement | None, fixes: corrections.Corrections
 ) -> Movement:
-    """A paired reversal takes its debit's final category.
+    """A paired reversal takes its debit's final category and remembers that debit.
 
     Only that transaction's own correction beats it: reversals share a merchant key
     ("DEV LBTR"), so a merchant rule (or one for the previous key) doesn't count.
     """
-    if category is None:
+    if debit is None:
         return item
     own = fixes.transaction_category(item.fingerprint)
     return replace(
-        item, category=own or category, corrected=own is not None, original_category=category
+        item,
+        category=own or debit.ref,
+        corrected=own is not None,
+        original_category=debit.ref,
+        reversal_of=debit.fingerprint,
     )
 
 

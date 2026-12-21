@@ -370,6 +370,10 @@ def _bank_section(currency: str, opening: Decimal, rows: tuple[Transaction, ...]
     )
 
 
+REVERSAL_SENT = "LBTR PAGO TARJETA FICTICIA 0000"
+REVERSAL_BACK = "DEV LBTR E000123.ADEV0123CAS"
+
+
 def _savings_dollars() -> Statement:
     """Made-up savings account with two December currency exchanges (see `_link_pending`):
     one where you gave RD$ first and got too few US$ back, and one where you received RD$ and
@@ -389,6 +393,10 @@ def _savings_dollars() -> Statement:
     dollars = (
         _purchase("2025-12-04", "DEPOSITO CAMBISTA FICTICIO", "400.00", "USD", direction="credit"),
         _purchase("2025-12-11", "ENVIO A PRIMO FICTICIO", "100.00", "USD"),
+        # A card payment sent to an old card number, given back the same day ("DEV ..."): the
+        # two are a pair (`reversals`) and each names the other in its detail.
+        _purchase("2025-12-12", REVERSAL_SENT, "50.00", "USD"),
+        _purchase("2025-12-12", REVERSAL_BACK, "50.00", "USD", direction="credit"),
     )
     return Statement(
         parser="demo",

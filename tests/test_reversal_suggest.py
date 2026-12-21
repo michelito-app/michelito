@@ -98,6 +98,37 @@ def test_the_closest_in_time_wins() -> None:
     assert found["alert-1"].other_fingerprint == "row-1"
 
 
+RIDES = "VIAJES INVENTADOS"
+
+
+def _rides(*days: str) -> list[Movement]:
+    """Earlier charges of a merchant charged often (made-up rides)."""
+    return [_move(f"ride-{i}", day, "150.00", merchant=RIDES) for i, day in enumerate(days)]
+
+
+USUAL_RIDES = _rides("2026-02-05", "2026-02-12", "2026-02-19", "2026-02-24", "2026-03-01")
+
+
+def test_a_merchant_charged_often_is_not_asked_about_another_amount() -> None:
+    # Several rides the same day are several rides, not a reversal and a corrected charge.
+    first = _move("alert-1", "2026-03-03", "54.00", provisional=True, merchant=RIDES)
+    second = _move("alert-2", "2026-03-03", "84.00", provisional=True, merchant=RIDES)
+    assert reversal_suggest.find([first], [*USUAL_RIDES, first, second]) == {}
+
+
+def test_a_merchant_charged_often_is_still_asked_about_an_almost_equal_amount() -> None:
+    first = _move("alert-1", "2026-03-03", "1000.00", provisional=True, merchant=RIDES)
+    second = _move("alert-2", "2026-03-03", "1040.00", provisional=True, merchant=RIDES)
+    assert set(reversal_suggest.find([first], [*USUAL_RIDES, first, second])) == {"alert-1"}
+
+
+def test_only_the_last_thirty_days_make_a_merchant_charged_often() -> None:
+    old = _rides("2026-01-05", "2026-01-12", "2026-01-19", "2026-01-24", "2026-01-30")
+    first = _move("alert-1", "2026-03-03", "54.00", provisional=True, merchant=RIDES)
+    second = _move("alert-2", "2026-03-03", "84.00", provisional=True, merchant=RIDES)
+    assert set(reversal_suggest.find([first], [*old, first, second])) == {"alert-1"}
+
+
 def test_two_alerts_the_same_day_suggest_only_on_the_first() -> None:
     second = _move("alert-2", "2026-03-03", "1520.00", provisional=True)
     assert set(reversal_suggest.find([FIRST, second], [FIRST, second])) == {"alert-1"}
@@ -277,3 +308,13 @@ def test_the_dossier_hides_a_kept_provisional(client: TestClient, path: Path) ->
     )
     assert response.status_code == 200, response.text
     assert _dossier_reversals(path) == []
+
+
+def test_charges_in_another_currency_or_of_a_voucher_do_not_make_it_charged_often() -> None:
+    first = _move("alert-1", "2026-03-03", "54.00", provisional=True, merchant=RIDES)
+    second = _move("alert-2", "2026-03-03", "84.00", provisional=True, merchant=RIDES)
+    in_usd = [replace(m, currency="USD") for m in USUAL_RIDES]
+    assert set(reversal_suggest.find([first], [*in_usd, first, second])) == {"alert-1"}
+    vouchers = {m.fingerprint for m in USUAL_RIDES}
+    found = reversal_suggest.find([first], [*USUAL_RIDES, first, second], vouchers)
+    assert set(found) == {"alert-1"}

@@ -6,6 +6,7 @@ import type { Tx } from '@/lib/api'
 import { shortAccountLabel, splitLabel } from '@/lib/accounts'
 import { displayName } from '@/lib/displayName'
 import { installmentTag } from '@/lib/installments'
+import { bankReversalBadge } from '@/lib/bankReversal'
 import { type LinkBadge, linkBadges } from '@/lib/links'
 import { loanTag } from '@/lib/loans'
 import { shortDay } from '@/lib/months'
@@ -221,6 +222,7 @@ function Badges({ tx }: { tx: Tx }) {
   const links = linkBadges(tx).filter((badge) => badge.tone !== 'suggested')
   // A link (reimbursement, exchange) says more than the kind: the kind is left out.
   const kind = links.length && tx.link !== 'shared' ? null : kindBadge(tx)
+  const returned = bankReversalBadge(tx)
   return (
     <>
       {tx.reversal ? (
@@ -245,6 +247,11 @@ function Badges({ tx }: { tx: Tx }) {
         <span className="hidden min-w-0 @xl:flex">
           <Pill tone="neutral">{kind}</Pill>
         </span>
+      )}
+      {returned && (
+        <Pill tone="neutral" testId="bank-reversal-badge">
+          {returned}
+        </Pill>
       )}
       {tx.one_off && <Pill tone="neutral">{t('transactions.badge.oneOff')}</Pill>}
       {tx.corrected && <Pill tone="neutral">{t('transactions.badge.corrected')}</Pill>}

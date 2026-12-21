@@ -49,6 +49,20 @@ class NearAlert:
 
 
 @dataclass(frozen=True)
+class BankReversal:
+    """The other half of a paired bank reversal (`reversals`): on the debit, the "DEV ..." credit
+    that gave it back (role "returned"); on that credit, the debit it gives back ("return_of")."""
+
+    role: Literal["returned", "return_of"]
+    fingerprint: str
+    day: date
+    merchant: str
+    account_label: str
+    amount: Decimal  # as on the statement (a credit is negative)
+    currency: str
+
+
+@dataclass(frozen=True)
 class TxView:
     fingerprint: str
     day: date
@@ -85,6 +99,7 @@ class TxView:
     # A reversed provisional (`live_store.reversal_states`): listed, never counted. "pending"
     # until a statement covers its window, "confirmed" after. None: a counted row.
     reversal: ReversalState | None = None
+    bank_reversal: BankReversal | None = None  # the other half of a paired bank reversal
 
     @property
     def suggested_one_off(self) -> bool:
@@ -143,6 +158,7 @@ def list_transactions(
     reasons = suggested or {}
     also = names or {}
     labels = {info.key: info.label for info in accounts}
+    halves = _reversal_halves(movements, labels)
     cards = {info.key for info in accounts if info.kind == CARD_KIND}
     needle = _fold(filters.q or "").strip()
     # An old link may carry the former name of a renamed category.
@@ -192,9 +208,38 @@ def list_transactions(
             cash_state=m.cash_state,
             awaiting_statement=m.awaiting_statement,
             brand=categories.brand_word(m.merchant) if m.account in cards else None,
+            bank_reversal=halves.get(m.fingerprint),
         )
         for m in selected
     ]
+
+
+def _reversal_halves(
+    movements: Sequence[Movement], labels: Mapping[str, str]
+) -> dict[str, BankReversal]:
+    """Each half of every paired bank reversal -> the other half (from the whole flow, so a pair
+    across two months shows on both)."""
+    by_fp = {m.fingerprint: m for m in movements}
+
+    def half(role: Literal["returned", "return_of"], m: Movement) -> BankReversal:
+        return BankReversal(
+            role=role,
+            fingerprint=m.fingerprint,
+            day=m.day,
+            merchant=m.merchant,
+            account_label=account_label(labels, m.account),
+            amount=m.amount,
+            currency=m.currency,
+        )
+
+    found: dict[str, BankReversal] = {}
+    for credit in movements:
+        debit = by_fp.get(credit.reversal_of) if credit.reversal_of else None
+        if debit is None:
+            continue
+        found[credit.fingerprint] = half("return_of", debit)
+        found[debit.fingerprint] = half("returned", credit)
+    return found
 
 
 def reversed_views(
