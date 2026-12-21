@@ -10,6 +10,7 @@
     michelito forwarding-check                              (late statements, daily)
     michelito notify-digest                                 (each account's notifications, daily)
     michelito check-accounts                                (after a deploy: open every database)
+    michelito rates-refresh                                 (the BCRD dollar rates, every account)
     michelito pdf-worker --socket PATH                      (the `pdfworker` container)
     michelito seed-test-account --email E --stage STAGE     (test accounts only, made-up data)
 
@@ -161,6 +162,12 @@ def add_commands(commands: Any) -> None:
     )
     _hosted_options(accounts)
     accounts.set_defaults(handler=cmd_check_accounts, server=True)
+
+    refresh = commands.add_parser(
+        "rates-refresh", help="store the Central Bank's dollar rates in every account"
+    )
+    _hosted_options(refresh)
+    refresh.set_defaults(handler=cmd_rates_refresh, server=True)
 
     late = commands.add_parser(
         "forwarding-check", help="email people whose forwarded statements are late"
@@ -580,6 +587,43 @@ def cmd_check_accounts(args: argparse.Namespace, paths: config.Paths) -> int:
             f"({done.opened} opened at schema {db.SCHEMA_VERSION})"
         )
     print(f"Opened {done.opened} account database(s) at schema {db.SCHEMA_VERSION}.")
+    return 0
+
+
+# rates-refresh
+
+
+def cmd_rates_refresh(args: argparse.Namespace, paths: config.Paths) -> int:
+    """0: every account has the rates; 1: the download failed or an account did not open;
+    2: it could not run."""
+    from michelito.analysis import bcrd
+    from michelito.cli_insights import month_name
+    from michelito.hosted.keys import MasterKeyError
+    from michelito.hosted.rate_refresh import store_everywhere
+    from michelito.hosted.store import FILENAME, Store
+
+    directory = _hosted_dir(args, paths)
+    if directory is None:
+        return 2
+    if not (directory / FILENAME).is_file():
+        print("No accounts yet: no rates to store.")
+        return 0
+    try:
+        master = _master(args, directory)
+    except MasterKeyError as error:
+        return _error(str(error), 2)
+    try:
+        values = bcrd.parse_monthly_averages(bcrd.fetch())
+    except (OSError, ValueError) as exc:
+        return _error(f"could not download the Central Bank's dollar rates ({exc})")
+    done = store_everywhere(Store(directory / FILENAME), master, directory, values)
+    for failure in done.failures:
+        print(f"- account {failure.account_id}: {failure.error}", file=sys.stderr)
+    if done.failures:
+        return _error(f"{len(done.failures)} account database(s) could not be opened")
+    print(
+        f"Dollar rates up to {month_name(max(values))} stored in {done.opened} account database(s)."
+    )
     return 0
 
 

@@ -67,3 +67,17 @@ def test_to_dop():
     assert rates.to_dop(Decimal(5), "USD", None) is None
     assert rates.to_dop(Decimal(5), "DOP", None) == Decimal(5)
     assert rates.to_dop(Decimal(5), "DOP", rate) == Decimal(5)
+
+
+def test_the_same_central_bank_rates_again_change_nothing(conn):
+    values = {"2026-08": Decimal("63.10"), "2026-09": Decimal("63.40")}
+    assert rates.store_bcrd(conn, values) == 2
+    conn.commit()
+    stamps = conn.execute("SELECT month, updated_at FROM exchange_rates").fetchall()
+    changes = conn.total_changes
+
+    # Every day's refresh brings the whole series: only a month that changed is written.
+    assert rates.store_bcrd(conn, {**values, "2026-10": Decimal("63.70")}) == 1
+    assert conn.total_changes == changes + 1
+    assert set(stamps) <= set(conn.execute("SELECT month, updated_at FROM exchange_rates"))
+    assert rates.store_bcrd(conn, {"2026-09": Decimal("63.45")}) == 1

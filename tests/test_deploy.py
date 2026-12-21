@@ -79,6 +79,9 @@ compose)
 			if [[ $5 == michelito && $6 == check-accounts ]]; then
 				exit "${FAKE_ACCOUNTS_STATUS:-0}"
 			fi
+			if [[ $5 == michelito && $6 == rates-refresh ]]; then
+				exit "${FAKE_RATES_STATUS:-0}"
+			fi
 			exit 1
 		fi
 		code="${*: -1}"
@@ -532,3 +535,25 @@ def test_an_account_check_that_cannot_run_fails_the_deploy(server: Path) -> None
     assert result.returncode == 1
     assert "status 4" in result.stdout
     assert running(server) == A
+
+
+def test_with_the_profile_every_account_gets_the_latest_dollar_rates(server: Path) -> None:
+    _enable_hosted(server)
+    result = run(server, A)
+    assert result.returncode == 0, result.stderr
+    assert "exec -T hosted michelito rates-refresh" in calls(server)
+    assert "dollar rates refreshed in every account" in result.stdout
+
+
+@pytest.mark.parametrize("status", ["1", "2", "124"])
+def test_dollar_rates_that_do_not_refresh_never_fail_the_deploy(server: Path, status: str) -> None:
+    _enable_hosted(server)
+    result = run(server, A, FAKE_RATES_STATUS=status)
+    assert result.returncode == 0, result.stderr
+    assert running(server) == A
+
+
+def test_without_the_profile_no_dollar_rates_are_refreshed(server: Path) -> None:
+    result = run(server, A)
+    assert result.returncode == 0, result.stderr
+    assert "rates-refresh" not in calls(server)

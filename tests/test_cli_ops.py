@@ -408,3 +408,101 @@ def test_notify_digest_takes_another_daily_mail_limit(env, capsys, monkeypatch) 
     assert cli.main(["notify-digest", *data]) == 0
     assert cli.main(["notify-digest", *data, "--daily-mail-limit", "10000"]) == 0
     assert limits == [100, 10_000]  # the end-to-end server's codes would use up Resend's 100
+
+
+# rates-refresh
+
+BCRD_ANSWER = (
+    b'{"result": {"items": ['
+    b'{"date": "2030-01-01T00:00:00", "sellingValueFormatted": "62.4321"},'
+    b'{"date": "2026-10-01T00:00:00", "sellingValueFormatted": "61.2123"}]}}'
+)
+
+
+def _account_rates(env: dict[str, Path]) -> dict[str, tuple[str, str]]:
+    from contextlib import closing
+
+    from michelito.hosted import auth, keys
+    from michelito.hosted.store import FILENAME, Store
+
+    master = keys.load_master(env["master"], env["hosted"])
+    (item,) = Store(env["hosted"] / FILENAME).data_keys()
+    data_key = keys.unwrap(master, item.wrapped, item.account_id, item.folder)
+    path = env["hosted"] / auth.USERS / item.folder / auth.DATABASE
+    with closing(db.connect(path, data_key)) as conn:
+        rows = conn.execute("SELECT month, dop_per_usd, source FROM exchange_rates").fetchall()
+    return {r["month"]: (r["dop_per_usd"], r["source"]) for r in rows}
+
+
+def test_rates_refresh_stores_the_central_bank_rates_in_every_account(
+    env, capsys, monkeypatch: pytest.MonkeyPatch
+) -> None:  # noqa: ANN001
+    from michelito.analysis import bcrd
+
+    data = ["--data", str(env["hosted"])]
+    monkeypatch.setattr(bcrd, "fetch", lambda: BCRD_ANSWER)
+    assert cli.main(["rates-refresh", *data]) == 0
+    assert "No accounts yet" in capsys.readouterr().out
+    _import(env, capsys)
+    assert "2030-01" not in _account_rates(env)  # a month the import did not bring
+
+    assert cli.main(["rates-refresh", *data]) == 0
+
+    output = capsys.readouterr()
+    assert "Dollar rates up to January 2030 stored in 1 account database(s)." in output.out
+    assert _account_rates(env)["2030-01"] == ("62.4321", "bcrd")
+    for value in _secrets(env):
+        assert value not in output.out + output.err
+
+
+def test_rates_refresh_keeps_a_rate_set_by_hand(
+    env, capsys, monkeypatch: pytest.MonkeyPatch
+) -> None:  # noqa: ANN001
+    from michelito.analysis import bcrd
+
+    assert cli.main(["rates", "--set", "2026-10", "70"]) == 0
+    _import(env, capsys)
+    monkeypatch.setattr(bcrd, "fetch", lambda: BCRD_ANSWER)
+
+    assert cli.main(["rates-refresh", "--data", str(env["hosted"])]) == 0
+
+    assert _account_rates(env)["2026-10"] == ("70.0000", "manual")
+
+
+@pytest.mark.parametrize("answer", [OSError("no network"), b'{"result": {"items": []}}'])
+def test_rates_refresh_reports_when_the_central_bank_does_not_answer(
+    answer: object, env, capsys, monkeypatch: pytest.MonkeyPatch
+) -> None:  # noqa: ANN001
+    from michelito.analysis import bcrd
+
+    _import(env, capsys)
+    before = _account_rates(env)
+
+    def fetch() -> bytes:
+        if isinstance(answer, Exception):
+            raise answer
+        return answer  # type: ignore[return-value]
+
+    monkeypatch.setattr(bcrd, "fetch", fetch)
+
+    assert cli.main(["rates-refresh", "--data", str(env["hosted"])]) == 1
+
+    assert "could not download the Central Bank's dollar rates" in capsys.readouterr().err
+    assert _account_rates(env) == before
+
+
+def test_rates_refresh_names_the_account_that_does_not_open(
+    env, capsys, monkeypatch: pytest.MonkeyPatch
+) -> None:  # noqa: ANN001
+    from michelito.analysis import bcrd
+
+    _import(env, capsys)
+    monkeypatch.setattr(bcrd, "fetch", lambda: BCRD_ANSWER)
+    monkeypatch.setattr(db, "SCHEMA_VERSION", db.SCHEMA_VERSION - 1)
+
+    assert cli.main(["rates-refresh", "--data", str(env["hosted"])]) == 1
+
+    output = capsys.readouterr()
+    assert "- account 1: NewerSchemaError" in output.err
+    for value in _secrets(env):
+        assert value not in output.out + output.err

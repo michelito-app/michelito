@@ -667,6 +667,7 @@ how many mailboxes were read and error class names.
 0 9 * * *  deploy cd /opt/michelito && docker compose exec -T hosted michelito ops-check >/dev/null 2>>/opt/michelito/ops.log
 0 13 * * * deploy cd /opt/michelito && docker compose exec -T hosted michelito forwarding-check >/dev/null 2>>/opt/michelito/ops.log
 30 11 * * * deploy cd /opt/michelito && docker compose exec -T hosted michelito notify-digest >/dev/null 2>>/opt/michelito/ops.log
+0 12 * * *  deploy cd /opt/michelito && docker compose exec -T hosted michelito rates-refresh >/dev/null 2>>/opt/michelito/ops.log
 ```
 
 - `backup` (the `backup` service: the only container with the R2 credentials) uploads to R2
@@ -684,6 +685,9 @@ how many mailboxes were read and error class names.
   README, "Hosted deployment"). It needs nothing new in `.env`: the mailer, the public address
   and the master key are the ones the server already has. Its email has an HTML part, so open
   and click tracking must stay off on the sending domain in Resend.
+- `rates-refresh` downloads the Central Bank's monthly dollar averages once and stores them in
+  every account (a rate set by hand stays). `deploy.sh` also runs it after each deploy; when the
+  Central Bank does not answer the rates stay as they were and it tries again the next day.
 - None prints a key, a credential or a figure; `ops.log` only gets error messages.
 
 ### Monitoring

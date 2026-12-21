@@ -349,6 +349,22 @@ check_accounts() {
 }
 check_accounts
 
+# --- Dollar rates ------------------------------------------------------------------------------
+# Each account keeps its own copy of the Central Bank's monthly dollar averages; this brings the
+# latest ones into all of them (the daily cron job does it too, see docs/deployment.md). A failure
+# (the Central Bank not answering) never fails the deploy: the rates stay as they were.
+refresh_rates() {
+	hosted_enabled || return 0
+	local status=0
+	timeout "$ACCOUNTS_WAIT" docker compose exec -T hosted michelito rates-refresh </dev/null ||
+		status=$?
+	case $status in
+	0) log "dollar rates refreshed in every account" ;;
+	*) log "the dollar rates were not refreshed (status $status: 1 the Central Bank did not answer or an account did not open; 2 it could not run, or this version has no rates-refresh); they stay as they were" ;;
+	esac
+}
+refresh_rates
+
 # --- Cleanup -----------------------------------------------------------------------------------
 if ((logged_in)); then
 	docker logout ghcr.io >/dev/null 2>&1 || true

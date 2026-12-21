@@ -512,6 +512,10 @@ Operations commands (in the hosted container they are the only ones that run, wi
 - `michelito check-accounts` (after each deploy, run by `deploy.sh`): opens every account's
   database, which migrates it to the current schema, and names the accounts that did not open
   (number and class of error only). A database newer than the running version is refused.
+- `michelito rates-refresh` (daily, and after each deploy): downloads the Central Bank's
+  monthly dollar averages once and stores them in every account's database, keeping a rate the
+  person set by hand. Each account keeps its own rates, so without it a month after the import
+  would be converted with the last rate on record.
 - `michelito forwarding-check` (daily): emails each person whose forwarded statement is later
   than usual, once per late statement (data-free, see "Email forwarding").
 - `michelito notify-digest` (daily, in the morning): emails each account what is new for it, in

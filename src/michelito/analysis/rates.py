@@ -38,7 +38,8 @@ def set_manual(conn: sqlite3.Connection, month: str, value: Decimal) -> None:
 
 
 def store_bcrd(conn: sqlite3.Connection, values: Mapping[str, Decimal]) -> int:
-    """Stores the BCRD rates without overwriting manual ones; returns how many were stored."""
+    """Stores the BCRD rates without overwriting manual ones; returns how many months were new or
+    changed."""
     saved = 0
     for month, value in values.items():
         saved += _upsert(conn, month, value, "bcrd")
@@ -54,13 +55,16 @@ def to_dop(amount: Decimal, currency: str, rate: Rate | None) -> Decimal | None:
 
 def _upsert(conn: sqlite3.Connection, month: str, value: Decimal, source: str) -> int:
     text = str(value.quantize(_QUANTUM))
-    # A BCRD import does not touch months that were set by hand.
+    # A BCRD import does not touch months that were set by hand, and a month whose rate did not
+    # change is not written again (the hosted refresh brings the whole series every day).
     cursor = conn.execute(
         "INSERT INTO exchange_rates (month, dop_per_usd, source, updated_at) "
         "VALUES (?, ?, ?, ?) ON CONFLICT(month) DO UPDATE SET "
         "dop_per_usd = excluded.dop_per_usd, source = excluded.source, "
         "updated_at = excluded.updated_at "
-        "WHERE excluded.source = 'manual' OR exchange_rates.source = 'bcrd'",
+        "WHERE (excluded.source = 'manual' OR exchange_rates.source = 'bcrd') "
+        "AND (exchange_rates.dop_per_usd IS NOT excluded.dop_per_usd "
+        "OR exchange_rates.source IS NOT excluded.source)",
         (month, text, source, datetime.now(UTC).isoformat(timespec="seconds")),
     )
     return cursor.rowcount
