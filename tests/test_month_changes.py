@@ -34,7 +34,10 @@ def test_previous_matches_the_pace_of_the_summary():
     assert found.current == home.current[-1] == Decimal(630)
     assert found.reference_total == home.previous_same_day == Decimal(350)
     assert found.total == home.total_to_date == Decimal(1330)  # with October's one-off
-    assert lines(found) == [(c.category, c.current, c.previous_same_day) for c in home.categories]
+    # Same lines; the Summary orders them against what is usual, so only the contents match.
+    assert sorted(lines(found)) == sorted(
+        (c.category, c.current, c.previous_same_day) for c in home.categories
+    )
 
 
 def test_another_month_to_the_same_day_without_one_offs():

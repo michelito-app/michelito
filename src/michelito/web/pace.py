@@ -92,7 +92,8 @@ class Pace:
     # The same months' mean whole total without one-offs (each month all its days, whatever the
     # length of `month`); None when there is no month to average.
     average_whole: Decimal | None = None
-    # Every category with spending in either month, the largest change first.
+    # Every category with spending this month, last month or the usual months, the largest change
+    # against what is usual first (against last month when there is no month to average).
     categories: tuple[CategoryPace, ...] = ()
     # Last month is on record from its first days (`_whole`) and has expenses: only then is its
     # total something to measure this month against.
@@ -270,7 +271,7 @@ def _categories(
     usual: Sequence[tuple[Dated, int]],
 ) -> tuple[CategoryPace, ...]:
     """Both months per category, each up to its day, and the mean of the `usual` months (each up
-    to its day); shown with its newest name."""
+    to its day); shown with its newest name, the largest change against what is usual first."""
     names, totals = _by_category((*usual, (then, same_day), (now, counted)))
     lines = []
     for ref, sides in totals.items():
@@ -278,8 +279,14 @@ def _categories(
         mean = sum(averaged, _ZERO) / len(averaged) if averaged else None
         if current or previous or mean:
             lines.append(CategoryPace(names[ref], current, previous, mean))
-    lines.sort(key=lambda line: (-abs(line.current - line.previous_same_day), line.category))
+    lines.sort(key=lambda line: (-abs(line.current - _reference(line)), line.category))
     return tuple(lines)
+
+
+def _reference(line: CategoryPace) -> Decimal:
+    """What a category is compared with: what is usual, or last month when there is no month to
+    average (the first months on record)."""
+    return line.previous_same_day if line.usual_same_day is None else line.usual_same_day
 
 
 @dataclass(frozen=True)

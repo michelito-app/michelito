@@ -1,5 +1,6 @@
-// "Where it goes" on the calm Summary (pure logic): the categories that changed most against
-// last month to the same day, each with a status pill.
+// "Where it goes" on the calm Summary (pure logic): the categories that moved most away from what
+// is usual to the same day (last month while there is no month to average), each with a status
+// pill. The API sends them in that order (src/michelito/web/pace.py).
 import { t } from '@/i18n'
 import { type Delta, spendingDelta } from './delta'
 import type { CategoryPace, Pace } from './homeQueries'
@@ -8,7 +9,7 @@ import { monthName } from './months'
 
 /** How many categories the card lists. */
 export const WHERE_ROWS = 5
-/** A rise of more than this share of last month's amount is large ("over"); smaller, "watch". */
+/** A rise of more than this share of the reference is large ("over"); smaller, "watch". */
 export const LARGE_RISE_SHARE = 0.5
 
 export type WhereTone = 'good' | 'watch' | 'over' | 'neutral'
@@ -16,7 +17,9 @@ export type WhereTone = 'good' | 'watch' | 'over' | 'neutral'
 export interface WhereRow {
   category: string
   current: number
-  previous: number
+  /** What it is compared with: the usual to the same day, or last month without a usual. */
+  reference: number
+  against: 'usual' | 'previous'
   delta: Delta
   tone: WhereTone
   /** The pill's words: "+RD$ 6,050", "−RD$ 5,000" or "about the same". */
@@ -24,20 +27,23 @@ export interface WhereRow {
 }
 
 /** over for a large rise, watch for a moderate one, good for a drop, neutral for about the same. */
-export function whereTone(delta: Delta, previous: number): WhereTone {
+export function whereTone(delta: Delta, reference: number): WhereTone {
   if (delta.direction === 'same') return 'neutral'
   if (delta.direction === 'down') return 'good'
-  return previous <= 0 || delta.cents > previous * LARGE_RISE_SHARE ? 'over' : 'watch'
+  return reference <= 0 || delta.cents > reference * LARGE_RISE_SHARE ? 'over' : 'watch'
 }
 
 function row(line: CategoryPace): WhereRow {
-  const delta = spendingDelta(line.current_cents, line.previous_same_day_cents)
+  const usual = line.usual_same_day_cents
+  const reference = usual ?? line.previous_same_day_cents
+  const delta = spendingDelta(line.current_cents, reference)
   return {
     category: line.category,
     current: line.current_cents,
-    previous: line.previous_same_day_cents,
+    reference,
+    against: usual === null ? 'previous' : 'usual',
     delta,
-    tone: whereTone(delta, line.previous_same_day_cents),
+    tone: whereTone(delta, reference),
     pill:
       delta.direction === 'same'
         ? t('home.calm.where.same')
@@ -50,9 +56,18 @@ export function whereRows(pace: Pick<Pace, 'categories'>, count = WHERE_ROWS): W
   return pace.categories.slice(0, count).map(row)
 }
 
-/** A row's caption: what last month had at this point ("in January you were at RD$ 2,150"). */
-export function whereCaption(previous: number, pace: Pick<Pace, 'finished' | 'previous_month'>): string {
-  const amount = formatDop(previous)
+/** A row's caption: what is usual at this point ("usual by this date: RD$ 2,150"), or what last
+ * month had when there is no month to average ("in January you were at RD$ 2,150"). */
+export function whereCaption(
+  row: Pick<WhereRow, 'reference' | 'against'>,
+  pace: Pick<Pace, 'finished' | 'previous_month'>,
+): string {
+  const amount = formatDop(row.reference)
+  if (row.against === 'usual') {
+    return unbreakableDop(
+      t(pace.finished ? 'home.calm.where.usualWhole' : 'home.calm.where.usualToDate', { amount }),
+    )
+  }
   const month = monthName(pace.previous_month)
   return unbreakableDop(
     pace.finished

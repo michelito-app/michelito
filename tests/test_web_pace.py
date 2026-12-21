@@ -214,15 +214,16 @@ def test_average_follows_the_selection():
 def test_categories_compare_up_to_the_same_day_without_one_offs():
     found = pace.build_pace(HISTORY, CARDS, {}, "2026-10", date(2026, 10, 10))
     lines = [(c.category, c.current, c.previous_same_day) for c in found.categories]
-    # Largest change first; Travel only has one-offs (left out) and the card payment is no
-    # expense; September's Restaurants of the 25th and October's Groceries of the 25th are
-    # after the 10th.
-    assert lines == [
-        (cat.RESTAURANTS, Decimal(500), Decimal(200)),
-        (cat.HEALTH, Decimal(90), Decimal(0)),
-        (cat.GROCERIES, Decimal(40), Decimal(100)),
-        (cat.TRANSPORT, Decimal(0), Decimal(50)),
-    ]
+    # Travel only has one-offs (left out) and the card payment is no expense; September's
+    # Restaurants of the 25th and October's Groceries of the 25th are after the 10th.
+    assert sorted(lines) == sorted(
+        [
+            (cat.RESTAURANTS, Decimal(500), Decimal(200)),
+            (cat.HEALTH, Decimal(90), Decimal(0)),
+            (cat.GROCERIES, Decimal(40), Decimal(100)),
+            (cat.TRANSPORT, Decimal(0), Decimal(50)),
+        ]
+    )
     assert sum(c.current for c in found.categories) == found.current[-1]
     assert sum(c.previous_same_day for c in found.categories) == found.previous_same_day
 
@@ -238,6 +239,29 @@ def test_categories_carry_what_is_usual_to_the_same_day():
         cat.HEALTH: Decimal(0),
     }
     assert sum(usual.values()) == found.average_same_day
+
+
+def test_categories_come_with_the_largest_change_against_what_is_usual_first():
+    found = pace.build_pace(HISTORY, CARDS, {}, "2026-10", date(2026, 10, 10))
+    # Against usual: Restaurants 500 vs 200, Groceries 40 vs 325, Health 90 vs 0, Transport 0
+    # vs 12.5 (against last month Health, +90, would come before Groceries, -60).
+    assert [c.category for c in found.categories] == [
+        cat.RESTAURANTS,
+        cat.GROCERIES,
+        cat.HEALTH,
+        cat.TRANSPORT,
+    ]
+
+
+def test_without_a_month_to_average_the_largest_change_against_last_month_comes_first():
+    # The first month on record: nothing to average, so last month (empty) is the reference.
+    moves = [
+        movement("2026-06-02", "100", category=cat.GROCERIES),
+        movement("2026-06-03", "300", category=cat.TRANSPORT),
+    ]
+    found = pace.build_pace(moves, CARDS, {}, "2026-06", date(2026, 6, 10))
+    assert all(c.usual_same_day is None for c in found.categories)
+    assert [c.category for c in found.categories] == [cat.TRANSPORT, cat.GROCERIES]
 
 
 def test_a_category_only_in_usual_months_keeps_its_newest_name():

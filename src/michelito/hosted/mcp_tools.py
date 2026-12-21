@@ -123,8 +123,9 @@ READ_TOOLS: tuple[ReadTool, ...] = (
         "get_month_pace",
         "Month pace",
         "How the month's spending is going day by day against the previous month up to the "
-        "same day, without one-off expenses: both cumulative curves, the average of the three "
-        "months before to the same day and each category in both months.",
+        "same day, without one-off expenses: both cumulative curves, the average of up to six "
+        "months before to the same day (what is usual) and each category in both months and "
+        "in what is usual, the largest change against what is usual first.",
         "/api/summary/pace",
         {"month": MONTH, "accounts": ACCOUNTS},
         ("month",),

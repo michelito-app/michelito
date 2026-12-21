@@ -55,7 +55,9 @@ class PaceOut(BaseModel):
     # Those months' mean cumulative spending without one-offs, every day of the month (day 1
     # first); empty when there is no earlier month on record.
     average_cents: list[int]
-    categories: list[CategoryPaceOut]  # both months per category, the largest change first
+    # Both months and the usual per category, the largest change against the usual first (against
+    # last month when there is no month to average).
+    categories: list[CategoryPaceOut]
 
     @classmethod
     def of(cls, p: pace_view.Pace, today: date) -> PaceOut:

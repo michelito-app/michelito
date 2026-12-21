@@ -224,12 +224,36 @@ describe('where it goes', () => {
     expect(rows[0].pill).toBe(`+RD$${NBSP}6,050`)
     expect(rows[3].pill).toBe(t('home.calm.where.same'))
   })
+  it('compares with what is usual when there is one, not with last month', () => {
+    const [line] = whereRows({
+      categories: [
+        { category: 'Food', current_cents: 500_000, previous_same_day_cents: 100_000, usual_same_day_cents: 400_000 },
+      ],
+    })
+    expect(line.against).toBe('usual')
+    expect(line.reference).toBe(400_000)
+    expect(line.pill).toBe(`+RD$${NBSP}1,000`)
+    expect(line.tone).toBe('watch')
+  })
   it('a rise from nothing is large', () => {
     expect(whereTone({ direction: 'up', cents: 100_000, percent: null }, 0)).toBe('over')
   })
-  it('captions with last month', () => {
-    expect(whereCaption(215_000, { finished: false, previous_month: '2026-01' })).toBe(
+  it('captions with what is usual, to the date or for a whole month', () => {
+    const row = { reference: 215_000, against: 'usual' as const }
+    expect(whereCaption(row, { finished: false, previous_month: '2026-01' })).toBe(
+      t('home.calm.where.usualToDate', { amount: `RD$${NBSP}2,150` }),
+    )
+    expect(whereCaption(row, { finished: true, previous_month: '2026-01' })).toBe(
+      t('home.calm.where.usualWhole', { amount: `RD$${NBSP}2,150` }),
+    )
+  })
+  it('captions with last month when there is no month to average', () => {
+    const row = { reference: 215_000, against: 'previous' as const }
+    expect(whereCaption(row, { finished: false, previous_month: '2026-01' })).toBe(
       t('home.calm.where.before', { previous: 'enero', amount: `RD$${NBSP}2,150` }), // spanish-ui
+    )
+    expect(whereCaption(row, { finished: true, previous_month: '2026-01' })).toBe(
+      t('home.calm.where.beforeWhole', { previous: 'Enero', amount: `RD$${NBSP}2,150` }), // spanish-ui
     )
   })
 })

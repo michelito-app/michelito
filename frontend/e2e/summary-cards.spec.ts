@@ -58,7 +58,7 @@ interface PaceBody {
   average_months: number
   average_same_day_cents: number | null
   average_cents: number[]
-  categories: { category: string; current_cents: number; previous_same_day_cents: number }[]
+  categories: { category: string; current_cents: number; previous_same_day_cents: number; usual_same_day_cents: number | null }[]
 }
 
 async function paceOf(page: Page, month: string): Promise<PaceBody> {
@@ -283,7 +283,8 @@ test('the categories carry a pill with words', async ({ page }) => {
   const rows = card(page, 'categories').locator('[data-where-row]')
   await expect(rows).toHaveCount(Math.min(5, pace.categories.length))
   const top = pace.categories[0]
-  await expect(rows.first()).toContainText(`+${dop(top.current_cents - top.previous_same_day_cents)}`)
+  const reference = top.usual_same_day_cents ?? top.previous_same_day_cents
+  await expect(rows.first()).toContainText(`+${dop(top.current_cents - reference)}`)
   await expect(rows.first()).toHaveAttribute('data-tone', 'over')
   const box = (await rows.first().boundingBox())!
   expect(box.height).toBeGreaterThanOrEqual(44)

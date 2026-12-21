@@ -173,6 +173,8 @@ export const home = {
   'home.calm.where.before': 'en {previous} ibas por {amount}',
   'home.calm.where.beforeWhole': '{previous} cerró en {amount}',
   'home.calm.where.same': 'casi igual',
+  'home.calm.where.usualToDate': 'lo usual a esta fecha: {amount}',
+  'home.calm.where.usualWhole': 'un mes usual: {amount}',
   // Latest
   'home.calm.latest.title': 'Lo último',
   'home.calm.latest.all': 'Ver movimientos',

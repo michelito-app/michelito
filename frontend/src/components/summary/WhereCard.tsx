@@ -19,7 +19,7 @@ interface WhereCardProps {
   className?: string
 }
 
-/** «Where it goes»: the categories that changed most against last month to the same day, each
+/** «Where it goes»: the categories that moved most away from what is usual to the same day, each
  * with its amount and a pill (over for a large rise, watch for a moderate one, good for a drop,
  * neutral for about the same); each row opens the month's expenses of that category. */
 export function WhereCard({ pace, selection, className }: WhereCardProps) {
@@ -54,7 +54,7 @@ export function WhereCard({ pace, selection, className }: WhereCardProps) {
                   />
                   <span className={cn(ROW_NAME, 'min-w-0')}>
                     <span className="block truncate">{row.category}</span>
-                    <small className={cn(NOTE, 'block font-normal')}>{whereCaption(row.previous, pace)}</small>
+                    <small className={cn(NOTE, 'block font-normal')}>{whereCaption(row, pace)}</small>
                   </span>
                 </span>
                 <span className="flex shrink-0 flex-col items-end gap-1">
