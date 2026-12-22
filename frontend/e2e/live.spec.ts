@@ -17,7 +17,7 @@ const ICE_ROW = 'HELADOS INVENTADOS SANTO DOMINGO'
 // The bakery charged RD$ 1,900 and, the same day, RD$ 1,520: the first was reversed.
 const BAKERY = /PANADERIA IMAGINARIA/i
 const BAKERY_NAME = 'PANADERIA IMAGINARIA'
-const BAKERY_QUESTION = '¿Se reversó el de RD$ 1,900? Llegó otro de RD$ 1,520 en PANADERIA IMAGINARIA'
+const BAKERY_QUESTION = '¿El banco cambió el cargo de RD$ 1,900 por el de RD$ 1,520'
 // spanish-data: end
 const FIRST_CHARGE = /RD\$\s1,900/
 const SECOND_CHARGE = /RD\$\s1,520/

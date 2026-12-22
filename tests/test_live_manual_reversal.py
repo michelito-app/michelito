@@ -22,9 +22,9 @@ WRITE = {"X-Michelito": "1"}
 MARCH = "2026-03"
 COLMADO = "COLMADO FICTICIO"
 CAFETERIA = "CAFETERIA FICTICIA"
-REVERSED = "reversado (marcado por ti)"  # spanish-ui
+REVERSED = "no se cobró (marcado por ti)"  # spanish-ui
 MANUAL_TEXT = (
-    "Marcaste este cargo como reversado, pero tu estado lo trae. "  # spanish-ui
+    "Marcaste que este cargo no se cobró, pero tu estado lo trae. "  # spanish-ui
     "Revísalo con el banco."  # spanish-ui
 )
 

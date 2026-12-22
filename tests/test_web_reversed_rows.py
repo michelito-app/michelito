@@ -237,5 +237,5 @@ def test_confirmed_state_after_statement(client: TestClient, path: Path) -> None
 
 def test_the_reversed_locked_text() -> None:
     assert t("web.provisional.reversed_locked") == (
-        "Está reversado: deshaz el reverso para editarlo"  # spanish-ui
+        "No se cobró: deshaz esa marca para editarlo"  # spanish-ui
     )

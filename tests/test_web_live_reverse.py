@@ -22,7 +22,7 @@ from tests.live_helpers import alert, card_statement, ingest_card, known_card
 WRITE = {"X-Michelito": "1"}
 MARCH = "2026-03"
 COLMADO = "COLMADO FICTICIO"
-REVERSED = "reversado (marcado por ti)"  # spanish-ui
+REVERSED = "no se cobró (marcado por ti)"  # spanish-ui
 
 
 @pytest.fixture

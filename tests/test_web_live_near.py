@@ -21,7 +21,7 @@ RIDE = "RIDEAPP *TRIP HELP.RIDEAPP.COM"
 HOLD = "RIDEAPP* PENDING.RIDEAPP.COM"
 NEAR_REASON = "Tu estado de febrero trae un cargo parecido con otro monto. ¿Es este?"  # spanish-ui
 NONE_REASON = (
-    "No hay ningún cargo parecido en tu estado de febrero: probablemente se reversó."  # spanish-ui
+    "No hay ningún cargo parecido en tu estado de febrero: probablemente no se cobró."  # spanish-ui
 )
 
 

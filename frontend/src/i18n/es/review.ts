@@ -52,11 +52,12 @@ export const review = {
   'review.row.coverLabel': 'Sí, repartir el pago en {merchant}',
   'review.row.cover': 'Sí, repartir',
   'review.row.notCoverLabel': 'No, era solo suyo: {merchant}',
-  'review.row.reverseLabel': 'Se reversó, no se cobró: {merchant}',
-  'review.row.reverse': 'Se reversó',
-  // A provisional the same merchant charged again with another amount: was the first reversed?
-  'review.row.reversedLabel': 'Sí, se reversó: {merchant}',
-  'review.row.reversed': 'Sí, se reversó',
+  'review.row.reverseLabel': 'No se cobró: {merchant}',
+  'review.row.reverse': 'No se cobró',
+  // A provisional the same merchant charged again with another amount: did the bank replace the
+  // first charge with the second? (Two debits, no credit: not called a reversal.)
+  'review.row.reversedLabel': 'Sí, el banco lo cambió: {merchant}',
+  'review.row.reversed': 'Sí, lo cambió',
   'review.row.twoPurchasesLabel': 'No, son dos compras: {merchant}',
   'review.row.twoPurchases': 'No, son dos compras',
   'review.row.keepLabel': 'Mantener sin estado: {merchant}',

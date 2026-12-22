@@ -171,8 +171,8 @@ def test_a_voucher_pair_is_never_asked_about() -> None:
 WRITE = {"X-Michelito": "1"}
 MARCH = "2026-03"
 REASON = (
-    "¿Se reversó el de RD$ 1,900? "  # spanish-ui
-    "Llegó otro de RD$ 1,520 en {merchant} el 3 de marzo."  # spanish-ui
+    "¿El banco cambió el cargo de RD$ 1,900 por el de RD$ 1,520 "  # spanish-ui
+    "del 3 de marzo en {merchant}, o son dos compras?"  # spanish-ui
 )
 
 
@@ -262,7 +262,7 @@ def test_the_labels() -> None:
     assert t("dossier.review_kind.possible_reversal") == "posible_reverso"  # spanish-data
     none = (
         "No hay ningún cargo parecido en tu estado de marzo: "  # spanish-ui
-        "probablemente se reversó."  # spanish-ui
+        "probablemente no se cobró."  # spanish-ui
     )
     assert t("web.review.unconfirmed_none_reason", month="marzo") == none
 
