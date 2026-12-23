@@ -136,7 +136,10 @@ class Context:
             and m.fingerprint not in self.unmatched
             and m.fingerprint not in self.unreversible
         ]
-        return reversal_suggest.find(waiting, self.flow, self.vouchers) if waiting else {}
+        if not waiting:
+            return {}
+        answered = {mark for mark, kind in self.reviewed if kind == "possible_reversal"}
+        return reversal_suggest.find(waiting, self.flow, self.vouchers, answered)
 
     @cached_property
     def hints(self) -> dict[str, review.Hint]:

@@ -13,6 +13,12 @@ A merchant charged often (`FREQUENT` charges or more in the `FREQUENT_DAYS` befo
 say) charges several different amounts the same day as a matter of course: it is asked only when
 the later amount is almost the same (`ALMOST_EQUAL`), the way a corrected charge looks.
 
+A merchant the user already answered "No, two purchases" about `ANSWERS` times is not asked again:
+they buy there often enough. Only the very same merchant counts, not a `similar` one: a loose
+match here would hide the question at another store. The answered ones still come out, so an
+answer can be taken back (with fewer than `ANSWERS` left, it asks again). A charge that never
+reaches the statement is still Unconfirmed.
+
 Only charges: an income, an own transfer or a voucher's movement (`skip`) never asks nor answers,
 a "reversal" of those is a different thing.
 
@@ -33,6 +39,7 @@ DAYS_AFTER = 2  # the later charge comes at most this many days after (48 h)
 FREQUENT = 5  # charges of the merchant in the days before that make it "charged often"
 FREQUENT_DAYS = 30
 ALMOST_EQUAL = Decimal("0.05")  # at most this share of the larger amount apart
+ANSWERS = 2  # "No, two purchases" answers at a merchant that stop the question there
 
 
 @dataclass(frozen=True)
@@ -95,6 +102,12 @@ def _often(first: Movement, movements: Sequence[Movement], skip: Collection[str]
     return False
 
 
+def _settled(first: Movement, answers: Sequence[Movement]) -> bool:
+    """The user already said "two purchases" `ANSWERS` times at `first`'s merchant."""
+    merchant = first.merchant.casefold()
+    return sum(move.merchant.casefold() == merchant for move in answers) >= ANSWERS
+
+
 def _almost_equal(first: Movement, other: Movement) -> bool:
     amount, other_amount = abs(_signed(first)), abs(_signed(other))
     return abs(amount - other_amount) <= ALMOST_EQUAL * max(amount, other_amount)
@@ -104,10 +117,13 @@ def find(
     provisionals: Iterable[Movement],
     movements: Sequence[Movement],
     skip: Collection[str] = frozenset(),
+    answered: Collection[str] = frozenset(),
 ) -> dict[str, Suggestion]:
     """Earlier provisional's fingerprint -> the later charge (see the module). `provisionals`:
     the undecided provisionals to ask about; `movements`: every counted movement; `skip`: the
-    fingerprints that are not charges to reverse (a voucher's movements)."""
+    fingerprints that are not charges to reverse (a voucher's movements); `answered`: the ones the
+    user already said are two purchases."""
+    answers = [m for m in movements if m.fingerprint in answered]
     found: dict[str, Suggestion] = {}
     for first in provisionals:
         if (
@@ -120,7 +136,7 @@ def find(
         later = [m for m in movements if m.fingerprint not in skip and _later(first, m)]
         if later and _often(first, movements, skip):
             later = [m for m in later if _almost_equal(first, m)]
-        if not later:
+        if not later or (first.fingerprint not in answered and _settled(first, answers)):
             continue
         best = min(later, key=lambda m: (m.day - first.day).days)
         found[first.fingerprint] = Suggestion(

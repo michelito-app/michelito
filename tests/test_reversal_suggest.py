@@ -129,6 +129,42 @@ def test_only_the_last_thirty_days_make_a_merchant_charged_often() -> None:
     assert set(reversal_suggest.find([first], [*old, first, second])) == {"alert-1"}
 
 
+def _almost_equal_pair() -> tuple[Movement, Movement]:
+    first = _move("alert-1", "2026-03-03", "85.00", provisional=True, merchant=RIDES)
+    return first, _move("alert-2", "2026-03-03", "87.00", provisional=True, merchant=RIDES)
+
+
+def test_two_answers_of_two_purchases_stop_the_question_at_that_merchant() -> None:
+    first, second = _almost_equal_pair()
+    flow = [*USUAL_RIDES, first, second]
+    once, twice = {"ride-0"}, {"ride-0", "ride-1"}
+    assert set(reversal_suggest.find([first], flow, answered=once)) == {"alert-1"}
+    assert reversal_suggest.find([first], flow, answered=twice) == {}
+
+
+def test_answers_at_another_merchant_do_not_stop_the_question() -> None:
+    first, second = _almost_equal_pair()
+    others = [_move(f"shop-{i}", "2026-02-20", "500.00") for i in range(2)]
+    flow = [*USUAL_RIDES, *others, first, second]
+    assert set(reversal_suggest.find([first], flow, answered={"shop-0", "shop-1"})) == {"alert-1"}
+
+
+def test_answers_at_a_merchant_that_shares_a_word_do_not_stop_the_question() -> None:
+    # `live_near.similar` finds these alike: good to ask, not to stop asking.
+    first = _move("alert-1", "2026-03-03", "900.00", provisional=True, merchant="ESTACION BETA")
+    second = _move("alert-2", "2026-03-03", "950.00", provisional=True, merchant="ESTACION BETA")
+    others = [_move(f"gas-{i}", "2026-02-20", "500.00", merchant="ESTACION ALFA") for i in range(2)]
+    flow = [*others, first, second]
+    assert set(reversal_suggest.find([first], flow, answered={"gas-0", "gas-1"})) == {"alert-1"}
+
+
+def test_an_answered_one_still_comes_out_so_it_can_be_undone() -> None:
+    first, second = _almost_equal_pair()
+    flow = [*USUAL_RIDES, first, second]
+    answered = {"alert-1", "ride-0", "ride-1"}
+    assert set(reversal_suggest.find([first], flow, answered=answered)) == {"alert-1"}
+
+
 def test_two_alerts_the_same_day_suggest_only_on_the_first() -> None:
     second = _move("alert-2", "2026-03-03", "1520.00", provisional=True)
     assert set(reversal_suggest.find([FIRST, second], [FIRST, second])) == {"alert-1"}
@@ -256,6 +292,27 @@ def test_two_purchases_dismisses_it_for_good_and_undoes(client: TestClient, path
     )
     assert response.status_code == 200, response.text
     assert any(i["fingerprint"] == mark for i in _suggestions(client))
+
+
+def test_review_stops_asking_at_a_store_answered_twice(client: TestClient, path: Path) -> None:
+    def answer(mark: str, reviewed: bool) -> None:
+        url = f"/api/review/possible_reversal/{mark}"
+        response = client.put(url, json={"reviewed": reviewed}, headers=WRITE)
+        assert response.status_code == 200, response.text
+
+    [first] = _suggestions(client)
+    answer(first["fingerprint"], True)
+    with closing(db.connect(path)) as conn:
+        alert(conn, "a3", amount="1,300.00", day="04/03/2026", merchant=SHOP)
+    [second] = _suggestions(client)  # answered once: it still asks
+    answer(second["fingerprint"], True)
+    with closing(db.connect(path)) as conn:
+        alert(conn, "a4", amount="1,100.00", day="05/03/2026", merchant=SHOP)
+    assert _suggestions(client) == []
+    assert len(_suggestions(client, reviewed="true")) == 2
+    # Taking an answer back asks again.
+    answer(second["fingerprint"], False)
+    assert second["fingerprint"] in {i["fingerprint"] for i in _suggestions(client)}
 
 
 def test_the_labels() -> None:
