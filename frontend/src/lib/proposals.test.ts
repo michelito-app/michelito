@@ -167,6 +167,11 @@ describe('itemChanges', () => {
     ])
   })
 
+  it('still reads an old proposal whose review kind is no longer asked', () => {
+    const old: ProposalItem = { ...item(1, 'open'), sets_category: false, review_kind: 'possible_reversal' }
+    expect(itemChanges(old)).toEqual([{ kind: 'review', text: t('connector.proposals.review.twoPurchases') }])
+  })
+
   it('names a plain review kind and the note that is cleared or unmarked', () => {
     const found: ProposalItem = {
       ...item(1, 'open'),

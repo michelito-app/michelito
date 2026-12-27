@@ -38,9 +38,8 @@ Pure functions over already loaded transactions. Kinds (`Kind`):
 - "reversal": the bank sent a reversal alert for a purchase that still counts: a provisional it
   could not void because it is linked ("Reversed" once it is out of the link, or Keep), or one the
   statement charged anyway (Keep). `live_store.reversals`; the caller adds it.
-- "possible_reversal": an undecided provisional the same merchant charged again with another
-  amount right after ("Was it reversed?"; `reversal_suggest.find`, the caller adds it). "Yes"
-  reverses it (`PUT /api/provisional`), "No, two purchases" marks it reviewed.
+
+Two charges close in time are two purchases: nothing asks whether one replaced the other.
 
 What already belongs to an investment doesn't show up as "large_third_party" (a contribution is
 "Investments", not "Transfers to third parties") nor as "unusual_income" (neither the yield nor
@@ -86,9 +85,10 @@ Kind = Literal[
     "possible_receipt",
     "installment_off_script",
     "loan_difference",
-    "possible_reversal",
 ]
 KINDS: tuple[Kind, ...] = get_args(Kind)
+# Kinds no longer asked that a stored proposal may still answer: there is nothing left to mark.
+RETIRED_KINDS = frozenset({"possible_reversal"})
 
 UNUSUAL_INCOME_DOP = Decimal(10_000)
 LARGE_THIRD_PARTY_DOP = Decimal(25_000)
@@ -146,7 +146,6 @@ class Item:
     # Unconfirmed: the transfer voucher's mode ("out", "in" or "own"); None for a bank alert.
     voucher_mode: Mode | None = None
     near: tuple[NearRow, ...] = ()  # unconfirmed: the statement rows that are probably it
-    other_fingerprint: str | None = None  # possible reversal: the later charge
 
 
 @dataclass(frozen=True)

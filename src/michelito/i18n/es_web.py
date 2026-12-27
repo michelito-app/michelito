@@ -142,12 +142,6 @@ MESSAGES: dict[str, str] = {
     "web.review.unconfirmed_none_reason": (
         "No hay ningún cargo parecido en tu estado de {month}: probablemente no se cobró."
     ),
-    # Two charges (no credit): "reversed" is kept for a debit given back with a credit.
-    "web.review.possible_reversal_reason": (
-        "¿El banco cambió el cargo de {amount} por el de {other} del {day} en {merchant}, "
-        "o son dos compras?"
-    ),
-    "web.review.day": "{day} de {month}",
     "web.review.receipt_reason": "¿Es este el cargo de tu pedido {order} de {merchant}?",
     "web.receipt.unknown": "ese recibo no existe",
     "web.receipt.not_proposed": "ese recibo no se propuso para esta transacción",

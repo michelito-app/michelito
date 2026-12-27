@@ -65,7 +65,6 @@ describe('to review', () => {
       'possible_receipt',
       'installment_off_script',
       'loan_difference',
-      'possible_reversal',
     ])
     expect(KIND_LABELS.duplicate).toBe(t('review.kind.duplicate'))
   })
@@ -228,7 +227,6 @@ describe('the calm review screen', () => {
     expect(hasSpecialActions({ ...TRANSFER, kind: 'reversal', provisional: true })).toBe(true)
     expect(hasSpecialActions({ ...TRANSFER, kind: 'possible_rule', category_id: 3 })).toBe(true)
     expect(hasSpecialActions({ ...TRANSFER, kind: 'possible_contribution' })).toBe(false)
-    expect(hasSpecialActions({ ...TRANSFER, kind: 'possible_reversal', provisional: true })).toBe(true)
   })
 })
 
@@ -267,8 +265,7 @@ describe('what a review mark changes', () => {
   })
 
   it('changes only the review lists and the marks for the other kinds', () => {
-    // "No, two purchases" on a possible reversal changes no figure ("Yes" is a provisional decision).
-    for (const kind of ['one_off', 'duplicate', 'price_up', 'possible_rule', 'unusual_income', 'possible_reversal'] as const) {
+    for (const kind of ['one_off', 'duplicate', 'price_up', 'possible_rule', 'unusual_income'] as const) {
       expect(markChangesTotals(kind)).toBe(false)
     }
   })

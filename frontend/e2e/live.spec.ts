@@ -14,10 +14,9 @@ const SHOES = /ZAPATERIA FICTICIA/i
 const ICE = /HELADOS INVENTADOS/i
 const ICE_ALERT = 'HELADOS INVENTADOS'
 const ICE_ROW = 'HELADOS INVENTADOS SANTO DOMINGO'
-// The bakery charged RD$ 1,900 and, the same day, RD$ 1,520: the first was reversed.
+// The bakery charged RD$ 1,900 and, the same day, RD$ 1,520.
 const BAKERY = /PANADERIA IMAGINARIA/i
 const BAKERY_NAME = 'PANADERIA IMAGINARIA'
-const BAKERY_QUESTION = '¿El banco cambió el cargo de RD$ 1,900 por el de RD$ 1,520'
 // spanish-data: end
 const FIRST_CHARGE = /RD\$\s1,900/
 const SECOND_CHARGE = /RD\$\s1,520/
@@ -299,21 +298,6 @@ async function firstReversed(page: Page): Promise<void> {
   await expect.poll(() => dayTotal(page, BAKERY)).toBe(1_520_00)
 }
 
-function bakeryQuestion(page: Page): Locator {
-  return page
-    .locator('section[aria-labelledby="review-title"]')
-    .locator('[data-review-item="possible_reversal"]')
-    .filter({ hasText: BAKERY })
-}
-
-/** Whether Review still asks about the bakery's RD$ 1,900 (the month's items still to review). */
-async function bakeryAsked(request: APIRequestContext): Promise<boolean> {
-  const review = await request.get(`/api/review?month=${MONTH}`)
-  expect(review.ok()).toBe(true)
-  const items = (await review.json()) as { kind: string; merchant: string }[]
-  return items.some((item) => item.kind === 'possible_reversal' && item.merchant === BAKERY_NAME)
-}
-
 test('"it was reversed" strikes a provisional out of the totals and "it was not" brings it back', async ({
   page,
   request,
@@ -340,35 +324,9 @@ test('"it was reversed" strikes a provisional out of the totals and "it was not"
   expect(await spent(request)).toBe(before)
 })
 
-test('Review asks whether the first charge was reversed; "yes" strikes it out', async ({ page, request }) => {
-  const before = await spent(request)
+test('Review does not ask about two charges of the same merchant', async ({ page }) => {
   await page.goto(`/review?month=${MONTH}`)
-  const item = bakeryQuestion(page)
-  await expect(item).toHaveCount(1)
-  await expect(item).toContainText(BAKERY_QUESTION)
-  await expect(item).toContainText(t('review.kind.possibleReversal'))
-  const merchant = BAKERY_NAME
-  await expect(item.getByRole('button', { name: t('review.row.twoPurchasesLabel', { merchant }) })).toBeVisible()
-  await item.getByRole('button', { name: t('review.row.reversedLabel', { merchant }) }).click()
-  await expect(item).toHaveCount(0)
-  expect(await spent(request)).toBe(before - 1_900_00)
-
-  await page.goto(`/transactions?month=${MONTH}`)
-  await firstReversed(page)
-  expect(await bakeryAsked(request)).toBe(false) // not asked again
-})
-
-test('"no, two purchases" in Review leaves both charges counting', async ({ page, request }) => {
-  const before = await spent(request)
-  await page.goto(`/review?month=${MONTH}`)
-  const item = bakeryQuestion(page)
-  await expect(item).toHaveCount(1)
-  const merchant = BAKERY_NAME
-  await item.getByRole('button', { name: t('review.row.twoPurchasesLabel', { merchant }) }).click()
-  await expect(item).toHaveCount(0)
-  expect(await spent(request)).toBe(before)
-
-  await page.goto(`/transactions?month=${MONTH}`)
-  await bothCount(page)
-  expect(await bakeryAsked(request)).toBe(false) // not asked again
+  const review = page.locator('section[aria-labelledby="review-title"]')
+  await expect(review.locator('[data-review-item]').first()).toBeVisible()
+  await expect(review.locator('[data-review-item]').filter({ hasText: BAKERY })).toHaveCount(0)
 })

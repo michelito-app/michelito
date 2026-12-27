@@ -54,6 +54,7 @@ export const connector = {
   'connector.proposals.oneOffOn': 'Marcar como gasto único',
   'connector.proposals.oneOffOff': 'Quitar «gasto único»',
   'connector.proposals.reviewed': 'Marcar como revisado: {kind}',
+  'connector.proposals.review.twoPurchases': 'Son dos compras distintas',
   'connector.proposals.review.possibleRule': 'Descartar para siempre la regla que se sugería para este comercio',
   'connector.proposals.review.possibleReceipt': 'No es el recibo sugerido: se descarta',
   'connector.proposals.review.installmentOffScript': 'No es parte del plan de cuotas: se saca de él',

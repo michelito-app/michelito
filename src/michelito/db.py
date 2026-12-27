@@ -377,7 +377,7 @@ REVIEW_MARK_KINDS = (
     "possible_return",
     "possible_reserve",
     "possible_payment",
-    "possible_reversal",
+    "possible_reversal",  # no longer asked; kept so the answers already stored stay valid
 )
 _REVIEW_KIND_LIST = ", ".join(f"'{kind}'" for kind in REVIEW_MARK_KINDS)
 REVIEW_SCHEMA = (

@@ -1012,7 +1012,6 @@ export type ReviewKind =
   | 'possible_receipt'
   | 'installment_off_script'
   | 'loan_difference'
-  | 'possible_reversal'
 
 /** A transaction to review (GET /api/review and /api/review/history). */
 export interface ReviewItem {
@@ -1046,7 +1045,6 @@ export interface ReviewItem {
   exchange_with?: LinkedTx | null
   exchange_rate?: string | null
   near?: NearRow[] // unconfirmed: statement rows that may be it with another amount (best first)
-  other_fingerprint?: string | null // possible reversal: the later charge with another amount
 }
 
 /** "It is a currency exchange" (POST /api/review/unusual_income/{fp}/exchange): the exchange

@@ -86,7 +86,6 @@ NEWER_REVIEW_KINDS = (
     "possible_receipt",
     "installment_off_script",
     "loan_difference",
-    "possible_reversal",
 )
 
 

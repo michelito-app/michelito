@@ -44,8 +44,6 @@ export function SpecialActions(props: SpecialActionsProps) {
     case 'unconfirmed':
     case 'reversal':
       return <UnconfirmedActions {...props} />
-    case 'possible_reversal':
-      return <PossibleReversalActions {...props} />
     case 'installment_off_script':
       return <InstallmentActions {...props} />
     case 'loan_difference':
@@ -251,44 +249,6 @@ function UnconfirmedActions({ item, busy, onReviewed, onDone }: SpecialActionsPr
         {t('review.row.keep')}
       </Choice>
       <SaveError error={decide.error ?? link.error} />
-    </>
-  )
-}
-
-/** The same merchant charged again, with another amount, right after this provisional: "Yes, it
- * was reversed" reverses it (it stops counting; undoable from its detail and the log); "No, they
- * are two purchases" marks the question reviewed (both keep counting). */
-function PossibleReversalActions({ item, busy, onReviewed, onDone }: SpecialActionsProps) {
-  const decide = useDecideProvisional()
-  const pending = busy || decide.isPending
-  const merchant = item.merchant
-  return (
-    <>
-      <Choice
-        className={BUTTON_PRIMARY}
-        label={t('review.row.reversedLabel', { merchant })}
-        disabled={pending}
-        onClick={() =>
-          decide.mutate(
-            { fingerprint: item.fingerprint, decision: 'reverse' },
-            { onSuccess: () => onDone?.(item) },
-          )
-        }
-      >
-        {t('review.row.reversed')}
-      </Choice>
-      <Choice
-        className={BUTTON_GHOST}
-        label={t('review.row.twoPurchasesLabel', { merchant })}
-        disabled={pending}
-        onClick={() => {
-          decide.reset()
-          onReviewed(item, true)
-        }}
-      >
-        {t('review.row.twoPurchases')}
-      </Choice>
-      <SaveError error={decide.error} />
     </>
   )
 }

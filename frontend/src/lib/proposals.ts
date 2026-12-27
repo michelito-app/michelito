@@ -33,7 +33,8 @@ export interface ProposalItem {
   note: string | null // the note it sets ('' clears it; null leaves it)
   old_note: string // the transaction's note when it was proposed
   one_off: boolean | null
-  review_kind: ReviewKind | null // the review kind it marks as reviewed
+  // The review kind it marks as reviewed; old proposals may carry one that is no longer asked.
+  review_kind: ReviewKind | RetiredReviewKind | null
 }
 
 /** A loose row of an import (provisional charges or cash). */
@@ -252,7 +253,10 @@ export type ItemChange =
   | { kind: 'review'; text: string }
 
 /** What marking a review kind as reviewed does, when it is more than "I saw it". */
-const LASTING_REVIEWS: Partial<Record<ReviewKind, string>> = {
+type RetiredReviewKind = 'possible_reversal'
+
+const LASTING_REVIEWS: Partial<Record<ReviewKind, string>> & Record<RetiredReviewKind, string> = {
+  possible_reversal: t('connector.proposals.review.twoPurchases'),
   possible_rule: t('connector.proposals.review.possibleRule'),
   possible_receipt: t('connector.proposals.review.possibleReceipt'),
   installment_off_script: t('connector.proposals.review.installmentOffScript'),
@@ -280,8 +284,11 @@ export function itemChanges(item: ProposalItem): ItemChange[] {
     lines.push({ kind: 'oneOff', text })
   }
   if (item.review_kind !== null) {
-    const lasting = LASTING_REVIEWS[item.review_kind]
-    const text = lasting ?? t('connector.proposals.reviewed', { kind: KIND_LABELS[item.review_kind] })
+    const kind = item.review_kind
+    const text =
+      kind === 'possible_reversal'
+        ? LASTING_REVIEWS[kind]
+        : (LASTING_REVIEWS[kind] ?? t('connector.proposals.reviewed', { kind: KIND_LABELS[kind] }))
     lines.push({ kind: 'review', text })
   }
   return lines

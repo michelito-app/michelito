@@ -47,6 +47,16 @@ def test_these_merchants_are_similar(alert_merchant: str, description: str) -> N
     assert live_near.similar(alert_merchant, description)
 
 
+def test_a_trade_word_does_not_hide_the_same_merchant() -> None:
+    assert live_near.similar("ZULU PAPELERIA", "PAPELERIA ZULU CENTRO SANTO DOMINGO")
+    assert live_near.similar("FERRETERIA", "FERRETERIA SANTO DOMINGO")  # nothing but the trade
+    assert live_near.similar("FERRETERIA QX", "PAGAYA*FERRETERIA QX")
+    assert live_near.similar("QX", "QX SANTO DOMINGO")
+    assert live_near.similar("QX", "QX CENTRO")
+    assert live_near.similar("FERRETERIA", "FERRETERIA 0012")
+    assert live_near.similar("QXZ", "QXZ 0012 SANTO DOMINGO")
+
+
 def test_different_merchants_are_not_similar() -> None:
     assert not live_near.similar("COLMADO FICTICIO", "FARMACIA INVENTADA")
 
@@ -68,6 +78,26 @@ def test_a_shared_word_of_four_letters_or_more_is_enough() -> None:
         ("TRANSF JUANITO PEREZ", "TRANSF MARIA GOMEZ"),
         ("SUPERMERCADO NORTE", "SUPERMERCADO ESTRELLA"),
         ("PAGO LUZSUR", "PAGO AGUAS DEL VALLE"),
+        ("ZULU PAPELERIA", "REPARTOYA*PAPELERIA QRS"),
+        ("FERRETERIA NORTE", "FERRETERIA ESTRELLA"),
+        ("ESTACION ALFA", "ESTACION BETA"),
+        ("RESTAURANTE ZULU", "RESTAURANTE ESTRELLA"),
+        # Names made only of left-out words: the generic one does not count again.
+        ("SUPERMERCADO NACIONAL", "SUPERMERCADO ESTRELLA"),
+        ("FARMACIA NACIONAL", "FARMACIA ZULU"),
+        ("PLAZA COLMADO", "PLAZA ZULU"),
+        ("FARM", "FARMACIA ZULU"),
+        ("FERRETERIA", "FERRETERIA ZULU"),
+        # Next to nothing left once they are out: it is not a prefix of just anything.
+        ("CAFETERIA LA", "LA BALLENA"),
+        ("LA BALLENA", "CAFETERIA LA"),
+        ("COLMADO DE", "DELFIN COMERCIAL"),
+        ("HOTEL 5", "FERRETERIA 5"),
+        ("HOTEL 100", "FERRETERIA 100"),
+        ("PIZZERIA DEL", "DELFIN COMERCIAL"),
+        ("SALON SAN", "SANDWICH ZULU"),
+        ("COLMADO LOS", "LOSETAS ZULU"),
+        ("TALLER MAR", "MARINA ZULU"),
     ],
 )
 def test_generic_words_do_not_make_merchants_similar(alert_merchant: str, description: str) -> None:

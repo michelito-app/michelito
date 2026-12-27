@@ -38,6 +38,7 @@ from pydantic import BaseModel, Field
 
 from michelito.analysis import accounts as account_data
 from michelito.analysis import cash_box, catalog, changelog
+from michelito.analysis.review import RETIRED_KINDS
 from michelito.analysis.spending import Movement
 from michelito.i18n import t
 from michelito.web import imports, internal, proposals, proposals_shared, voucher_proposals
@@ -287,7 +288,7 @@ async def _apply_edits(
     for item in items:
         if item.id in failed:
             outcomes[item.id] = ("failed", failed[item.id][:DETAIL_MAX])
-        elif item.review_kind is not None:
+        elif item.review_kind is not None and item.review_kind not in RETIRED_KINDS:
             outcomes[item.id] = await _mark_reviewed(app, workspace, host, item, author)
         else:
             outcomes[item.id] = ("applied", "")

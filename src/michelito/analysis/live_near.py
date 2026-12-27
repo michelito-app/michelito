@@ -48,6 +48,7 @@ from michelito.analysis.live_store import DAYS_AFTER, DAYS_BEFORE
 
 SIMILARITY = 0.6  # `live_match.similarity` from which two merchants are alike
 WORD_LETTERS = 4  # a shared word this long (or longer) makes two merchants alike
+NAME_LETTERS = 4  # without a word of this many letters, what is left of a name says little
 TOLERANCE_PERCENT = 30  # how far (in % of the alert's amount) a near row's amount may be
 # Place, noise and generic words: they never make two merchants alike (they are left out of
 # both the similarity and the shared-word rule): cities, web addresses, the status words
@@ -96,6 +97,40 @@ STOPLIST = frozenset(
         "SERVICIOS",
     }
 )
+# Kinds of shop, left out the same way (two stationers are two merchants), except when little else
+# is left of the name (`_same_name`).
+TRADES = frozenset(
+    {
+        "BARBERIA",
+        "CAFETERIA",
+        "CLINICA",
+        "COLMADO",
+        "ESTACION",
+        "FARM",
+        "FERRETERIA",
+        "GASOLINERA",
+        "HELADERIA",
+        "HOTEL",
+        "LABORATORIO",
+        "LAVANDERIA",
+        "LIBRERIA",
+        "MARKET",
+        "MINIMARKET",
+        "OPTICA",
+        "PANADERIA",
+        "PAPELERIA",
+        "PELUQUERIA",
+        "PIZZERIA",
+        "PROPINA",
+        "REPOSTERIA",
+        "RESTAURANT",
+        "RESTAURANTE",
+        "SALON",
+        "SUPERMARKET",
+        "TALLER",
+        "ZAPATERIA",
+    }
+)
 # spanish-data: end
 
 
@@ -103,22 +138,41 @@ class NotNear(Exception):  # noqa: N818 (the API's name for a 409)
     """The row is not (or no longer) a near row of that alert."""
 
 
-def _plain(text: str) -> str:
-    """The cleaned text without `STOPLIST` words."""
-    return " ".join(w for w in categories.clean(text).split() if w not in STOPLIST)
+def _without(text: str, left_out: Collection[str]) -> list[str]:
+    return [word for word in categories.clean(text).split() if word not in left_out]
 
 
-def _words(text: str) -> set[str]:
-    return {word for word in _plain(text).split() if len(word) >= WORD_LETTERS and word.isalpha()}
+def _distinctive(words: Sequence[str]) -> bool:
+    return any(len(word) >= NAME_LETTERS and word.isalpha() for word in words)
+
+
+def _same_name(left: Sequence[str], right: Sequence[str]) -> bool:
+    """Two names (their trade kept) word by word: equal, one starting with the other, or two words
+    or more of one whole inside the other ("PAY*FERRETERIA QX"). A trade alone
+    only takes a branch number."""
+    short, long = sorted((left, right), key=len)
+    if not short or short == long:
+        return bool(short)
+    if len(short) == 1:
+        branch = all(word.isdigit() for word in long[1:])
+        return long[0] == short[0] and (branch or short[0] not in TRADES)
+    return any(
+        long[start : start + len(short)] == short for start in range(len(long) - len(short) + 1)
+    )
 
 
 def similar(alert_merchant: str, description: str) -> bool:
     """The alert's merchant and the row's description name the same merchant, once place,
-    noise and generic words are left out: alike enough (`live_match.similarity`) or sharing a
-    word of `WORD_LETTERS` letters or more."""
-    if live_match.similarity(_plain(alert_merchant), _plain(description)) >= SIMILARITY:
+    noise, generic and trade words are left out: alike enough (`live_match.similarity`) or sharing
+    a word of `WORD_LETTERS` letters or more. When next to nothing is left of either name, a loose
+    comparison would match anything: `_same_name` decides."""
+    left = _without(alert_merchant, STOPLIST | TRADES)
+    right = _without(description, STOPLIST | TRADES)
+    if not (_distinctive(left) and _distinctive(right)):
+        return _same_name(_without(alert_merchant, STOPLIST), _without(description, STOPLIST))
+    if live_match.similarity(" ".join(left), " ".join(right)) >= SIMILARITY:
         return True
-    return bool(_words(alert_merchant) & _words(description))
+    return any(len(w) >= WORD_LETTERS and w.isalpha() and w in right for w in left)
 
 
 def _is_near(alert: Open, row: Candidate, excluded: Collection[str]) -> bool:

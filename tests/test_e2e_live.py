@@ -62,17 +62,7 @@ def test_the_statement_confirms_one_and_leaves_one_to_review(tmp_path: Path) -> 
     assert len(_pending(client)) == len(e2e_live.PROVISIONALS)
 
 
-def _asked(client: TestClient) -> tuple[str, int, int]:
-    review = client.get("/api/review", params={"month": FEBRUARY}).json()
-    [asked] = [i for i in review if i["kind"] == "possible_reversal"]
-    first = client.get(f"/api/transactions/{asked['fingerprint']}").json()
-    other = client.get(f"/api/transactions/{asked['other_fingerprint']}").json()
-    return asked["merchant"], first["amount_cents"], other["amount_cents"]
-
-
-def test_review_asks_whether_the_first_bakery_charge_was_reversed(tmp_path: Path) -> None:
+def test_review_does_not_ask_about_the_two_bakery_charges(tmp_path: Path) -> None:
     client = _client(tmp_path)
-    assert _asked(client) == (BAKERY, 190_000, 152_000)
-    # Also once the statement is in: it does not cover the bakery's day.
-    assert client.post("/e2e/live/statement", headers=WRITE).json() == {"status": "parsed"}
-    assert _asked(client) == (BAKERY, 190_000, 152_000)
+    review = client.get("/api/review", params={"month": FEBRUARY}).json()
+    assert not [i for i in review if i["merchant"] == BAKERY]

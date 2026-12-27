@@ -40,7 +40,6 @@ from michelito.analysis import (
     links,
     live_store,
     rates,
-    reversible,
     review_marks,
     transfers,
     vouchers,
@@ -136,7 +135,6 @@ def build(
         links=ctx.links,
         unmatched=live_store.unmatched(conn),
         decisions=live_store.decisions(conn),
-        unreversible=reversible.unreversible(conn, flow),
         vouchers={mark: tag.mode for mark, tag in vouchers.tags(conn).items()},
     )
     labels = {info.key: info.label for info in infos}
