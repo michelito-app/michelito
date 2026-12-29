@@ -72,6 +72,24 @@ class TestUnusualIncome:
         found = detect([old, move("2026-05-10", "-20000", cat.OTHER_INCOME, "CLIENTE")])
         assert kinds(found) == [("unusual_income", "CLIENTE")]
 
+    def test_a_credit_recategorized_as_something_else_makes_the_counterpart_known(self):
+        # A loan paid back is not income, but that person did pay you.
+        for category in (cat.REIMBURSEMENT, cat.THIRD_PARTY):
+            paid_back = move("2026-03-10", "-15000", category, "MB DESDE 1234")
+            again = move("2026-05-10", "-20000", cat.OTHER_INCOME, "MB DESDE 1234")
+            assert detect([OLD, paid_back, again]) == []
+
+    def test_own_money_and_what_you_sent_do_not_make_the_counterpart_known(self):
+        again = move("2026-05-10", "-20000", cat.OTHER_INCOME, "TRANSFERENCIA")
+        for amount, category in (
+            ("-15000", cat.OWN_TRANSFER),
+            ("-15000", cat.CARD_PAYMENT),
+            ("-15000", cat.CASH_BOX),
+            ("15000", cat.REIMBURSEMENT),
+        ):
+            before = move("2026-03-10", amount, category, "TRANSFERENCIA")
+            assert kinds(detect([OLD, before, again])) == [("unusual_income", "TRANSFERENCIA")]
+
 
 class TestLargeThirdParty:
     def test_from_threshold_up(self):

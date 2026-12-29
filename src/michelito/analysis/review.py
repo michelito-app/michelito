@@ -4,7 +4,8 @@ rules.
 Pure functions over already loaded transactions. Kinds (`Kind`):
 - "one_off": a possible one-off expense (`one_offs.suggest`, unchanged).
 - "unusual_income": income of at least UNUSUAL_INCOME_DOP from a counterpart (merchant) that
-  does not appear as income in the previous year. Only once there are NEW_COUNTERPART_DAYS of
+  paid you nothing in the previous year, whatever category that payment was given (a loan paid
+  back is not income, but the counterpart is known). Only once there are NEW_COUNTERPART_DAYS of
   data before that day: at first everything would look new.
 - "large_third_party": a transfer to third parties of at least LARGE_THIRD_PARTY_DOP.
 - "duplicate": an expense with the same account, merchant, amount and currency as another one
@@ -98,6 +99,9 @@ DUPLICATE_DAYS = 1
 NEXT_DAY_MIN_DOP = Decimal(500)  # on the next day, a duplicate is flagged from this amount
 RECURRING_DAYS = 60  # the same charge repeated this many times in these days is not a duplicate
 RECURRING_CHARGES = 3
+
+# Credits that are your own money moving: they don't make a counterpart known.
+_OWN_MONEY = frozenset({categories.OWN_TRANSFER, categories.CARD_PAYMENT, categories.CASH_BOX})
 
 RateForMonth = Callable[[str], Rate | None]
 
@@ -268,6 +272,10 @@ def _unusual_incomes(
         return []
     first = min(m.day for m in movements)
     incomes = [m for m in movements if m.kind == "income" and m.amount < 0]
+    paid_on: defaultdict[str, list[date]] = defaultdict(list)
+    for move in movements:
+        if _paid_you(move):
+            paid_on[move.merchant].append(move.day)
     found = []
     for move in incomes:
         if move.link == "investment":
@@ -278,10 +286,7 @@ def _unusual_incomes(
         if dop is None or -dop < UNUSUAL_INCOME_DOP:
             continue
         start = move.day - timedelta(days=HISTORY_DAYS)
-        seen = any(
-            other.merchant == move.merchant and start <= other.day < move.day for other in incomes
-        )
-        if not seen:
+        if not any(start <= day < move.day for day in paid_on[move.merchant]):
             known = min(HISTORY_DAYS, (move.day - first).days)
             since = (
                 t("analysis.review.since_last_year")
@@ -291,6 +296,11 @@ def _unusual_incomes(
             reason = t("analysis.review.unusual_income", amount=money(-dop, "DOP"), since=since)
             found.append(_item("unusual_income", move, dop, reason))
     return found
+
+
+def _paid_you(move: Movement) -> bool:
+    """A credit, whatever its category, that was not your own money moving."""
+    return move.amount < 0 and move.ref not in _OWN_MONEY
 
 
 def _large_third_party(
