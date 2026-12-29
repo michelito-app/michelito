@@ -220,6 +220,14 @@ def test_a_worker_that_dies_fails_only_that_file() -> None:
     assert dead.value.reason in ("memory", "time")
 
 
+def test_an_interpreter_error_out_of_memory_is_not_an_unreadable_file() -> None:
+    # Out of memory inside its own C code, Python can lose the MemoryError and raise this instead.
+    lost = SystemError("<function f> returned NULL without setting an exception")
+    assert pdf_worker._caused_by_memory(lost)
+    assert pdf_worker._caused_by_memory(MemoryError())
+    assert not pdf_worker._caused_by_memory(ValueError("not a PDF"))
+
+
 # 14. Worker hardening.
 
 

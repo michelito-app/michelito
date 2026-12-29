@@ -324,9 +324,14 @@ def _work(max_pages: int, words_per_page: int, total_words: int, memory: int, cp
 
 
 def _caused_by_memory(error: BaseException) -> bool:
+    """Whether it ran out of memory. A `SystemError` counts: under the memory cap an allocation
+    that fails inside the interpreter can lose its `MemoryError` and surface as "returned NULL
+    without setting an exception"; a bad PDF never raises it."""
     seen: BaseException | None = error
     while seen is not None:
-        if isinstance(seen, MemoryError) or any(isinstance(a, MemoryError) for a in seen.args):
+        if isinstance(seen, (MemoryError, SystemError)) or any(
+            isinstance(a, MemoryError) for a in seen.args
+        ):
             return True
         seen = seen.__cause__ or seen.__context__
     return False
