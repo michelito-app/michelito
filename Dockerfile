@@ -13,7 +13,7 @@ RUN npm run build
 
 # 2. The app: an environment built with uv, without dev dependencies and not installed in
 #    editable mode (the package, with the built interface, ends up inside .venv).
-FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS app
+FROM python:3.13-slim@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f AS app
 COPY --from=ghcr.io/astral-sh/uv:0.13.8@sha256:5cc1805e2426484abca4ad46ea783bab281fdb225fd82d8ce6d66a81254bac85 /uv /usr/local/bin/uv
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
@@ -34,7 +34,7 @@ RUN uv sync --frozen --no-dev --no-editable \
     && test -f "$DISCOVERY/gmail.v1.json"
 
 # 3. The final image: the same Python, the environment and nothing else (no uv, Node or sources).
-FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
+FROM python:3.13-slim@sha256:8ecf205d1da0963036b80808e1d91b2a92c6eb305ecf9e663b5b4934e33d0f1f
 LABEL org.opencontainers.image.title="Michelito (demo)" \
       org.opencontainers.image.description="Public demo of a personal finance tool, with made-up data" \
       org.opencontainers.image.licenses="AGPL-3.0-or-later"
