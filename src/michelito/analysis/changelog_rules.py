@@ -44,10 +44,11 @@ IGNORED_COLUMNS = frozenset(
         "dismissed_at",
         "decided_at",
         "linked_at",
+        "marked_at",
     }
 )
 IGNORED_BY_TABLE: Mapping[str, frozenset[str]] = {
-    "categories": frozenset({"name", "color", "hidden", "auto_color"}),
+    "categories": frozenset({"color", "auto_color"}),
 }
 # Tables where having no row is the same as having one with these values (`transaction_notes`
 # deletes a row left empty): compared column by column, never the whole row.
@@ -375,7 +376,12 @@ def _row_text(table: str, row: Row, columns: Sequence[str], whole: bool) -> str:
         return f"«{row.get('keyword')}»"
     if table == "categories":
         kind = str(row.get("kind"))
-        return f"{row.get('name')} ({KIND_LABELS.get(kind, kind)})"
+        text = f"{row.get('name')} ({KIND_LABELS.get(kind, kind)})"
+        return f"{text}, {t('analysis.changelog_rules.hidden')}" if row.get("hidden") else text
+    if table == "exchange_rates":
+        return t("analysis.changelog_rules.month_rate", value=row.get("dop_per_usd"))
+    if table == "notification_paid":
+        return t("analysis.changelog_rules.card_paid")
     if table == "transaction_notes":
         return ", ".join(_note_text(c, row.get(c)) for c in columns) or _NOTHING
     if table == "alerts":

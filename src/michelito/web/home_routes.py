@@ -13,7 +13,7 @@ from fastapi import FastAPI, HTTPException, Path, Query
 from pydantic import BaseModel, Field, StrictBool
 
 from michelito.analysis import accounts as account_data
-from michelito.analysis import home_store, rates, salary_marks
+from michelito.analysis import changelog, home_store, rates, salary_marks
 from michelito.hosted import notify_load, notify_store
 from michelito.i18n import t
 from michelito.web import accounts as accounts_view
@@ -269,7 +269,13 @@ def register(
                 raise HTTPException(404, t("web.home.unknown_card"))
             if view.to_pay is None or view.to_pay.due_date != body.due_date:
                 raise HTTPException(409, t("web.home.not_due"))
-            with conn:
+            notify_store.ensure(conn)  # outside the change: it may create the table
+            due = body.due_date.isoformat()
+            target = f"card-paid-{account_id}-{due}"
+            with (
+                conn,
+                changelog.track(conn, "card_paid", "link", target, f"{view.label} · {due}"),
+            ):
                 if body.paid:
                     notify_store.mark_paid(conn, account_id, body.due_date)
                 else:

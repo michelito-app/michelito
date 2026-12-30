@@ -53,7 +53,7 @@ from michelito.web import (
     proposals_shared,
     voucher_proposals,
 )
-from michelito.web.ai_actions import Runner
+from michelito.web.ai_action import Runner
 from michelito.web.log_routes import entry_views
 from michelito.web.log_schemas import EntryOut
 from michelito.web.proposals_shared import SharedItemOut

@@ -1,5 +1,7 @@
 """AI proposals of kind `record` (schema 44): actions of the app (`web.ai_actions`), in order.
 
+- `Weight`: what the rows an action touched on that copy say of it, whatever its name and
+  arguments: whether it removes records, and how many it changes (`web.ai_policy`).
 - `rehearse`: runs them all, through the app's own routes, on a throwaway copy of the database
   (encrypted like it, deleted at once). If one does not fit, nothing is saved anywhere and the AI
   is told which and why. What each one did there, as the change log says it, is its preview.
@@ -14,6 +16,7 @@ import json
 import logging
 import sqlite3
 import tempfile
+from collections import Counter
 from collections.abc import Iterator, Mapping, Sequence
 from contextlib import closing, contextmanager
 from dataclasses import dataclass, replace
@@ -27,8 +30,8 @@ from michelito import db, encrypted
 from michelito.analysis import changelog
 from michelito.i18n import t
 from michelito.migrations_v44 import PLAN_MAX, PREVIEW_MAX, REASON_MAX
-from michelito.web import ai_actions, proposals
-from michelito.web.ai_actions import Action, ActionError, Runner
+from michelito.web import ai_action, ai_actions, proposals
+from michelito.web.ai_action import Action, ActionError, Runner
 from michelito.web.log_routes import entry_views
 from michelito.web.log_schemas import SideOut
 from michelito.web.proposals import ProposalError
@@ -38,6 +41,32 @@ log = logging.getLogger(__name__)
 
 KIND = "record"
 ITEMS_MAX = 50
+# What is owed between people, and the rest of what a person records.
+_OWED = ("ledger_entries", "ledger_payments")
+_RECORDS = (
+    "loans",
+    "loan_rates",
+    "loan_balances",
+    "loan_installments",
+    "installment_plans",
+    "cash_entries",
+    "cash_schedules",
+    "cash_reconciliations",
+    "categories",
+    "tags",
+    "alerts",
+    "insights",
+)
+_PENDING = "pending"  # `cash_entries.status`
+# One row each per thing the person would have to check.
+_COUNTED = (
+    *_OWED,
+    "cash_entries",  # a schedule that starts in the past writes every one since
+    "installment_links",
+    "loan_links",
+    "link_members",
+    "transaction_tags",
+)
 
 
 @dataclass(frozen=True)
@@ -60,7 +89,7 @@ class RecordError(ActionError):
     def __init__(self, index: int, error: ActionError) -> None:
         super().__init__(str(error))
         self.index = index
-        self.duplicate = isinstance(error, ai_actions.PossibleDuplicate)
+        self.duplicate = isinstance(error, ai_action.PossibleDuplicate)
 
 
 class RecordItemOut(BaseModel):
@@ -69,6 +98,15 @@ class RecordItemOut(BaseModel):
     status: str
     message: str
     changes: list[dict[str, Any]]  # `log_schemas.EntryOut`, without the rows
+
+
+def weight_of(preview: str) -> tuple[bool, int]:
+    """Whether a saved preview removes records, and how many it touches (`_weight`)."""
+    changes = json.loads(preview)
+    return (
+        any(c.get("removes", False) for c in changes),
+        sum(int(c.get("records", 0)) for c in changes),
+    )
 
 
 def record_of(plan: str, reason: str = "") -> Record | None:
@@ -104,6 +142,26 @@ def _last_change(workspace: Workspace) -> int:
         return int(conn.execute("SELECT COALESCE(MAX(id), 0) FROM change_log").fetchone()[0])
 
 
+def _weight(entry: changelog.Entry) -> dict[str, Any]:
+    """`removes`: the entry takes away something recorded (a debt with someone counts even when
+    another takes its place: it stops being theirs). `records`: how many it touches."""
+    gone: Counter[str] = Counter()
+    touched: Counter[str] = Counter()
+    for change in entry.changes:
+        touched[change.table] += 1
+        if (change.after or change.before or {}).get("status") == _PENDING:
+            continue  # a scheduled one nobody answered yet: skipping it takes nothing away
+        if change.after is None:
+            gone[change.table] += 1
+        elif change.before is None and change.table not in _OWED:
+            gone[change.table] -= 1
+    removes = any(gone[table] > 0 for table in (*_OWED, *_RECORDS))
+    return {
+        "removes": removes,
+        "records": max((touched[table] for table in _COUNTED), default=0),
+    }
+
+
 def _changes_after(workspace: Workspace, last: int) -> list[dict[str, Any]]:
     """What was logged after `last`, as the log shows it; an undo as the change it undoes."""
     with closing(db.connect(workspace.database, workspace.key)) as conn:
@@ -111,6 +169,7 @@ def _changes_after(workspace: Workspace, last: int) -> list[dict[str, Any]]:
         chains = changelog.toggles(conn)
         found = [changelog.get(conn, chains.root(int(i))) for i in ids]
         views = entry_views(conn, found)
+        weights = {entry.id: _weight(entry) for entry in found}
     # The rows are the log's own business: here only what the line says.
     return [
         view.model_copy(
@@ -120,6 +179,7 @@ def _changes_after(workspace: Workspace, last: int) -> list[dict[str, Any]]:
                 "fingerprints": [],
             }
         ).model_dump(mode="json")
+        | weights[view.id]
         for view in views
     ]
 
@@ -132,7 +192,7 @@ async def rehearse(
     copy = _copy(runner.workspace)
     place = await anyio.to_thread.run_sync(copy.__enter__)
     try:
-        trial = replace(runner, workspace=place)
+        trial = replace(runner, workspace=place, trial=stop)
         previews = []
         for index, record in enumerate(records):
             last = await anyio.to_thread.run_sync(_last_change, place)

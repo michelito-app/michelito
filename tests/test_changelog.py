@@ -85,9 +85,11 @@ def test_a_row_needs_to_exist_as_it_was_left() -> None:
     assert not can_undo([], {})
 
 
-def test_category_name_color_and_hidden_are_not_changes() -> None:
+def test_a_category_color_is_not_a_change_but_its_name_and_hiding_it_are() -> None:
     before = {"id": 9, "name": "Travel", "kind": "expense", "color": None, "hidden": 0}
-    assert changed_columns("categories", before, {**before, "name": "Trips", "hidden": 1}) == ()
+    assert changed_columns("categories", before, {**before, "color": "#112233"}) == ()
+    renamed = {**before, "name": "Trips", "hidden": 1}
+    assert changed_columns("categories", before, renamed) == ("name", "hidden")
     # The automatic colour (`analysis.category_colors`) is written on read, not by the user.
     assert changed_columns("categories", before, {**before, "auto_color": "#1F4FD8"}) == ()
     assert changed_columns("categories", before, {**before, "kind": "income"}) == ("kind",)

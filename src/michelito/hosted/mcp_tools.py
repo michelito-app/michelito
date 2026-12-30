@@ -288,6 +288,12 @@ READ_TOOLS: tuple[ReadTool, ...] = (
         "/api/installments",
     ),
     ReadTool(
+        "list_tags",
+        "Tags",
+        "The person's tags, with what each one adds up to.",
+        "/api/tags",
+    ),
+    ReadTool(
         "list_investments",
         "Investments",
         "Investments with their capital, yield and state.",

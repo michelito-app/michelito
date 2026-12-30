@@ -581,11 +581,15 @@ def test_the_rehearsal_copy_is_encrypted_and_deleted(
 
 
 def test_every_field_an_action_takes_is_in_the_tools_schema() -> None:
-    for action in ai_actions.in_area(ai_actions.SHARED):
-        missing = set(action.body.model_fields) - set(mcp_record_tool._SHARED_FIELDS)
-        assert not missing, (action.name, missing)
+    for tool in mcp_record_tool.TOOLS.values():
+        for action in ai_actions.in_area(tool.area):
+            missing = set(action.body.model_fields) - set(tool.fields)
+            assert not missing, (action.name, missing)
+    areas = {a.area for a in ai_actions.ACTIONS}
+    assert areas == {t.area for t in mcp_record_tool.TOOLS.values()} | {ai_actions.LOG}
     listed = json.dumps(mcp_record_tool.descriptors())
-    assert "oneOf" not in listed and "anyOf" not in listed  # Gemini does not take them
+    for refused in ("oneOf", "anyOf", "$ref", '"null"'):  # Gemini does not take them
+        assert refused not in listed
 
 
 def test_a_field_the_action_does_not_take_is_refused(h: Hosted, direct: str) -> None:

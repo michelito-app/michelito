@@ -24,6 +24,7 @@ MESSAGES: dict[str, str] = {
     "web.installments.not_a_charge": "solo un cargo de tarjeta puede ser una cuota",
     "web.installments.number_over_count": "la cuota no puede pasar del total de cuotas",
     "web.installments.none": "sin plan de cuotas",
+    "web.installments.yours": "tuyo",
     "web.installments.log_plan": "plan de cuotas {name}",
     "web.installments.log_number": "cuota {number} de {name}",
     "web.review.loan_payments": (
@@ -40,6 +41,7 @@ MESSAGES: dict[str, str] = {
     "web.review.installment_refund": "{name}: el comercio devolvió dinero en esta tarjeta",
     # Shared by several routes.
     "web.unknown_transaction": "transacción desconocida",
+    "web.month_rate": "Tasa del dólar de {month}",
     "web.salary.yes": "es mi salario",
     "web.salary.no": "no es mi salario",
     "web.salary.auto": "lo decide Michelito",
@@ -53,6 +55,8 @@ MESSAGES: dict[str, str] = {
     "web.ai.unknown_person": (
         "no hay una sola persona que sea «{who}»: agrégala primero o pregunta quién es"
     ),
+    "web.ai.unknown_name": "no hay uno solo llamado «{name}»: usa su número",
+    "web.ai.already_there": "«{name}» ya parece estar registrado",
     "web.ai.unknown_group_name": "no hay un solo grupo activo llamado «{name}»",
     "web.ai.unknown_expense": "el gasto {id} no está en el grupo {group}",
     "web.ai.bank_expense": (

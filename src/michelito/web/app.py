@@ -1034,10 +1034,28 @@ def create_app(
     def post_category(body: CategoryBody) -> CategoryOut:
         with connection() as conn:
             try:
-                with conn:
+                before = {m.fingerprint: m.ref for m in load_flow(conn)} if body.keywords else {}
+                with (
+                    conn,
+                    changelog.track(
+                        conn,
+                        "keywords" if body.keywords else "category_edit",
+                        "category",
+                        "0",
+                        body.name.strip(),
+                        before=edit_log.NOTHING,
+                    ) as draft,
+                ):
                     made = catalog.create(conn, body.name, body.kind, body.color)
-                    with track_keywords(conn, made.id):
+                    draft.target, draft.subject = str(made.id), made.name
+                    if body.keywords:
                         catalog.set_keywords(conn, made.id, body.keywords)
+                        known = catalog.load(conn)
+                        draft.after = _words(known.by_id(made.id))
+                        now = load_flow(conn, known)
+                        draft.fingerprints = {
+                            m.fingerprint for m in now if before.get(m.fingerprint, m.ref) != m.ref
+                        }
             except catalog.CategoryError as exc:
                 raise category_error(exc) from None
             return category_out(conn, made.id)
@@ -1083,17 +1101,19 @@ def create_app(
         changes)."""
         color = body.color if "color" in body.model_fields_set else catalog.KEEP
         with connection() as conn:
+            # Only its kind: the two labels say it all. With a new name too, the rows are described.
+            only_kind = body.kind is not None and body.name is None and body.hidden is None
             try:
                 with conn:
                     current = catalog.load(conn).by_id(category_id)
                     with changelog.track(
                         conn,
-                        "category_kind",
+                        "category_kind" if only_kind else "category_edit",
                         "category",
                         str(category_id),
                         current.name if current is not None else str(category_id),
-                        before=None if current is None else KIND_LABELS[current.kind],
-                        after=None if body.kind is None else KIND_LABELS[body.kind],
+                        before=KIND_LABELS[current.kind] if only_kind and current else None,
+                        after=KIND_LABELS[body.kind] if only_kind and body.kind else None,
                         fingerprints=in_category(conn, category_id),
                     ):
                         catalog.update(
@@ -1169,7 +1189,12 @@ def create_app(
         if body.value.quantize(_RATE_QUANTUM) <= 0:
             raise HTTPException(422, t("web.rate_not_positive"))
         with connection() as conn:
-            with conn:
+            with (
+                conn,
+                changelog.track(
+                    conn, "month_rate", "link", f"rate-{month}", t("web.month_rate", month=month)
+                ),
+            ):
                 rates.set_manual(conn, month, body.value)
             saved = rates.load(conn)[month]
         return SavedRateOut(

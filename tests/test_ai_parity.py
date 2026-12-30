@@ -1,8 +1,8 @@
 """Everything a person can record in the app, an AI can record too.
 
 Every write route of the app is in exactly one place: covered by an action (`web.ai_actions`),
-covered by an older tool (`BY_TOOL`), kept for the person (`PERSON_ONLY`, with the reason), or
-listed for a later stage (`LATER`). A new write route fails here until someone decides."""
+covered by an older tool (`BY_TOOL`), or kept for the person (`PERSON_ONLY`, with the reason). A
+new write route fails here until someone decides."""
 
 from __future__ import annotations
 
@@ -52,54 +52,10 @@ PERSON_ONLY = {
     "PUT /api/onboarding/flags/{flag}": "interface state",
     "POST /api/today/seen": "interface state",
     "POST /api/shared/review-people/done": "interface state",
+    "PATCH /api/log/{entry_id}": "the person's own note on a change: it records nothing",
     "POST /api/categories/{category_id}/preview": "changes nothing",
     "* /api": "not found",
     "* /api/{rest:path}": "not found",
-}
-
-# The next stages of recording through an AI (.superpowers/sdd/mcp-direct-writes.md).
-LATER = {
-    "loans": ("* /api/loans*",),
-    "installments": ("* /api/installments*",),
-    "recurring": (
-        "* /api/recurring/*",
-        "POST /api/transactions/{fingerprint}/recurring",
-        "PUT /api/today/cards/{key}/paid",
-    ),
-    "exchanges": (
-        "* /api/exchanges*",
-        "POST /api/review/unusual_income/{fingerprint}/exchange",
-        "PUT /api/rates/{month}",
-    ),
-    "cash": (
-        "* /api/cash-box/deposits/*",
-        "* /api/cash-box/stored/*",
-        "* /api/cash-box/schedules*",
-        "PUT /api/cash-box/entries/{entry_id}",
-        "DELETE /api/cash-box/entries/{entry_id}",
-        "POST /api/cash-box/occurrences/{entry_id}",
-        "POST /api/cash-box/reconcile",
-    ),
-    "reserves": ("* /api/reserves*", "POST /api/reserve-suggestions/dismiss"),
-    "investments": ("* /api/investments*",),
-    "budget": ("* /api/budget/*",),
-    "tags": ("* /api/tags*",),
-    "categories": (
-        "POST /api/categories",
-        "PATCH /api/categories/{category_id}",
-        "DELETE /api/categories/{category_id}",
-        "PUT /api/one-off-suggestions/{fingerprint}",
-        "PUT /api/transactions/{fingerprint}/salary",
-    ),
-    "loose charges and vouchers": (
-        "* /api/provisional/*",
-        "* /api/vouchers/{fingerprint}*",
-        "* /api/receipts/*",
-    ),
-    "the log's notes and month readings": (
-        "PATCH /api/log/{entry_id}",
-        "DELETE /api/insights/{month}",
-    ),
 }
 
 
@@ -127,7 +83,6 @@ def _places(route: str) -> list[str]:
         found.append(BY_TOOL[route])
     if any(fnmatchcase(route, p) for p in PERSON_ONLY):
         found.append("person only")
-    found += [stage for stage, ps in LATER.items() if any(fnmatchcase(route, p) for p in ps)]
     return found
 
 
@@ -143,5 +98,4 @@ def test_no_write_is_in_two_places(writes: set[str]) -> None:
 def test_nothing_listed_is_gone(writes: set[str]) -> None:
     listed = {r for a in ai_actions.ACTIONS for r in a.routes} | set(BY_TOOL)
     assert sorted(listed - writes) == []
-    patterns = [*PERSON_ONLY, *(p for ps in LATER.values() for p in ps)]
-    assert [p for p in patterns if not any(fnmatchcase(r, p) for r in writes)] == []
+    assert [p for p in PERSON_ONLY if not any(fnmatchcase(r, p) for r in writes)] == []

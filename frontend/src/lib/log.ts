@@ -111,6 +111,7 @@ const KINDS = [
   'keywords',
   'category_kind',
   'category_deleted',
+  'category_edit',
   'budget',
   'budget_warning',
   'reserve',
@@ -118,6 +119,8 @@ const KINDS = [
   'reserve_dismissal',
   'onboarding',
   'salary',
+  'month_rate',
+  'card_paid',
 ] as const
 
 /** Name of each kind (in the filter's order). */

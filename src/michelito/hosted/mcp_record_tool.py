@@ -1,5 +1,8 @@
 """The AI connector's tools that record through the app's own actions (`web.ai_actions`): one per
-area (`record_shared`) and `undo_change`; their schemas and argument checks (pure).
+area (`TOOLS`) and `undo_change`; their schemas and argument checks (pure).
+
+Shared's fields are written by hand; the other tools' come from their actions' own models
+(`hosted.mcp_schemas`), so a new field of a screen reaches the AI by itself.
 
 What they save is a `record` proposal (`web.ai_records`). It is recorded at once when the person
 let this connection record directly and `web.ai_policy` agrees; otherwise it waits in Review.
@@ -8,18 +11,19 @@ Names, descriptions and schemas are for the model, in English.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
 
 from pydantic import ValidationError
 
+from michelito.hosted import mcp_schemas
 from michelito.hosted.mcp_tools import FINGERPRINT, ToolInputError
-from michelito.web import ai_actions
+from michelito.web import ai_actions, ai_debt_actions, ai_plan_actions, ai_shared_actions
 from michelito.web.ai_records import ITEMS_MAX, Record
 
 SHARED = "record_shared"
 UNDO = "undo_change"
-NAMES = (SHARED, UNDO)
 
 _CENTS: dict[str, Any] = {"type": "integer", "minimum": 0, "description": "Cents."}
 _NAME: dict[str, Any] = {"type": "string", "minLength": 1, "maxLength": 80}
@@ -50,8 +54,16 @@ _DAY: dict[str, Any] = {
     "pattern": r"^\d{4}-\d{2}-\d{2}$",
     "description": "YYYY-MM-DD",
 }
-_PEOPLE: dict[str, Any] = {"type": "array", "maxItems": ai_actions.PEOPLE_MAX, "items": _PERSON}
-_SHARES: dict[str, Any] = {"type": "array", "maxItems": ai_actions.PEOPLE_MAX, "items": _SHARE}
+_PEOPLE: dict[str, Any] = {
+    "type": "array",
+    "maxItems": ai_shared_actions.PEOPLE_MAX,
+    "items": _PERSON,
+}
+_SHARES: dict[str, Any] = {
+    "type": "array",
+    "maxItems": ai_shared_actions.PEOPLE_MAX,
+    "items": _SHARE,
+}
 _BOOL: dict[str, Any] = {"type": "boolean"}
 _ID: dict[str, Any] = {"type": "integer"}
 
@@ -153,17 +165,118 @@ def _uses(area: str) -> str:
     return "\n".join(f"- {a.name}: {a.use}" for a in ai_actions.in_area(area))
 
 
-SHARED_DESCRIPTION = (
-    "Record anything of Shared (groups, people, expenses split with others, payments, who owes "
-    "whom). Everything is tried first: if one action does not fit, nothing is saved and you are "
+_HOW = (
+    " Everything is tried first: if one action does not fit, nothing is saved and you are "
     "told which and why. The answer says whether it was recorded or waits for the person's "
-    "approval; deleting and closing a debt without a payment always wait. If anything is "
-    "unclear (who someone is, how it was split, whether it was already recorded), ask the "
-    "person first, one thing at a time. If it answers possible_duplicate, ask, and send it "
-    "again with not_duplicates only if they say it is a different one. To split several bank "
-    "expenses at once, propose_shared_changes is shorter. Actions and their fields ('?': "
-    "optional; 'group': group_id or group):\n" + _uses(ai_actions.SHARED)
+    "approval. If anything is unclear, ask the person first, one thing at a time. If it answers "
+    "possible_duplicate, ask, and send it again with not_duplicates only if they say it is a "
+    "different one."
 )
+_FIELDS = " Actions and their fields ('?': optional):\n"
+
+
+@dataclass(frozen=True)
+class Tool:
+    name: str
+    area: str
+    title: str
+    about: str
+    fields: dict[str, dict[str, Any]]
+
+    @property
+    def description(self) -> str:
+        return self.about + _HOW + _FIELDS + _uses(self.area)
+
+    @property
+    def schema(self) -> dict[str, Any]:
+        return _schema(self.area, self.fields)
+
+
+def _tool(name: str, area: str, title: str, about: str) -> Tool:
+    bodies = [a.body for a in ai_actions.in_area(area)]
+    return Tool(name, area, title, about, mcp_schemas.merged(bodies))
+
+
+TOOLS: Mapping[str, Tool] = {
+    tool.name: tool
+    for tool in (
+        Tool(
+            SHARED,
+            ai_actions.SHARED,
+            "Record in Shared",
+            "Record anything of Shared (groups, people, expenses split with others, payments, who "
+            "owes whom). Deleting and closing a debt without a payment always wait for approval. "
+            "To split several bank expenses at once, propose_shared_changes is shorter. 'group' "
+            "below: group_id or group.",
+            _SHARED_FIELDS,
+        ),
+        _tool(
+            "record_loans",
+            ai_debt_actions.LOANS,
+            "Record loans",
+            "Record the person's loans: their data, balances, changes of rate or installment, and "
+            "which transactions pay them (ids: list_loans).",
+        ),
+        _tool(
+            "record_installments",
+            ai_debt_actions.INSTALLMENTS,
+            "Record purchases in installments",
+            "Record card purchases paid in installments and which charges are theirs (ids: "
+            "list_installment_plans).",
+        ),
+        _tool(
+            "record_recurring",
+            ai_debt_actions.RECURRING,
+            "Record recurring payments",
+            "Record which payments repeat (list_recurring), and that a card was already paid.",
+        ),
+        _tool(
+            "record_exchanges",
+            ai_debt_actions.EXCHANGES,
+            "Record currency exchanges",
+            "Record currency exchanges between the person's transactions, and the rate to use for "
+            "a month.",
+        ),
+        _tool(
+            "record_cash",
+            ai_plan_actions.CASH,
+            "Record cash",
+            "Record what happens to the person's cash (get_cash_box): withdrawals kept as cash, "
+            "deposits made from it, scheduled payments, counting it. New single entries go with "
+            "import_cash_entries.",
+        ),
+        _tool(
+            "record_budget",
+            ai_plan_actions.BUDGET,
+            "Record the budget",
+            "Record the monthly budget by category (get_budget) and the reserves for future "
+            "expenses (list_reserves).",
+        ),
+        _tool(
+            "record_investments",
+            ai_plan_actions.INVESTMENTS,
+            "Record investments",
+            "Record money the person invested with someone and what came back (ids: "
+            "list_investments).",
+        ),
+        _tool(
+            "record_labels",
+            ai_plan_actions.LABELS,
+            "Record categories and tags",
+            "Create and change categories (ids: list_categories) and tags. To change the category "
+            "of transactions use propose_transaction_changes instead.",
+        ),
+        _tool(
+            "record_details",
+            ai_plan_actions.DETAILS,
+            "Record details of a transaction",
+            "Record what is known of single transactions: charges the statement has not brought, "
+            "transfer vouchers, store receipts, which income is the salary; and delete a month's "
+            "reading.",
+        ),
+    )
+}
+NAMES = (*TOOLS, UNDO)
 UNDO_DESCRIPTION = (
     "Undo a change (or put it back, with redo) by its id. What you recorded directly is undone at "
     "once when you may record directly; undoing what the person did or approved waits for "
@@ -188,12 +301,7 @@ def _descriptor(name: str, title: str, text: str, schema: dict[str, Any]) -> dic
 
 def descriptors() -> list[dict[str, Any]]:
     return [
-        _descriptor(
-            SHARED,
-            "Record in Shared",
-            SHARED_DESCRIPTION,
-            _schema(ai_actions.SHARED, _SHARED_FIELDS),
-        ),
+        *(_descriptor(x.name, x.title, x.description, x.schema) for x in TOOLS.values()),
         _descriptor(UNDO, "Undo a change", UNDO_DESCRIPTION, _UNDO_SCHEMA),
     ]
 
@@ -222,6 +330,9 @@ def _record(area: str, index: int, given: Any) -> Record:
         raise ToolInputError(f"{where}: unknown action")
     reason = _text(given, "reason", 300)
     fields = {k: v for k, v in given.items() if k not in ("action", "reason")}
+    unknown = mcp_schemas.unknown_field(action.body, fields)
+    if unknown:
+        raise ToolInputError(f"{where}.{unknown[:80]}: unknown field")
     try:
         return Record(action, action.body.model_validate(fields), reason)
     except ValidationError as error:
@@ -238,11 +349,12 @@ def request_of(name: str, arguments: Any) -> Request:
     """The checked arguments (`ToolInputError` if they do not fit)."""
     if not isinstance(arguments, dict):
         raise ToolInputError("arguments must be an object")
-    schema = _UNDO_SCHEMA if name == UNDO else _schema(ai_actions.SHARED, _SHARED_FIELDS)
+    tool = TOOLS.get(name)
+    schema = _UNDO_SCHEMA if tool is None else tool.schema
     unknown = sorted(set(arguments) - set(schema["properties"]))
     if unknown:
         raise ToolInputError(f"unknown argument {str(unknown[0])[:60]}")
-    if name == UNDO:
+    if tool is None:
         return _undo_request(arguments)
     raw = arguments.get("actions")
     if not isinstance(raw, list) or not 1 <= len(raw) <= ITEMS_MAX:
@@ -253,7 +365,7 @@ def request_of(name: str, arguments: Any) -> Request:
     return Request(
         _text(arguments, "title", 120, required=True),
         _text(arguments, "explanation", 2000),
-        [_record(ai_actions.SHARED, i, given) for i, given in enumerate(raw)],
+        [_record(tool.area, i, given) for i, given in enumerate(raw)],
         not_duplicates,
     )
 

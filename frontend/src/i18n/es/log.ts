@@ -38,6 +38,7 @@ export const log = {
   'log.kind.keywords': 'Palabras clave',
   'log.kind.category_kind': 'Tipo de categoría',
   'log.kind.category_deleted': 'Categoría borrada',
+  'log.kind.category_edit': 'Categoría creada o cambiada',
   'log.kind.budget': 'Presupuesto',
   'log.kind.budget_warning': 'Aviso de lo habitual',
   'log.kind.reserve': 'Reserva',
@@ -45,6 +46,8 @@ export const log = {
   'log.kind.reserve_dismissal': 'Sugerencia de reserva',
   'log.kind.onboarding': 'Primeros pasos',
   'log.kind.salary': 'Salario',
+  'log.kind.month_rate': 'Tasa del mes',
+  'log.kind.card_paid': 'Tarjeta ya pagada',
 
   'log.undone': 'Deshecho: {line}',
   'log.affected': {

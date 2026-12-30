@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
@@ -118,6 +118,10 @@ TRACKED = (
     "insights",
     # What the person said of a salary deposit (schema 39).
     "salary_marks",
+    # The person's RD$ per US$ of a month, and the cards they said they already paid (a hosted
+    # table that only exists once something is marked).
+    "exchange_rates",
+    "notification_paid",
 )
 _CAPTURE = "changelog_capture"
 
@@ -199,6 +203,8 @@ def _install(conn: sqlite3.Connection) -> None:
     )
     for table in TRACKED:
         columns = _columns(conn, table)
+        if not columns:
+            continue  # not created yet: nothing to copy
 
         def row(prefix: str, columns: list[str] = columns) -> str:
             return "json_object(" + ", ".join(f"'{c}', {prefix}.\"{c}\"" for c in columns) + ")"
@@ -826,9 +832,61 @@ def _restore_soft(conn: sqlite3.Connection, change: Change) -> None:
     )
 
 
+def _put_back(conn: sqlite3.Connection, change: Change) -> None:
+    """The columns of a row that is still there, as they were."""
+    assert change.before is not None
+    names = _checked(conn, change.table, change.columns)
+    where, args = _where(conn, change.table, change.key)
+    sets = ", ".join(f'"{n}" = ?' for n in names)
+    done = conn.execute(
+        f"UPDATE {change.table} SET {sets} WHERE {where}",
+        [*(change.before[n] for n in names), *args],
+    )
+    if done.rowcount != 1:  # never leave a half-done undo: the caller refuses it
+        raise sqlite3.IntegrityError(f"{change.table}: the row to put back is gone")
+
+
+def _held(conn: sqlite3.Connection, change: Change, created: Collection[tuple[Any, ...]]) -> bool:
+    """A row that was there and that this entry hung from one it created (a plan given to a new
+    group): deleting that one first would take it along (`ON DELETE CASCADE`)."""
+    if change.before is None or change.after is None or change.table in SOFT_DEFAULTS:
+        return False
+    keys = conn.execute(f"PRAGMA foreign_key_list({change.table})").fetchall()
+    return any(
+        row["from"] in change.columns
+        and row["on_delete"] == "CASCADE"
+        and (row["table"], change.after[row["from"]]) in created
+        for row in keys
+    )
+
+
+def _broken(conn: sqlite3.Connection) -> set[tuple[Any, ...]]:
+    return {tuple(row) for row in conn.execute("PRAGMA foreign_key_check")}
+
+
 def _restore(conn: sqlite3.Connection, changes: Sequence[Change]) -> None:
-    """Put every row back to its *before*: delete what is new (children first) and reinsert or
-    fix the rest (parents first)."""
+    """Put every row back to its *before* (`_put_all_back`). When a row that was there hangs from
+    one that goes, it has to move first, and what it goes back to may not be there yet: the
+    foreign keys wait until the end, and any left broken refuses the undo."""
+    created = {(c.table, *c.key.values()) for c in changes if c.before is None}
+    held = [c for c in changes if _held(conn, c, created)]
+    if not held:
+        _put_all_back(conn, changes)
+        return
+    broken = _broken(conn)
+    conn.execute("PRAGMA defer_foreign_keys = ON")
+    try:
+        for change in held:
+            _put_back(conn, change)
+        _put_all_back(conn, changes)
+        if _broken(conn) - broken:
+            raise sqlite3.IntegrityError("the undo would leave rows without their parent")
+    finally:
+        conn.execute("PRAGMA defer_foreign_keys = OFF")
+
+
+def _put_all_back(conn: sqlite3.Connection, changes: Sequence[Change]) -> None:
+    """Delete what is new (children first) and reinsert or fix the rest (parents first)."""
     order = {table: i for i, table in enumerate(TRACKED)}
     created = [c for c in changes if c.before is None and c.table not in SOFT_DEFAULTS]
     for change in sorted(created, key=lambda c: -order[c.table]):
@@ -846,13 +904,7 @@ def _restore(conn: sqlite3.Connection, changes: Sequence[Change]) -> None:
                 [change.before[n] for n in names],
             )
         elif change.before is not None:
-            names = _checked(conn, change.table, change.columns)
-            where, args = _where(conn, change.table, change.key)
-            sets = ", ".join(f'"{n}" = ?' for n in names)
-            conn.execute(
-                f"UPDATE {change.table} SET {sets} WHERE {where}",
-                [*(change.before[n] for n in names), *args],
-            )
+            _put_back(conn, change)
 
 
 def _sync_group_tags(conn: sqlite3.Connection, entry: Entry) -> None:

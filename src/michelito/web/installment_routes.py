@@ -359,17 +359,26 @@ def register(
         plan: installment_store.Plan,
         flow: Sequence[Movement],
         after: str,
+        before: str | None = None,
     ) -> Iterator[None]:
         """A change to the whole plan, logged on one of its charges (or the plan itself)."""
         anchor = next((m for m in flow if m.fingerprint in plan.links.values()), None)
         if anchor is not None:
-            with tracked(conn, anchor, label(plan.name), after):
+            with tracked(conn, anchor, before or label(plan.name), after):
                 yield
             return
         try:
             with (
                 conn,
-                changelog.track(conn, LOG_KIND, "link", f"installment-{plan.id}", plan.name),
+                changelog.track(
+                    conn,
+                    LOG_KIND,
+                    "link",
+                    f"installment-{plan.id}",
+                    plan.name,
+                    before=before,
+                    after=after if before is not None else None,
+                ),
             ):
                 yield
         except LinkError as error:
@@ -383,13 +392,35 @@ def register(
                 installment_store.delete(conn, plan_id)
         return Response(status_code=204)
 
+    def edited(
+        conn: sqlite3.Connection, plan: installment_store.Plan, body: EditBody
+    ) -> tuple[str, str]:
+        """The plan before and after an edit, with everything it changes: moving it to someone
+        moves what they owe, so the log (and what the person approves) must say so."""
+
+        def named(contact_id: int | None) -> str:
+            row = conn.execute("SELECT name FROM contacts WHERE id = ?", (contact_id,)).fetchone()
+            return t("web.installments.yours") if row is None else str(row[0])
+
+        before, after = [label(plan.name)], [label((body.name or plan.name).strip())]
+        if body.count is not None and body.count != plan.count:
+            before.append(t("analysis.changelog_rules.installments", count=plan.count))
+            after.append(t("analysis.changelog_rules.installments", count=body.count))
+        if body.owner is not None:
+            before.append(named(plan.contact_id))
+            person, new = body.owner.contact_id, (body.owner.new_person or "").strip()
+            # As `installment_owner.resolve`: an id wins over a name.
+            after.append(new if person is None and new else named(person))
+        return " · ".join(before), " · ".join(after)
+
     @app.patch("/api/installments/{plan_id}")
     def patch_plan(plan_id: int, body: EditBody) -> PlanOut:
         with connection() as conn:
             plan = plan_of(conn, plan_id)
             flow = load_flow(conn)
             now = changelog.now().isoformat()
-            with tracked_plan(conn, plan, flow, label((body.name or plan.name).strip())):
+            before, after = edited(conn, plan, body)
+            with tracked_plan(conn, plan, flow, after, before):
                 installment_store.update(conn, plan_id, now, name=body.name, count=body.count)
                 if body.owner is not None:
                     anchor = next(iter(plan.links.values()), None)

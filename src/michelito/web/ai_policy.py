@@ -5,7 +5,9 @@ proposal waits in Review when (`why_it_waits`):
 
 - `import`: it brings in a bank statement or loose bank charges (the latter are not in the change
   log, so they could not be undone);
-- `deletes` or `closes_debt`: an action deletes, or closes a debt without a payment;
+- `deletes`, `closes_debt` or `rules`: an action deletes, closes a debt without a payment, or
+  changes a rule that reaches many transactions (a category's keywords or kind); or, whatever
+  it is called, its rehearsal took something recorded away (`ai_records.weight_of`);
 - `undoes_person`: it undoes, or puts back, something the person did or approved;
 - `duplicates`: a loose row looks like something already stored, or a shared expense or payment
   from the bank like one already written by hand in that group;
@@ -26,11 +28,13 @@ from typing import Literal
 
 from michelito.analysis import categories, changelog
 from michelito.analysis.spending import Movement
-from michelito.web import ai_actions, ai_records, proposals, proposals_shared
+from michelito.web import ai_action, ai_actions, ai_records, proposals, proposals_shared
 
 LIMIT = 20
 WINDOW = timedelta(hours=1)
-Reason = Literal["import", "deletes", "closes_debt", "undoes_person", "duplicates", "large"]
+Reason = Literal[
+    "import", "deletes", "closes_debt", "rules", "undoes_person", "duplicates", "large"
+]
 
 
 def _category_units(
@@ -62,7 +66,11 @@ def units(conn: sqlite3.Connection, found: proposals.Proposal, flow: Sequence[Mo
         total += 1 if plan is None else len(plan.expenses) + len(plan.payments)
     for action in found.records:
         record = ai_records.record_of(action.plan)
-        total += 1 if record is None else record.action.units(record.args)
+        if record is None or isinstance(record.args, ai_actions.LogChange):
+            total += 1
+            continue
+        _, touched = ai_records.weight_of(action.preview)
+        total += max(record.action.units(record.args), touched)
     return max(1, total)
 
 
@@ -91,10 +99,11 @@ def _record_reason(conn: sqlite3.Connection, found: proposals.Proposal) -> Reaso
         waits = record.action.waits(record.args)
         if waits is not None:
             return waits
-        if isinstance(record.args, ai_actions.LogChange) and not _own_direct(
-            conn, record.args.change_id, found.source
-        ):
-            return "undoes_person"
+        if isinstance(record.args, ai_actions.LogChange):
+            if not _own_direct(conn, record.args.change_id, found.source):
+                return "undoes_person"
+        elif ai_records.weight_of(item.preview)[0]:
+            return "deletes"  # whatever the action is called, its rehearsal took records away
     return None
 
 
@@ -131,7 +140,7 @@ def _by_hand_already(
                 if any(
                     int(row[0]) == cents
                     and row[1] == move.currency
-                    and ai_actions.near(row[2], move.day.isoformat())
+                    and ai_action.near(row[2], move.day.isoformat())
                     for row in rows
                 ):
                     return True
