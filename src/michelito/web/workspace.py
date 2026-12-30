@@ -30,11 +30,13 @@ from michelito.perf import Sink
 @dataclass(frozen=True)
 class Workspace:
     """A request's database and its holders file. `key`: the database's encryption key (hosted
-    mode; never shown in `repr`); None for a plain file (the local board and the demo)."""
+    mode; never shown in `repr`); None for a plain file (the local board and the demo). `copy_of`:
+    for a throwaway copy (`ai_records.rehearse`), the database it was made from."""
 
     database: Path
     holders: Path
     key: bytes | None = field(default=None, repr=False, compare=False)
+    copy_of: Path | None = None
 
 
 @dataclass(frozen=True)

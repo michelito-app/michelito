@@ -57,6 +57,7 @@ from michelito.analysis import (
     reversals,
     transfers,
 )
+from michelito.analysis.flow_parts import FlowParts
 from michelito.analysis.rates import Rate
 from michelito.analysis.rates import load as load_rates
 from michelito.parsers.common import CREDIT
@@ -203,6 +204,7 @@ def load_all(
     holders: Sequence[str] | transfers.Holders = (),
     known: catalog.Catalog | None = None,
     today: date | None = None,
+    parts: FlowParts | None = None,
 ) -> tuple[Movement, ...]:
     """Every card and bank account transaction (expenses, income, transfers).
 
@@ -222,34 +224,29 @@ def load_all(
     `known`: the catalog to use (by default the database's; another one, to preview keywords).
     `today`: the local date that decides whether an unanswered scheduled cash collection still
     counts (`cash_box.entry_state`; by default, the system's).
+    `parts`: the expensive steps kept from earlier loads (`flow_parts`; None: none). Every row is
+    read again either way, and each step is reused only if all it depends on is equal, so the
+    result is the same with or without them.
     Each transaction comes out with its category's current name and its reference.
     """
+    parts = parts or FlowParts()
     known = known or catalog.load(conn)
     cards = list(conn.execute(_CARD_TRANSACTIONS))
     # Before counting occurrences: a repeated printout row must not shift the fingerprints.
     banks = _bank_rows(conn)
-    learned = _learned(cards)
     fixes = corrections.load(conn, known)
     live = live_store.load(conn)
-    seen: Counter[tuple[object, ...]] = Counter()
-    movements = []
-    for row in (*cards, *banks):
-        identity = tuple(row[key] for key in _IDENTITY)
-        mark = _fingerprint(row, seen[identity])
-        # A statement row that confirmed a provisional keeps the provisional's identity.
-        movements.append(_movement(row, learned, fixes, live.aliases.get(mark, mark)))
-        seen[identity] += 1
     hidden = _shadowed(conn) if live.provisionals else {}
-    movements.extend(
-        _provisional(item, learned, fixes)
-        for item in live.provisionals
-        if item.fingerprint not in hidden
-    )
+    visible = tuple(p for p in live.provisionals if p.fingerprint not in hidden)
     infos = accounts.account_infos(conn)
-    found = _categorized(conn, movements, infos, holders, known)
-    # At the end: a reversal takes the debit's final category (detected or corrected).
-    reversed_ = reversals.reversal_pairs(found, infos)
-    paired = [_awaiting(_with_reversal(m, reversed_.get(m.fingerprint), fixes)) for m in found]
+    card_rows = _contents(cards)
+    learned = parts.get("learned", card_rows, lambda: _learned(cards))
+    statement = parts.get(
+        "statement",
+        (card_rows, _contents(banks), live.aliases),
+        lambda: _statement_rows((*cards, *banks), learned, live.aliases),
+    )
+    paired = _classified(conn, parts, statement, visible, learned, fixes, infos, holders, known)
     # What was entered by hand in the cash box, after detecting transfers and reversals: it
     # doesn't come from a statement (see `cash_box`).
     day = today or config.local_today()
@@ -262,9 +259,8 @@ def load_all(
     book = ledger_store.load(conn)
     groups = ledger.states(book, rates)
     grouped = group_movements(book, groups, known, fixes)
-    named = tuple(
-        _named(m, known) for m in (*paired, *(m for m in manual if m is not None), *grouped)
-    )
+    extra = (*(m for m in manual if m is not None), *grouped)
+    named = (*paired, *(_named(m, known) for m in extra))
     # Last: the user's links (shared expenses, reimbursements and exchanges) win.
     bank_keys = {info.key for info in infos if info.kind in accounts.BANK_KINDS}
     return with_links(named, links.load(conn), known, bank_keys, rates, groups)
@@ -274,6 +270,7 @@ def reversed_movements(
     conn: sqlite3.Connection,
     holders: Sequence[str] | transfers.Holders = (),
     known: catalog.Catalog | None = None,
+    parts: FlowParts | None = None,
 ) -> tuple[Movement, ...]:
     """The reversed provisionals (`live_store.voided`), which `load_all` leaves out, as they
     would be if they still counted: the same categorization (corrections and notes by their own
@@ -284,11 +281,18 @@ def reversed_movements(
     if not items:
         return ()
     known = known or catalog.load(conn)
-    learned = _learned(conn.execute(_CARD_TRANSACTIONS))
+    parts = parts or FlowParts()
+    cards = list(conn.execute(_CARD_TRANSACTIONS))
+    learned = parts.get("learned", _contents(cards), lambda: _learned(cards))
     fixes = corrections.load(conn, known)
-    movements = [_provisional(item, learned, fixes) for item in items]
-    found = _categorized(conn, movements, accounts.account_infos(conn), holders, known)
-    return tuple(_named(_awaiting(m), known) for m in found)
+    infos = accounts.account_infos(conn)
+    # Its own steps: what is kept of the flow's is of other rows.
+    return _classified(conn, FlowParts(), (), items, learned, fixes, infos, holders, known, False)
+
+
+def _contents(rows: Iterable[sqlite3.Row]) -> tuple[tuple[Any, ...], ...]:
+    """The rows' values, to compare them with the ones of another load (`flow_parts`)."""
+    return tuple(tuple(row) for row in rows)
 
 
 def _learned(cards: Iterable[sqlite3.Row]) -> dict[str, str]:
@@ -298,24 +302,136 @@ def _learned(cards: Iterable[sqlite3.Row]) -> dict[str, str]:
     )
 
 
-def _categorized(
+@dataclass(frozen=True, slots=True)
+class _Row:
+    """A statement row (or a provisional) before the user's corrections, with what decides
+    which merchant rule reaches it (`corrections.Corrections.category_for`)."""
+
+    plain: Movement
+    legacy: tuple[str, ...]  # earlier keys of its merchant
+    kinds: tuple[categories.Kind, ...] | None  # kinds a merchant rule may give it
+
+
+@dataclass(frozen=True, slots=True)
+class _Default:
+    """What a row is without corrections: detected as a transfer, or by keyword."""
+
+    row: _Row
+    detected: str | None
+    keyword: str | None
+    named: Movement  # as the flow shows it, when nothing corrects it nor pairs it
+
+
+def _statement_rows(
+    rows: Iterable[sqlite3.Row], learned: Mapping[str, str], aliases: Mapping[str, str]
+) -> tuple[_Row, ...]:
+    # A statement row that confirmed a provisional keeps the provisional's identity.
+    return tuple(
+        _row(row, learned, aliases.get(mark, mark)) for row, mark in _with_fingerprints(rows)
+    )
+
+
+def _classified(
     conn: sqlite3.Connection,
-    movements: Sequence[Movement],
+    parts: FlowParts,
+    statement: tuple[_Row, ...],
+    provisionals: tuple[live_store.Provisional, ...],
+    learned: Mapping[str, str],
+    fixes: corrections.Corrections,
     infos: Sequence[accounts.AccountInfo],
     holders: Sequence[str] | transfers.Holders,
     known: catalog.Catalog,
-) -> list[Movement]:
-    """Detected transfers first (a correction still wins), then the user's keywords."""
-    detected = transfers.detect_transfers(
-        movements, infos, holders, card_last4=transfers.last4_by_card_account(conn)
+    pair: bool = True,
+) -> tuple[Movement, ...]:
+    """The rows with their final category and its name, links aside: detected transfers first (a
+    correction still wins), then the user's keywords and, at the end, the reversals (`pair`),
+    which take their debit's final category (detected or corrected).
+
+    Three steps are kept (`parts`), each with all it depends on: the transfers and the names
+    without corrections do not depend on the corrections, so correcting a row repeats neither.
+    `learned` is an input of the first on its own: a statement can teach a provisional's merchant
+    another category without any row of `statement` changing.
+    """
+    listed = transfers.as_holders(holders)
+    last4 = transfers.last4_by_card_account(conn)
+    accounts_seen = tuple(infos)
+
+    def detect() -> tuple[tuple[_Row, ...], Mapping[str, str]]:
+        rows = (*statement, *(_provisional(item, learned) for item in provisionals))
+        found = transfers.detect_transfers(
+            [row.plain for row in rows], infos, listed, card_last4=last4
+        )
+        return rows, found
+
+    transfers_found = parts.get(
+        "transfers", (statement, provisionals, learned, accounts_seen, listed, last4), detect
     )
-    kinds = {info.key: info.kind for info in infos}
-    return [
-        _with_detected(m, detected[m.fingerprint])
-        if m.fingerprint in detected
-        else _with_keyword(m, known, kinds.get(m.account))
-        for m in movements
+
+    def by_default() -> tuple[_Default, ...]:
+        rows, detected = transfers_found
+        kinds = {info.key: info.kind for info in infos}
+        return tuple(
+            _default(row, detected.get(row.plain.fingerprint), known, kinds) for row in rows
+        )
+
+    defaults = parts.get("defaults", (transfers_found, accounts_seen, known), by_default)
+    return parts.get(
+        "corrected",
+        (defaults, fixes, accounts_seen, known, pair),
+        lambda: _corrected(defaults, fixes, infos if pair else (), known),
+    )
+
+
+def _default(
+    row: _Row, detected: str | None, known: catalog.Catalog, kinds: Mapping[str, str]
+) -> _Default:
+    keyword = (
+        _keyword_ref(row.plain, known, kinds.get(row.plain.account)) if detected is None else None
+    )
+    plain = _with_default(row.plain, detected, keyword)
+    return _Default(row, detected, keyword, _named(_awaiting(plain), known))
+
+
+def _corrected(
+    defaults: Sequence[_Default],
+    fixes: corrections.Corrections,
+    infos: Sequence[accounts.AccountInfo],
+    known: catalog.Catalog,
+) -> tuple[Movement, ...]:
+    """The user's corrections and the reversals over what each row is by default. `infos`: the
+    accounts whose reversals are paired."""
+    fixed = [_fixed(item.row, fixes) for item in defaults]
+    # A row nothing corrects is already done (`named`): only the others go through every step.
+    found = [
+        item.named if move is None else _with_default(move, item.detected, item.keyword)
+        for item, move in zip(defaults, fixed, strict=True)
     ]
+    reversed_ = reversals.reversal_pairs(found, infos)
+    done = []
+    for item, move, current in zip(defaults, fixed, found, strict=True):
+        debit = reversed_.get(current.fingerprint)
+        if move is None and debit is None:
+            done.append(current)
+            continue
+        if move is None:
+            current = _with_default(item.row.plain, item.detected, item.keyword)
+        done.append(_named(_awaiting(_with_reversal(current, debit, fixes)), known))
+    return tuple(done)
+
+
+def _fixed(row: _Row, fixes: corrections.Corrections) -> Movement | None:
+    """The row with the user's corrections (its own, or its merchant's rule); None: none."""
+    plain = row.plain
+    chosen = fixes.category_for(plain.fingerprint, plain.merchant, row.kinds, row.legacy)
+    if chosen is None and plain.fingerprint not in fixes.transactions:
+        return None
+    return replace(
+        plain,
+        category=chosen or plain.category,
+        one_off=fixes.is_one_off(plain.fingerprint),
+        note=fixes.note_for(plain.fingerprint),
+        corrected=chosen is not None,
+    )
 
 
 GROUP_ACCOUNT = accounts.GROUP_ACCOUNT
@@ -554,17 +670,23 @@ def _awaiting(item: Movement) -> Movement:
     return item
 
 
-def _with_keyword(item: Movement, known: catalog.Catalog, account_kind: str | None) -> Movement:
-    """The longest matching keyword decides, unless the user corrected the transaction."""
-    if item.corrected:
-        return item
+def _keyword_ref(item: Movement, known: catalog.Catalog, account_kind: str | None) -> str | None:
+    """The category of the longest keyword in the text that fits the row's direction."""
     allowed = _kinds_for(account_kind, item.amount < 0)
-    text = categories.clean(item.description)
-    for hit in known.keyword_hits(text):
+    for hit in known.keyword_hits(categories.clean(item.description)):
         if allowed is None or hit.category.kind in allowed:
-            ref = hit.category.ref
-            return replace(item, category=ref, original_category=ref)
-    return item
+            return hit.category.ref
+    return None
+
+
+def _with_default(item: Movement, detected: str | None, keyword: str | None) -> Movement:
+    """A detected transfer is the row's default category; without one, the user's keyword
+    decides, unless the user corrected the transaction."""
+    if detected is not None:
+        return _with_detected(item, detected)
+    if keyword is None or item.corrected:
+        return item
+    return replace(item, category=keyword, original_category=keyword)
 
 
 def _named(item: Movement, known: catalog.Catalog) -> Movement:
@@ -580,11 +702,8 @@ def _named(item: Movement, known: catalog.Catalog) -> Movement:
     )
 
 
-def _with_detected(item: Movement, category: str | None) -> Movement:
-    """What was detected (transfer or reversal) is the default category; a correction replaces
-    it."""
-    if category is None:
-        return item
+def _with_detected(item: Movement, category: str) -> Movement:
+    """What was detected (a transfer) is the default category; a correction replaces it."""
     chosen = item.category if item.corrected else category
     return replace(item, category=chosen, original_category=category)
 
@@ -711,64 +830,60 @@ def _shadowed(conn: sqlite3.Connection) -> Mapping[str, str]:
     return live_near.shadowed(conn)
 
 
-def _provisional(
-    item: live_store.Provisional, learned: dict[str, str], fixes: corrections.Corrections
-) -> Movement:
+def _provisional(item: live_store.Provisional, learned: Mapping[str, str]) -> _Row:
     """A provisional as the statement row it will be (a debit, or a credit for a received
     voucher): the same categorization (merchant rules, MCC learned from the statements) and
     corrections by its own fingerprint."""
-    row = {
-        "transacted_on": item.day.isoformat(),
-        "description": item.merchant,
-        "amount_cents": item.amount_cents,
-        "direction": CREDIT if item.direction == "in" else "debit",
-        "currency": item.currency,
-        "mcc": None,
-        "institution": item.institution,
-        "kind": item.kind,
-        "account": item.account,
-    }
-    return replace(_movement(row, learned, fixes, item.fingerprint), provisional=True)
+    row = _row(
+        {
+            "transacted_on": item.day.isoformat(),
+            "description": item.merchant,
+            "amount_cents": item.amount_cents,
+            "direction": CREDIT if item.direction == "in" else "debit",
+            "currency": item.currency,
+            "mcc": None,
+            "institution": item.institution,
+            "kind": item.kind,
+            "account": item.account,
+        },
+        learned,
+        item.fingerprint,
+    )
+    return replace(row, plain=replace(row.plain, provisional=True))
 
 
-def _movement(
-    row: RowLike,
-    learned: dict[str, str],
-    fixes: corrections.Corrections,
-    mark: str,
-) -> Movement:
-    day = date.fromisoformat(row["transacted_on"])
-    legacy = categories.merchant_key(row["description"])
-    if row["kind"] == "credit_card":
-        merchant, chosen = legacy, fixes.category_for(mark, legacy)
-    else:
-        merchant = categories.bank_merchant_key(row["description"])
-        previous = categories.previous_bank_key(row["description"])
-        chosen = fixes.category_for(mark, merchant, _bank_kinds(row), (previous, legacy))
+def _row(row: RowLike, learned: Mapping[str, str], mark: str) -> _Row:
+    description = row["description"]
+    legacy = categories.merchant_key(description)
     amount = Decimal(row["amount_cents"]) / 100
+    kinds: tuple[categories.Kind, ...] | None = None
+    earlier: tuple[str, ...] = ()
     if row["kind"] != "credit_card":
-        original = categories.categorize_bank(row["description"], row["direction"])
-    elif _is_payment(row):
-        original = categories.CARD_PAYMENT
-    elif _is_promotion(row):
-        original = categories.OTHER_INCOME
+        merchant = categories.bank_merchant_key(description)
+        earlier = (categories.previous_bank_key(description), legacy)
+        kinds = _bank_kinds(row)
+        original = categories.categorize_bank(description, row["direction"])
     else:
-        original = categories.categorize(row["description"], row["mcc"], learned)
-    return Movement(
-        day=day,
+        merchant = legacy
+        if _is_payment(row):
+            original = categories.CARD_PAYMENT
+        elif _is_promotion(row):
+            original = categories.OTHER_INCOME
+        else:
+            original = categories.categorize(description, row["mcc"], learned)
+    plain = Movement(
+        day=date.fromisoformat(row["transacted_on"]),
         merchant=merchant,
-        description=row["description"],
-        category=chosen or original,
+        description=description,
+        category=original,
         amount=-amount if row["direction"] == CREDIT else amount,
         currency=row["currency"],
         institution=row["institution"],
         fingerprint=mark,
-        one_off=fixes.is_one_off(mark),
-        note=fixes.note_for(mark),
-        corrected=chosen is not None,
         account=row["account"],
         original_category=original,
     )
+    return _Row(plain, earlier, kinds)
 
 
 def _bank_kinds(row: RowLike) -> tuple[categories.Kind, ...] | None:

@@ -134,7 +134,7 @@ def _copy(workspace: Workspace) -> Iterator[Workspace]:
             ):
                 origin.backup(copy)
         target.chmod(0o600)
-        yield replace(workspace, database=target)
+        yield replace(workspace, database=target, copy_of=workspace.database)
 
 
 def _last_change(workspace: Workspace) -> int:

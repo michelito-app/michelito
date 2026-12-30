@@ -42,6 +42,7 @@ from michelito.analysis import exchanges as exchange_math
 from michelito.analysis import one_off_dismissals as dismissals
 from michelito.analysis import recurring_marks as marks
 from michelito.analysis.categories import KIND_LABELS
+from michelito.analysis.flow_parts import FlowParts
 from michelito.analysis.spending import Movement
 from michelito.hosted import inbox_store
 from michelito.i18n import t
@@ -305,6 +306,12 @@ def create_app(
             "session": mode.provider.has_session(request),
         }
 
+    def parts() -> FlowParts:
+        """This workspace's kept steps of the flow. A throwaway copy uses those of the database
+        it was made from: they are compared by content, so it only finds what is equal."""
+        found = workspace()
+        return flows.parts(found.copy_of or found.database)
+
     def load_flow(
         conn: sqlite3.Connection, known: catalog.Catalog | None = None
     ) -> tuple[Movement, ...]:
@@ -316,13 +323,17 @@ def create_app(
         unchanged (`FlowCache`) and, within one connection, while no row changed
         (`ConnectionMemo`: a route that needs it several times computes it once); never inside
         a transaction, whose rows may still be rolled back, and never with another catalog (a
-        preview of keywords)."""
+        preview of keywords). When it does have to load, it reuses the steps that did not
+        change (`parts`), which holds in every case: they go by content."""
         found = holders.of(workspace(), conn)
         day = today()
+        # Taken before looking for a kept flow: every request keeps the steps in use, and a
+        # sign-out during the load leaves these behind instead of finding new ones filled.
+        kept = parts()
 
         def computed() -> tuple[Movement, ...]:
             with perf.span("flow"):
-                return spending.load_all(conn, found, known, day)
+                return spending.load_all(conn, found, known, day, kept)
 
         if conn.in_transaction or (known is not None and known != catalog.load(conn)):
             return computed()
@@ -333,10 +344,11 @@ def create_app(
         """The reversed provisionals (`spending.reversed_movements`), kept like the flow (same
         caches, same invalidation: any write to the database computes them again)."""
         found = holders.of(workspace(), conn)
+        kept = parts()
 
         def computed() -> tuple[Movement, ...]:
             with perf.span("flow"):
-                return spending.reversed_movements(conn, found)
+                return spending.reversed_movements(conn, found, None, kept)
 
         if conn.in_transaction:
             return computed()

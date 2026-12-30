@@ -10,11 +10,13 @@ nothing is spooled to disk.
 from __future__ import annotations
 
 import logging
+import stat
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+import uuid
 from pathlib import Path
 
 import pytest
@@ -61,6 +63,26 @@ def _snapshot(*roots: Path) -> dict[Path, bytes]:
                 except OSError:
                     continue
     return found
+
+
+def _stamps(root: Path) -> dict[Path, tuple[int, int]]:
+    """Size and time of each file, unread: the shared temporary folder can hold gigabytes."""
+    found = {}
+    for path in root.rglob("*"):
+        try:
+            state = path.lstat()
+        except OSError:  # another program's, already gone or not ours to look at
+            continue
+        if stat.S_ISREG(state.st_mode):
+            found[path] = (state.st_size, state.st_mtime_ns)
+    return found
+
+
+def _holds(path: Path, mark: bytes) -> bool:
+    try:
+        return mark in path.read_bytes()
+    except OSError:
+        return False
 
 
 # 1. The share target's body limit and the per-network stash.
@@ -456,7 +478,9 @@ def test_the_gate_is_enforced_by_the_server(h: Hosted) -> None:
 # 15. No spooling, and passwords for another account's job.
 
 
-def test_an_upload_spools_nothing_to_disk(h: Hosted, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_an_upload_spools_nothing_to_disk(
+    h: Hosted, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     alice = h.sign_in(ALICE)
     pdf_worker._empty_folder()  # created once, before the patches
 
@@ -465,9 +489,22 @@ def test_an_upload_spools_nothing_to_disk(h: Hosted, monkeypatch: pytest.MonkeyP
 
     for name in ("SpooledTemporaryFile", "TemporaryFile", "NamedTemporaryFile", "mkstemp"):
         monkeypatch.setattr(tempfile, name, no_temp_files)
-    temp = Path(tempfile.gettempdir())
+    # This process's temporary folder is one of its own, where any PDF would be this upload's.
+    # The shared one (the worker's, with its own environment) is watched too, but other programs
+    # and tests write PDFs there: these files carry a mark no other has.
+    shared = Path(tempfile.gettempdir())
+    temp = tmp_path / "temp"
+    temp.mkdir()
+    monkeypatch.setenv("TMPDIR", str(temp))
+    monkeypatch.setattr(tempfile, "tempdir", str(temp))
+    mark = uuid.uuid4().hex.encode()
     before = _snapshot(temp, h.data)
-    job = upload(alice, ("bhd.pdf", BHD_LOCKED), ("card.pdf", POPULAR))
+    stamps = _stamps(shared)
+    job = upload(
+        alice,
+        ("bhd.pdf", BHD_LOCKED + b"\n%" + mark),
+        ("card.pdf", POPULAR + b"\n%" + mark),
+    )
     alice.post(
         f"/api/uploads/{job['id']}/password",
         json={"bank": "bhd", "password": PASSWORD},
@@ -479,6 +516,10 @@ def test_an_upload_spools_nothing_to_disk(h: Hosted, monkeypatch: pytest.MonkeyP
             continue
         assert b"%PDF" not in data, path
         assert PASSWORD.encode() not in data, path
+    changed = [path for path, stamp in _stamps(shared).items() if stamps.get(path) != stamp]
+    assert [path for path in changed if _holds(path, mark)] == []
+    read = states(alice.get(f"/api/uploads/{job['id']}").json())
+    assert read == {"bhd.pdf": "squared", "card.pdf": "squared"}  # the marked files were read
     assert list(pdf_worker._empty_folder().iterdir()) == []
 
 

@@ -17,7 +17,10 @@ value not used for `IDLE_SECONDS` is dropped by `prune` (every `get` calls it; a
 idle periods calls it on a timer), so a person's data does not stay in the server's memory long
 after their last request.
 
-The caller must not use it inside a transaction: a load would see rows that may be rolled back.
+A save makes the next loads miss: `parts` keeps, for those, the steps the save did not change
+(`analysis.flow_parts`), under the same limits.
+
+The caller must not use `get` inside a transaction: a load would see rows that may be rolled back.
 """
 
 from __future__ import annotations
@@ -33,6 +36,7 @@ from pathlib import Path
 from typing import TypeVar
 
 from michelito import perf
+from michelito.analysis.flow_parts import FlowParts
 
 RACY_SECONDS = 2.0
 IDLE_SECONDS = 300.0
@@ -100,6 +104,7 @@ class FlowCache:
         self._guard = threading.Lock()
         self._entries: dict[str, _Entry] = {}
         self._loading: dict[str, threading.Lock] = {}
+        self._parts: dict[Path, tuple[FlowParts, float]] = {}  # with when it was last used
         self._cleared = 0  # how many times `clear` ran: a load that straddles one is not kept
 
     def __len__(self) -> int:
@@ -111,6 +116,7 @@ class FlowCache:
         with self._guard:
             for key in list(self._entries):
                 self._drop(key)
+            self._parts.clear()  # a load going on keeps its own, which goes away with it
             self._cleared += 1
 
     def prune(self) -> None:
@@ -123,6 +129,24 @@ class FlowCache:
             unused = [key for key in self._loading if key not in self._entries]
             for key in (*idle, *unused):
                 self._drop(key)
+            self._parts = {
+                database: kept
+                for database, kept in self._parts.items()
+                if now - kept[1] <= self._idle_seconds
+            }
+
+    def parts(self, database: Path) -> FlowParts:
+        """The expensive steps of this database's flow kept from its last loads: for the loads
+        `get` cannot spare (after a save). They are reused by content, not by file, and live as
+        long as a kept value: the most recently used databases, until idle or `clear`."""
+        self.prune()
+        with self._guard:
+            found = self._parts.pop(database, None)
+            parts = FlowParts() if found is None else found[0]
+            self._parts[database] = (parts, self._clock())  # last: the most recently used
+            for other in list(self._parts)[: -self._max_entries]:
+                del self._parts[other]
+            return parts
 
     def _drop(self, key: str) -> None:
         """Forget a database (the caller holds the guard). Its lock stays while a load holds it,
