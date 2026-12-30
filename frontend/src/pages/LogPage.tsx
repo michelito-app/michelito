@@ -66,6 +66,7 @@ export function LogPage() {
             <option value="">{t('log.filter.anyAuthor')}</option>
             <option value="user">{t('log.filter.you')}</option>
             <option value="claude">{t('log.filter.claude')}</option>
+            <option value="gemini">{t('log.filter.gemini')}</option>
           </select>
           <input
             type="search"

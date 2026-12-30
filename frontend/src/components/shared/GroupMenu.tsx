@@ -1,12 +1,13 @@
-import { Archive, ArrowLeftRight, HandCoins, Pencil, UsersRound, X } from 'lucide-react'
+import { Archive, ArrowLeftRight, CheckCheck, HandCoins, Pencil, UsersRound, X } from 'lucide-react'
 import { useId, useState } from 'react'
 import { FOCUS } from '@/components/summary/styles'
-import { Action, Failure, FIELD, LoadFailure } from '@/components/transactions/linkParts'
+import { Action, ConfirmBox, Failure, FIELD, LoadFailure } from '@/components/transactions/linkParts'
 import { BottomSheet } from '@/components/ui/bottom-sheet'
 import { Button } from '@/components/ui/button'
 import { t } from '@/i18n'
 import { memberBalanceText, personBalanceText, resplitText } from '@/lib/ledger'
 import { useQuery } from '@tanstack/react-query'
+import { formatMoney } from '@/lib/links'
 import { shortDay } from '@/lib/months'
 import type { Group, Member } from '@/lib/sharedApi'
 import { ledger, sharedKeys, useLedgerWrite } from '@/lib/sharedQueries'
@@ -16,10 +17,10 @@ import { LIST_CARD } from './styles'
 import { PeoplePicker } from './PeoplePicker'
 import type { ChosenPerson } from '@/lib/ledger'
 
-type View = 'menu' | 'rename' | 'people' | 'writeOff' | 'leftover'
+type View = 'menu' | 'rename' | 'people' | 'writeOff' | 'settle' | 'leftover'
 
-/** The group's "⋯": rename, people, "They won't pay me" (per person, or everyone left) and
- * archive. */
+/** The group's "⋯": rename, people, "They won't pay me" (per person, or everyone left),
+ * "Settle" what the user owes someone (only when they do) and archive. */
 export function GroupMenu({ group, onClose }: { group: Group; onClose: () => void }) {
   const [view, setView] = useState<View>('menu')
   const write = useLedgerWrite()
@@ -28,6 +29,7 @@ export function GroupMenu({ group, onClose }: { group: Group; onClose: () => voi
     rename: t('shared.group.rename'),
     people: t('shared.group.people'),
     writeOff: t('shared.group.writeOff'),
+    settle: t('shared.group.settle'),
     leftover: t('shared.group.leftover'),
   }
   return (
@@ -44,6 +46,11 @@ export function GroupMenu({ group, onClose }: { group: Group; onClose: () => voi
             <MenuItem icon={<HandCoins size={18} />} onClick={() => setView('writeOff')}>
               {t('shared.group.writeOff')}
             </MenuItem>
+            {iOwe(group).length > 0 && (
+              <MenuItem icon={<CheckCheck size={18} />} onClick={() => setView('settle')}>
+                {t('shared.group.settle')}
+              </MenuItem>
+            )}
             <MenuItem icon={<ArrowLeftRight size={18} />} onClick={() => setView('leftover')}>
               {t('shared.group.leftover')}
             </MenuItem>
@@ -64,6 +71,7 @@ export function GroupMenu({ group, onClose }: { group: Group; onClose: () => voi
       {view === 'rename' && <Rename group={group} onDone={onClose} />}
       {view === 'people' && <People group={group} />}
       {view === 'writeOff' && <WriteOff group={group} />}
+      {view === 'settle' && <Settle group={group} onDone={onClose} />}
       {view === 'leftover' && <Leftover group={group} />}
     </BottomSheet>
   )
@@ -276,6 +284,59 @@ function Leftover({ group }: { group: Group }) {
           </li>
         ))}
       </ul>
+      <Failure error={write.error} />
+    </div>
+  )
+}
+
+/** Who the user owes in the group (in some currency). */
+function iOwe(group: Group): Member[] {
+  return group.members.filter((m) => !m.is_me && m.balance.some((b) => b.cents < 0))
+}
+
+/** "Settle": what the user owes a person stops being owed, without a payment (they overpaid a
+ * little and nobody will ask for them). Asked first; one change, undoable from the log. */
+function Settle({ group, onDone }: { group: Group; onDone: () => void }) {
+  const write = useLedgerWrite()
+  const [asking, setAsking] = useState<Member | null>(null)
+  const owed = (member: Member) =>
+    member.balance
+      .filter((b) => b.cents < 0)
+      .map((b) => formatMoney(-b.cents, b.currency))
+      .join(' + ')
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-[13px] text-muted-foreground">{t('shared.group.settleHint')}</p>
+      <ul className={LIST_CARD}>
+        {iOwe(group).map((member) => (
+          <li key={member.id} className="flex min-h-14 items-center gap-3 px-3.5 py-1.5 text-sm">
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="truncate font-medium">{member.name}</span>
+              <span className="text-[13px] text-muted-foreground">
+                {t('shared.group.settleOwed', { amount: owed(member) })}
+              </span>
+            </span>
+            <Action
+              label={t('shared.group.settlePerson', { name: member.name })}
+              disabled={write.isPending}
+              onClick={() => setAsking(member)}
+            >
+              {t('shared.group.settle')}
+            </Action>
+          </li>
+        ))}
+      </ul>
+      {asking && (
+        <ConfirmBox
+          label={t('shared.group.settle')}
+          confirmLabel={t('shared.group.settleYes')}
+          busy={write.isPending}
+          onConfirm={() => write.mutate(() => ledger.settle(group.id, asking.id), { onSuccess: onDone })}
+          onCancel={() => setAsking(null)}
+        >
+          {t('shared.group.settleAsk', { name: asking.name, amount: owed(asking) })}
+        </ConfirmBox>
+      )}
       <Failure error={write.error} />
     </div>
   )

@@ -94,7 +94,7 @@ def test_a_database_from_before_schema_29_keeps_its_items(tmp_path: Path) -> Non
     _at_schema_33(path)
     with closing(sqlite3.connect(path)) as raw:
         columns = [r[1] for r in raw.execute("PRAGMA table_info(ai_proposals)")]
-        kept = [c for c in columns if c not in ("kind", "account_key")]
+        kept = [c for c in columns if c not in ("kind", "account_key", "direct")]
         v28 = next(t for t in migrations_v28.SCHEMA if "ai_proposals (" in t)
         raw.execute("PRAGMA foreign_keys = OFF")
         with raw:

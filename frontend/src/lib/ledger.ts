@@ -374,8 +374,14 @@ export function effectText(effect: Effect, currency: string): string {
  * behalf of others adds who else it covers: "Javier → You · RD$ 1,632 (covers Gordo)". */
 export function paymentLine(
   payment: Pick<Payment, 'from_contact' | 'from_name' | 'from_me' | 'to_name' | 'to_me' | 'amount_cents' | 'currency'> &
-    Partial<Pick<Payment, 'allocations'>>,
+    Partial<Pick<Payment, 'allocations' | 'settlement'>>,
 ): string {
+  if (payment.settlement) {
+    return t('shared.payment.settlement', {
+      name: payment.to_name,
+      amount: formatMoney(payment.amount_cents, payment.currency),
+    })
+  }
   const from =
     payment.from_contact === null
       ? t('shared.payment.unknown')

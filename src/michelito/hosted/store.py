@@ -278,6 +278,13 @@ MIGRATIONS: tuple[str, ...] = (
     );
     CREATE INDEX invitation_links_invitation ON invitation_links(invitation_id);
     """,
+    # 13: whether an AI connection may record directly (1) or only propose (0, every earlier one).
+    """
+    ALTER TABLE connector_codes ADD COLUMN direct INTEGER NOT NULL DEFAULT 0
+        CHECK (direct IN (0, 1));
+    ALTER TABLE connector_grants ADD COLUMN direct INTEGER NOT NULL DEFAULT 0
+        CHECK (direct IN (0, 1));
+    """,
 )
 
 # Seals a new account's data key: given the account's id, its wrapped key and master id.

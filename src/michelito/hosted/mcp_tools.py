@@ -400,10 +400,10 @@ PROPOSE_CATEGORIES_SCHEMA = _schema(
     ["fingerprint", "category_id", "scope"],
 )
 PROPOSE_DESCRIPTION = (
-    "Propose changes to transactions for the person to approve: a category (for the "
+    "Change transactions: a category (for the "
     "transaction or as the merchant's rule), a note, the one-off flag, a review mark; each "
-    "change sets at least one. Nothing changes until they accept it in Michelito's Review, "
-    "where they can untick any change; the answer has the link to give them. Use "
+    "change sets at least one. The answer says whether it was recorded or waits for the "
+    "person's approval, with the link to give them. Use "
     "list_categories for the ids and fingerprints from list_transactions. Prefer scope "
     "'merchant' only when every transaction of that merchant belongs in the category, and "
     "'brand' only when every branch of the brand does (several branches of one chain)."

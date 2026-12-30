@@ -5,23 +5,41 @@ import type { Catalog } from '../index'
 export const connector = {
   'connector.title': 'Claude y otras IA',
   'connector.lead':
-    'Conecta Michelito a Claude para preguntarle por tus finanzas y pedirle que revise tus categorías. Claude solo puede leer y proponer: los cambios y las importaciones llegan a Revisión y tú decides.',
+    'Conecta Michelito a Claude para preguntarle por tus finanzas y pedirle que registre por ti. Tú eliges si registra directo o si solo propone y decides en Revisar.',
   'connector.what': 'las conexiones',
   'connector.urlLabel': 'Dirección del conector',
   'connector.copy': 'Copiar',
   'connector.copied': 'Copiado',
   'connector.step1': 'En Claude, abre Ajustes → Conectores y elige «Añadir conector personalizado».',
   'connector.step2': 'Pega la dirección de arriba, ponle un nombre (por ejemplo, Michelito) y pulsa Conectar.',
-  'connector.step3': 'Claude te trae aquí: revisa lo que pide y pulsa Permitir.',
+  'connector.step3': 'Claude te trae aquí: elige si puede registrar directo o solo proponer, y pulsa Permitir.',
   'connector.none': 'Ninguna IA conectada.',
   'connector.connectedOn': 'Conectada el {created} · último uso: {used}',
   'connector.revoke': 'Desconectar',
-  'connector.revokeLead': 'Esta IA dejará de poder leer tu cuenta de inmediato. Lo que ya propuso sigue en Revisión.',
+  'connector.revokeLead': 'Esta IA dejará de poder leer tu cuenta de inmediato. Lo que ya propuso sigue en Revisar.',
   'connector.revokeYes': 'Sí, desconectar',
   'connector.cancel': 'Cancelar',
   'connector.revoked': 'Listo: esa IA ya no puede leer tu cuenta.',
   'connector.sees':
     'Lo que lee llega a la IA que conectes (Anthropic, si es Claude): montos, comercios, categorías, saldos y tus grupos compartidos con los movimientos de sus miembros. Nunca ve números completos de cuenta o tarjeta ni correos.',
+
+  'connector.permission.ask': 'Cuando le pidas registrar algo, ¿qué puede hacer?',
+  'connector.permission.legend': 'Qué puede hacer {name}',
+  'connector.permission.direct': 'Registrar directo',
+  'connector.permission.directHint':
+    'Lo que le pidas queda guardado al momento. Lo ves en Revisar y lo puedes deshacer. Borrar, cerrar deudas sin pago, los estados de cuenta y los lotes grandes siguen esperando tu clic.',
+  'connector.permission.propose': 'Solo proponer',
+  'connector.permission.proposeHint': 'Nada cambia hasta que lo apruebes en Revisar.',
+  'connector.permission.missing': 'Elige una de las dos opciones para permitir la conexión.',
+  'connector.permission.nowDirect': 'Listo: esa IA ya registra directo lo que le pidas.',
+  'connector.permission.nowProposes': 'Listo: esa IA solo propone y tú apruebas en Revisar.',
+
+  'connector.recorded.title': 'Registrado por {source}',
+  'connector.recorded.several': 'tus IA',
+  'connector.recorded.what': 'lo que registró la IA',
+  'connector.recorded.lead': 'Ya está guardado, de los últimos 7 días. Si algo no va, deshazlo aquí.',
+  'connector.recorded.all': 'Ver todos ({count})',
+  'connector.recorded.less': 'Ver menos',
 
   'connector.consent.title': '{client} quiere conectarse a tu Michelito',
   'connector.consent.what': 'la solicitud de conexión',
@@ -29,9 +47,7 @@ export const connector = {
   'connector.consent.can': 'Podrá:',
   'connector.consent.read':
     'Leer tus cuentas, movimientos, presupuesto, préstamos, cuotas, inversiones, efectivo y grupos compartidos (también los movimientos de los demás miembros).',
-  'connector.consent.propose':
-    'Proponerte cambios de categoría e importaciones (estados, cargos sueltos, efectivo), que tú apruebas o descartas en Revisión.',
-  'connector.consent.cannot': 'No podrá cambiar nada por su cuenta ni ver números completos de cuenta, de tarjeta ni correos.',
+  'connector.consent.cannot': 'No podrá ver números completos de cuenta o tarjeta ni correos, ni cambiar sus propios permisos.',
   'connector.consent.lasts': 'La conexión dura hasta que la quites en Ajustes, o 90 días sin uso.',
   'connector.consent.account': 'Se conectará la cuenta {email}.',
   'connector.consent.onlyIf':
@@ -58,6 +74,8 @@ export const connector = {
   'connector.proposals.review.possibleRule': 'Descartar para siempre la regla que se sugería para este comercio',
   'connector.proposals.review.possibleReceipt': 'No es el recibo sugerido: se descarta',
   'connector.proposals.review.installmentOffScript': 'No es parte del plan de cuotas: se saca de él',
+  'connector.proposals.recordNothing': 'No cambia nada',
+  'connector.proposals.recordUndo': 'Deshacer: {line}',
   'connector.proposals.move': '{from} → {to}',
   'connector.proposals.missingCategory': 'categoría borrada',
   'connector.proposals.apply': { one: 'Aplicar {count} cambio', other: 'Aplicar {count} cambios' },

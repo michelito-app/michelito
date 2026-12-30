@@ -33,11 +33,13 @@ interface ReviewScreenProps {
   selection: Selection
   /** What goes under the sentence: the AI's open proposals. */
   children?: ReactNode
+  /** What goes after what waits: what an AI already recorded. */
+  after?: ReactNode
 }
 
 /** The review list of a month: the sentence, one card per item, the cash account's own items,
  * and folded at the end what was already reviewed this month and the last 12 months. */
-export function ReviewScreen({ month, selection, children }: ReviewScreenProps) {
+export function ReviewScreen({ month, selection, children, after }: ReviewScreenProps) {
   const review = useReview(month, selection)
   const cash = useCashBox()
   const cashCount = cashReviewCount(cash.data)
@@ -148,6 +150,7 @@ export function ReviewScreen({ month, selection, children }: ReviewScreenProps) 
           </ul>
         )}
       </section>
+      {after}
       <ReviewedThisMonth month={month} selection={selection} />
       <FoldLine label={t('review.historyFold')} className="px-1">
         <ReviewHistory selection={selection} />

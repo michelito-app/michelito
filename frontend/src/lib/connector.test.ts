@@ -13,6 +13,7 @@ describe('connector', () => {
       client_name: 'Claude',
       created_at: '2026-11-20T10:00:00+00:00',
       last_used_at: '2026-11-23T10:00:00+00:00',
+      direct: false,
     })
     expect(line).toContain('2026')
     expect(line).not.toContain('{')

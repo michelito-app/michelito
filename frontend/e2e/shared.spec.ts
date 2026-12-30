@@ -933,3 +933,24 @@ test('«Revisa tus personas» waits in To confirm after the migration and «List
 test.afterEach(async ({ page }) => {
   await page.unrouteAll({ behavior: 'ignoreErrors' })
 })
+
+test('what the user owes someone is settled from the group, without a payment', async ({ page, request }, info) => {
+  const name = `Settle ${info.project.name} ${Date.now()}`
+  const group = await createGroup(request, name, [{ name: 'Rosa Ficticia' }])
+  const me = group.members.find((m) => m.is_me)!.id
+  const rosa = group.members.find((m) => !m.is_me)!.id
+  const added = await request.post(`/api/shared/groups/${group.id}/entries`, {
+    headers: { 'X-Michelito': '1' },
+    data: { paid_by: rosa, amount_cents: 80000, day: '2026-01-10', description: 'Invented lunch', people: [me, rosa] },
+  })
+  expect(added.ok()).toBe(true)
+
+  await page.goto(`/shared/${group.id}`)
+  await page.getByRole('button', { name: t('shared.menuOf', { name }) }).click()
+  await page.getByRole('button', { name: t('shared.group.settle'), exact: true }).click()
+  await page.getByRole('button', { name: t('shared.group.settlePerson', { name: 'Rosa Ficticia' }) }).click()
+  await page.getByRole('button', { name: t('shared.group.settleYes') }).click()
+
+  await expect(page.getByText(t('shared.group.sentence.settled'))).toBeVisible()
+  await expect(page.getByText(t('shared.payment.settlement', { name: 'Rosa Ficticia', amount: '' }).trim())).toBeVisible()
+})

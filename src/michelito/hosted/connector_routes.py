@@ -15,8 +15,11 @@ Without a session (they are what the MCP client calls):
   RFC 6749 codes; never cached.
 
 With the session (the consent screen and Settings): `GET /api/connector/requests/{id}` (who is
-asking), `POST /api/connector/requests/{id}` (`{"approve"}` → `{"redirect"}`),
-`GET /api/connector/connections` and `DELETE /api/connector/connections/{id}`.
+asking), `POST /api/connector/requests/{id}` (`{"approve", "direct"}` → `{"redirect"}`; approving
+needs `direct`, record directly or only propose: there is no default),
+`GET /api/connector/connections`, `PATCH /api/connector/connections/{id}` (`{"direct"}`) and
+`DELETE /api/connector/connections/{id}`. The AI reaches none of these: its token only opens the
+MCP endpoint, and no tool changes a permission.
 
 Nothing a client sends is logged.
 """
@@ -77,6 +80,12 @@ class Hooks:
 class DecisionIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
     approve: StrictBool
+    direct: StrictBool | None = None  # needed to approve: the person must have chosen
+
+
+class PermissionIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    direct: StrictBool
 
 
 class RequestOut(BaseModel):
@@ -95,6 +104,7 @@ class ConnectionOut(BaseModel):
     provider: Provider  # from the redirect URI, not from the name
     created_at: str
     last_used_at: str  # the list is ordered by it, most recent first
+    direct: bool  # it records directly; otherwise it only proposes
 
 
 def _iso(seconds: int) -> str:
@@ -255,9 +265,13 @@ def register(app: FastAPI, hooks: Hooks) -> None:
     @app.post("/api/connector/requests/{request_id}")
     def post_request(request_id: str, body: DecisionIn, request: Request) -> DecisionOut:
         account_id = current(request).account.id
+        if body.approve and body.direct is None:
+            raise HTTPException(422, t("connector.choose_permission"))
         if not decisions.take([(f"account:{account_id}", 1)]):
             raise HTTPException(429, t("connector.rate_limited"))
-        redirect = connector.decide(request_id, account_id, body.approve)
+        redirect = connector.decide(
+            request_id, account_id, body.approve, direct=body.direct is True
+        )
         if redirect is None:
             raise HTTPException(404, t("connector.request_gone"))
         return DecisionOut(redirect=redirect)
@@ -272,9 +286,16 @@ def register(app: FastAPI, hooks: Hooks) -> None:
                 provider=g.provider,
                 created_at=_iso(g.created_at),
                 last_used_at=_iso(g.last_used_at),
+                direct=g.direct,
             )
             for g in connector.connections(account_id)
         ]
+
+    @app.patch("/api/connector/connections/{grant_id}", status_code=204)
+    def patch_connection(grant_id: int, body: PermissionIn, request: Request) -> Response:
+        if not connector.set_direct(current(request).account.id, grant_id, body.direct):
+            raise HTTPException(404, t("connector.connection_gone"))
+        return Response(status_code=204)
 
     @app.delete("/api/connector/connections/{grant_id}", status_code=204)
     def delete_connection(grant_id: int, request: Request) -> Response:

@@ -182,6 +182,7 @@ class Payment:
     fingerprint: str | None = None  # the linked transaction
     # Who it is for (they add up to `amount` when recorded). Empty: all of it for the other end.
     allocations: tuple[Allocation, ...] = ()
+    settlement: bool = False  # "Settle": a debt of the user closed without paying
 
     def principal(self, me: int) -> int | None:
         """The person (not the user) at the other end: who paid the user, or who the user paid

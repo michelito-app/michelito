@@ -183,6 +183,7 @@ export interface Payment {
   transaction: LinkedTx | null
   allocations: Allocation[] // who it is for, the payer first ("Paid for others")
   rate: RateUsed | null // the rate it settled claims in the other currency with
+  settlement?: boolean // "Settle": a debt of the user closed without paying
 }
 
 /** Who a payment settles with: the person and how much. */

@@ -194,6 +194,9 @@ export const ledger = {
       groupPath(id, '/write-off'),
       post({ contact_id: contactId, written_off: writtenOff }),
     ),
+  /** "Settle": what the user owes a person there stops being owed, without a payment. */
+  settle: (id: number, contactId: number) =>
+    request<Group>(groupPath(id, '/settle'), post({ contact_id: contactId })),
   addEntry: (id: number, body: EntryBody) => request<Group>(groupPath(id, '/entries'), post(body)),
   putEntry: (entryId: number, body: EntryBody) =>
     request<Group>(`/api/shared/entries/${entryId}`, put(body)),

@@ -19,6 +19,7 @@ from __future__ import annotations
 import sqlite3
 import unicodedata
 from collections.abc import Collection, Mapping, Sequence
+from contextvars import ContextVar
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Literal
@@ -36,6 +37,9 @@ OPEN_MAX = 50  # open proposals an account may have at once
 # from its redirect URI), never the name the client gave itself.
 SOURCES = {"claude": "Claude", "gemini": "Gemini"}
 SOURCE_MAX = 80
+# The proposal the server is recording directly right now (`hosted.mcp_routes`), in its own call
+# to the apply route: no request from the network can set it.
+RECORDING: ContextVar[int | None] = ContextVar("recording_proposal", default=None)
 Scope = Literal["transaction", "merchant", "brand"]
 Status = Literal["open", "applying", "applied", "dismissed"]
 ItemStatus = Literal["open", "applied", "skipped", "failed"]
@@ -149,6 +153,19 @@ class VoucherItem:
 
 
 @dataclass(frozen=True)
+class RecordItem:
+    """One action of a `record` proposal (schema 44): `plan` (the action and its arguments) and
+    `preview` (what it did when it was rehearsed), both JSON; see `web.ai_records`."""
+
+    id: int
+    reason: str
+    plan: str
+    preview: str
+    status: ItemStatus
+    message: str
+
+
+@dataclass(frozen=True)
 class StatementSummary:
     """The statement of a `statement` proposal, without its rows."""
 
@@ -175,6 +192,8 @@ class Proposal:
     statement: StatementSummary | None = None
     shared: tuple[SharedItem, ...] = ()
     vouchers: tuple[VoucherItem, ...] = ()
+    records: tuple[RecordItem, ...] = ()
+    direct: int = 0  # recorded directly, without waiting: how many changes it counted as
 
 
 def plain(text: str, limit: int) -> str:
@@ -321,7 +340,9 @@ def propose(
     return proposal_id
 
 
-_PROPOSAL = "id, created_at, source, title, explanation, status, decided_at, kind, account_key"
+_PROPOSAL = (
+    "id, created_at, source, title, explanation, status, decided_at, kind, account_key, direct"
+)
 _ROW = (
     "id, proposal_id, day, description, amount_cents, currency, direction, category_id, "
     "duplicate_of, status, message, fingerprint"
@@ -380,6 +401,7 @@ def _build(conn: sqlite3.Connection, found: Sequence[sqlite3.Row]) -> list[Propo
     statements: dict[int, StatementSummary] = {}
     shared: dict[int, list[SharedItem]] = {i: [] for i in ids}
     voucher_items: dict[int, list[VoucherItem]] = {i: [] for i in ids}
+    records: dict[int, list[RecordItem]] = {i: [] for i in ids}
     if ids:
         marks = ",".join("?" * len(ids))
         for row in conn.execute(
@@ -414,6 +436,21 @@ def _build(conn: sqlite3.Connection, found: Sequence[sqlite3.Row]) -> list[Propo
                 )
             )
         for row in conn.execute(
+            "SELECT id, proposal_id, reason, plan, preview, status, message "
+            f"FROM ai_record_items WHERE proposal_id IN ({marks}) ORDER BY id",
+            ids,
+        ):
+            records[row["proposal_id"]].append(
+                RecordItem(
+                    row["id"],
+                    row["reason"],
+                    row["plan"],
+                    row["preview"],
+                    row["status"],
+                    row["message"],
+                )
+            )
+        for row in conn.execute(
             "SELECT proposal_id, period_start, period_end, currencies, transactions, "
             f"document_status FROM ai_import_statements WHERE proposal_id IN ({marks})",
             ids,
@@ -441,6 +478,8 @@ def _build(conn: sqlite3.Connection, found: Sequence[sqlite3.Row]) -> list[Propo
             statements.get(r["id"]),
             tuple(shared[r["id"]]),
             tuple(voucher_items[r["id"]]),
+            tuple(records[r["id"]]),
+            r["direct"],
         )
         for r in found
     ]
@@ -476,14 +515,16 @@ def load(conn: sqlite3.Connection, proposal_id: int) -> Proposal | None:
         conn.row_factory = previous
 
 
-def claim(conn: sqlite3.Connection, proposal_id: int) -> bool:
+def claim(conn: sqlite3.Connection, proposal_id: int, direct: bool = False) -> bool:
     """Mark an open proposal as being applied; False if it was not open (already answered, or
-    another request is applying it)."""
+    another request is applying it). Unless the server itself is recording it (`direct`), it is
+    the person's answer: what `ai_policy.start` marked and could not finish does not count."""
     with conn:
         return (
             conn.execute(
-                "UPDATE ai_proposals SET status = 'applying' WHERE id = ? AND status = 'open'",
-                (proposal_id,),
+                "UPDATE ai_proposals SET status = 'applying', direct = CASE WHEN ? THEN direct "
+                "ELSE 0 END WHERE id = ? AND status = 'open'",
+                (direct, proposal_id),
             ).rowcount
             == 1
         )
@@ -493,7 +534,9 @@ def release(conn: sqlite3.Connection, proposal_id: int) -> None:
     """Back to open after applying failed half way (what was applied stays in the log)."""
     with conn:
         conn.execute(
-            "UPDATE ai_proposals SET status = 'open' WHERE id = ? AND status = 'applying'",
+            "UPDATE ai_proposals SET status = 'open', direct = CASE WHEN EXISTS (SELECT 1 "
+            "FROM change_log WHERE proposal_id = ai_proposals.id) THEN direct ELSE 0 END "
+            "WHERE id = ? AND status = 'applying'",
             (proposal_id,),
         )
 
@@ -545,6 +588,15 @@ def finish(
             ],
         )
         conn.execute(
+            "UPDATE ai_record_items SET status = 'skipped' WHERE proposal_id = ? "
+            "AND status = 'open'",
+            (proposal_id,),
+        )
+        conn.executemany(
+            "UPDATE ai_record_items SET status = ?, message = ? WHERE id = ? AND proposal_id = ?",
+            [(state, message, item, proposal_id) for item, (state, message) in outcomes.items()],
+        )
+        conn.execute(
             "UPDATE ai_import_rows SET status = 'skipped' WHERE proposal_id = ? "
             "AND status = 'open'",
             (proposal_id,),
@@ -557,3 +609,14 @@ def finish(
                 for row, (state, message) in outcomes.items()
             ],
         )
+
+
+def item_ids(found: Proposal) -> list[int]:
+    """The ids of everything a proposal holds, whatever its kind."""
+    return [
+        *(i.id for i in found.items),
+        *(i.id for i in found.rows),
+        *(i.id for i in found.shared),
+        *(i.id for i in found.vouchers),
+        *(i.id for i in found.records),
+    ]

@@ -99,14 +99,15 @@ SCHEMA: dict[str, Any] = {
     "additionalProperties": False,
 }
 DESCRIPTION = (
-    "Propose bank transfer vouchers for the person to approve in Michelito's Review: read the "
+    "Record bank transfer vouchers: read the "
     "voucher image they share in the chat (a transfer they sent, received or made between "
     "their own accounts) and send its fields. Never send the image itself. Use a savings or "
     "checking account key from list_accounts. Ask the person who it is from or for when the "
     "voucher does not say; when they name someone with an open group in get_shared_overview, "
-    "pass that contact_id and group_id so it also counts as that person's payment. Approved, "
-    "each one counts at once as a transfer to confirm, and its statement confirms it later. "
-    "Nothing is recorded until they approve it; the answer has the link to give them."
+    "pass that contact_id and group_id so it also counts as that person's payment. Once "
+    "recorded, each one counts at once as a transfer to confirm, and its statement confirms it "
+    "later. The answer says whether it was recorded or waits for their approval, with the "
+    "link to give them."
 )
 
 

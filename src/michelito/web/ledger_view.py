@@ -338,6 +338,7 @@ def payment_out(book: Book, state: ledger.PaymentState) -> PaymentOut:
         rate=rate_out(rate_for(book.rates, payment.day.strftime("%Y-%m")))
         if state.converted
         else None,
+        settlement=payment.settlement,
     )
 
 

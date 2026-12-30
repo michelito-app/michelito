@@ -39,12 +39,14 @@ from michelito import (
     migrations_v41,
     migrations_v42,
     migrations_v43,
+    migrations_v44,
 )
 from michelito.analysis import catalog
 from michelito.i18n import t
 from michelito.parsers import banreservas_account, bhd_savings, popular_web
 from michelito.parsers.common import Section, Statement, Transaction
 
+# 44: what an AI may record directly, and a debt settled without a payment (`migrations_v44`);
 # 43: a provisional charge the user marked as reversed; discards become manual voids
 # (`migrations_v43`);
 # 42: the last statement a transfer voucher has seen (`migrations_v42`);
@@ -71,7 +73,7 @@ from michelito.parsers.common import Section, Statement, Transaction
 # parts and payments on behalf of others (`migrations_v21`); 20: live sync
 # (`migrations_live`); 19: the shared ledger (`migrations_v19`); 18: stored values in English
 # (`migrations_v18`).
-SCHEMA_VERSION = migrations_v43.VERSION
+SCHEMA_VERSION = migrations_v44.VERSION
 DUPLICATE_PERIOD_INDEX = "statements_unique_period"
 DUPLICATE_PRINTOUT_INDEX = "statements_unique_printout"
 # Parser of Popular's printouts: the account's currency is given by hand (ingest).
@@ -853,6 +855,7 @@ def _migrate_in_transaction(conn: sqlite3.Connection, rebuild: bool) -> None:
     rebuilt.extend(migrations_v41.apply(conn, _rebuild_check))  # voucher columns and proposal kind
     migrations_v42.apply(conn)  # after the voucher columns it sits next to
     migrations_v43.apply(conn)  # after the live alerts and their decisions
+    rebuilt.extend(migrations_v44.apply(conn, _rebuild_check))  # `record` proposals and settling
     conn.execute(HOLDERS_SCHEMA)
     # Only after rebuilding tables, and only the rebuilt ones (and the children of `links`): an
     # unrelated orphan (from another table, from before) must not prevent opening the database.
@@ -865,7 +868,7 @@ def _migrate_in_transaction(conn: sqlite3.Connection, rebuild: bool) -> None:
         if "ai_proposal_items" in rebuilt:
             touched = (*touched, *migrations_v36.TOUCHED)
         if "ai_proposals" in rebuilt:
-            touched = (*touched, *migrations_v41.TOUCHED)
+            touched = (*touched, *migrations_v44.TOUCHED)
         for child in dict.fromkeys((*_LINK_CHILDREN, *rebuilt, *translated, *touched)):
             if conn.execute(f"PRAGMA foreign_key_check({child})").fetchone() is not None:
                 raise sqlite3.IntegrityError("the migration left rows without their parent row")
@@ -910,6 +913,7 @@ def _needs_rebuild(conn: sqlite3.Connection) -> bool:
         or migrations_v35.needs_rebuild(conn)
         or migrations_v36.needs_rebuild(conn)
         or migrations_v41.needs_rebuild(conn)
+        or migrations_v44.needs_rebuild(conn)
     ):
         return True
     return any(_needs_autoincrement(conn, table) for table in AUTOINCREMENT_TABLES)

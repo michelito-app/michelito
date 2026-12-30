@@ -3,7 +3,7 @@
 import { LOCALE, t } from '@/i18n'
 import { transactionsHref } from './accountFilter'
 
-export type Author = 'user' | 'claude'
+export type Author = 'user' | 'claude' | 'gemini'
 
 /** One side of an entry: the readable line and the rows as they were. */
 export interface LogSide {
@@ -85,6 +85,7 @@ const KINDS = [
   'group',
   'group_member',
   'write_off',
+  'settle',
   'group_entry',
   'group_entry_delete',
   'group_payment',

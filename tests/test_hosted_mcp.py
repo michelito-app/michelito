@@ -43,7 +43,11 @@ GEMINI_CALLBACK = "https://oauth-redirect.googleusercontent.com/r/user_bound_cus
 
 
 def _connect(
-    h: Hosted, alice: TestClient, callback: str = CLAUDE_CALLBACKS[0], name: str = "Claude"
+    h: Hosted,
+    alice: TestClient,
+    callback: str = CLAUDE_CALLBACKS[0],
+    name: str = "Claude",
+    direct: bool = False,
 ) -> tuple[str, str]:
     """Sign in like Claude (or like the Gemini app); the client id and the access token."""
     plain = h.client()
@@ -79,7 +83,9 @@ def _connect(
         "provider": provider,
     }
     decided = alice.post(
-        f"/api/connector/requests/{request_id}", json={"approve": True}, headers=WRITE
+        f"/api/connector/requests/{request_id}",
+        json={"approve": True, "direct": direct},
+        headers=WRITE,
     )
     back = parse_qs(urlsplit(decided.json()["redirect"]).query)
     assert back["state"] == ["abc"]

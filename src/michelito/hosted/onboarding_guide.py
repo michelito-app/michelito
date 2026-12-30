@@ -71,8 +71,9 @@ _MERCHANTS = (
     "5. Include only merchants the person confirmed or corrected in this conversation; never "
     "propose one they did not answer. If they ask you to decide for them, ask once more, then "
     "propose only what they confirmed.\n"
-    "6. Give them the link from the answer: nothing changes until they approve it in Review. "
-    "Then call get_onboarding again for the next step."
+    "6. The answer says whether it was recorded or waits in Review: if it waits, give them the "
+    "link, since nothing changes until they approve it. Then call get_onboarding "
+    "again for the next step."
 )
 
 _CHECKLIST = (

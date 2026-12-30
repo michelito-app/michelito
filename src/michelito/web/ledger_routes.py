@@ -59,6 +59,7 @@ from michelito.web.ledger_schemas import (
     PersonOut,
     ProposalOut,
     ProposedOut,
+    SettleBody,
     ShareBody,
     SharedHomeOut,
     SplitOut,
@@ -484,6 +485,22 @@ def register(  # noqa: C901, PLR0915 (one closure per route, like `web.app`)
                 ledger_store.set_written_off(conn, group_id, body.contact_id, body.written_off)
             return group_response(conn, group_id)
 
+    @app.post("/api/shared/groups/{group_id}/settle")
+    def post_settle(group_id: int, body: SettleBody) -> GroupOut:
+        """ "Settle": what the user owes a person in the group stops being owed, without a
+        payment (a small overpayment, say). One change, one undo."""
+        with connection() as conn:
+            state = load_book(conn, load_flow(conn), today()).states.get(group_id)
+            if state is None:
+                raise HTTPException(404, t("web.unknown_group"))
+            person = next((p for p in state.people if p.contact_id == body.contact_id), None)
+            if person is None:
+                raise HTTPException(404, t("analysis.ledger.not_member"))
+            owed = {currency: -value for currency, value in person.net.items() if value < 0}
+            with tracked(conn, "settle", f"group-{group_id}", _group_name(conn, group_id)):
+                ledger_store.settle(conn, group_id, body.contact_id, owed, today())
+            return group_response(conn, group_id)
+
     # --- Entries ------------------------------------------------------------------------
 
     def entry_args(conn: sqlite3.Connection, group_id: int, body: EntryBody) -> dict:
@@ -569,17 +586,20 @@ def register(  # noqa: C901, PLR0915 (one closure per route, like `web.app`)
         conn: sqlite3.Connection, entry_id: int, body: EntryBody, args: dict
     ) -> tuple[list, str] | None:
         """An equal split asked again with the same people, amount and payer keeps the stored
-        shares (and mode): editing the description never moves a cent."""
+        shares (and mode) when they already are equal, to the cent of the rounding: editing the
+        description never moves a cent."""
         stored = next(
             (e for g in ledger_store.load(conn).groups for e in g.entries if e.id == entry_id),
             None,
         )
         if stored is None or body.split != "equal":
             return None
+        shares = [s.share for s in stored.splits] or [Decimal(0)]
         same = (
             set(body.people) == set(stored.people)
             and args["amount"] == stored.amount
             and args["paid_by"] == stored.paid_by
+            and max(shares) - min(shares) <= Decimal("0.01")
         )
         return (list(stored.splits), stored.split_mode) if same else None
 
@@ -807,10 +827,12 @@ def register(  # noqa: C901, PLR0915 (one closure per route, like `web.app`)
     def link_existing(conn: sqlite3.Connection, payment_id: int, fingerprint: str) -> None:
         me = ledger_store.ensure_me(conn)
         row = conn.execute(
-            "SELECT to_contact, amount_cents, sent_cents, currency FROM ledger_payments "
-            "WHERE id = ?",
+            "SELECT to_contact, amount_cents, sent_cents, currency, settlement "
+            "FROM ledger_payments WHERE id = ?",
             (payment_id,),
         ).fetchone()
+        if row[4]:
+            raise LinkError(t("analysis.ledger.settlement_not_linked"))
         received = int(row[0]) == me
         move = payment_tx(conn, fingerprint, received)
         if move.currency != row[3]:

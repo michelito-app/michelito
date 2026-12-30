@@ -51,6 +51,10 @@ MESSAGES: dict[str, str] = {
     "analysis.ledger.unknown_entry": "gasto desconocido: {id}",
     "analysis.ledger.payment_needs_me": "un pago es tuyo: de ti o para ti",
     "analysis.ledger.unknown_payment": "pago desconocido: {id}",
+    "analysis.ledger.nothing_owed": "no le debes nada a esa persona en este grupo",
+    "analysis.ledger.settlement_not_linked": (
+        "eso no fue un pago: se dio por saldado y no lleva una transacción del banco"
+    ),
     "analysis.ledger.payment_linked": "ese pago ya está enlazado",
     "analysis.ledger.not_linked": "no está enlazado",
     "analysis.ledger.migrated_group": "Grupo {id}",
@@ -87,6 +91,9 @@ MESSAGES: dict[str, str] = {
     "analysis.changelog_ledger.member_removed": "Quitaste a {names} del grupo {group}",
     "analysis.changelog_ledger.member_removed_resplit": (
         "Quitaste a {names} del grupo {group} y de {count} gasto(s), divididos entre los demás"
+    ),
+    "analysis.changelog_ledger.settled": (
+        "Diste por saldado lo que le debías a {name} en {group}: {amount}"
     ),
     "analysis.changelog_ledger.written_off_one": (
         "Marcaste que {names} no te lo va a pagar en {group}"

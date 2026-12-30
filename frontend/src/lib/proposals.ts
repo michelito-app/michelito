@@ -5,6 +5,7 @@ import { type Dispatch, type SetStateAction, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { t } from '@/i18n'
 import { type ReviewKind, request } from '@/lib/api'
+import type { LogEntry } from '@/lib/log'
 import { formatMoney } from '@/lib/links'
 import { formatExactMoney } from '@/lib/money'
 import { KIND_LABELS } from '@/lib/review'
@@ -126,7 +127,17 @@ export interface VoucherItem {
   preview: VoucherPreview | null // only while the proposal is open
 }
 
-export type ProposalKind = 'category' | 'statement' | 'provisional' | 'cash' | 'shared' | 'voucher'
+export type ProposalKind = 'category' | 'statement' | 'provisional' | 'cash' | 'shared' | 'voucher' | 'record'
+
+/** One action of a `record` proposal: what it does, as the log would say it (from trying it on a
+ * copy when it was proposed). */
+export interface RecordItem {
+  id: number
+  reason: string
+  status: ItemStatus
+  message: string
+  changes: LogEntry[]
+}
 
 export interface Proposal {
   id: number
@@ -143,6 +154,7 @@ export interface Proposal {
   statement: StatementInfo | null
   shared: SharedItem[]
   vouchers?: VoucherItem[]
+  records?: RecordItem[]
 }
 
 export function useProposals() {
@@ -170,6 +182,7 @@ export function selectableIds(proposal: Proposal): number[] {
   if (proposal.kind === 'category') return proposal.items.map((i) => i.id)
   if (proposal.kind === 'shared') return proposal.shared.map((i) => i.id)
   if (proposal.kind === 'voucher') return (proposal.vouchers ?? []).map((i) => i.id)
+  if (proposal.kind === 'record') return (proposal.records ?? []).map((i) => i.id)
   return proposal.rows.map((r) => r.id)
 }
 
@@ -181,6 +194,7 @@ export function initialTicks(proposal: Proposal): number[] {
   if (proposal.kind === 'voucher') {
     return (proposal.vouchers ?? []).filter((i) => !i.preview?.error).map((i) => i.id)
   }
+  if (proposal.kind === 'record') return (proposal.records ?? []).map((i) => i.id)
   return proposal.rows.filter((r) => !r.duplicate_of).map((r) => r.id)
 }
 
@@ -198,6 +212,8 @@ export function kindLine(proposal: Proposal): string {
       return t('connector.proposals.kind.shared', { count: proposal.shared.length })
     case 'voucher':
       return t('vouchers.proposal.kindLine', { count: proposal.vouchers?.length ?? 0 })
+    case 'record':
+      return t('connector.proposals.changes', { count: proposal.records?.length ?? 0 })
     default:
       return t('connector.proposals.changes', { count: proposal.items.length })
   }
@@ -228,7 +244,7 @@ export function outcomeLine(proposal: Proposal): string {
       ? t('connector.proposals.statementAlready')
       : t('connector.proposals.statementSaved')
   }
-  const all = [...proposal.items, ...proposal.rows, ...(proposal.shared ?? []), ...(proposal.vouchers ?? [])]
+  const all = [...proposal.items, ...proposal.rows, ...(proposal.shared ?? []), ...(proposal.vouchers ?? []), ...(proposal.records ?? [])]
   const count = (status: ItemStatus) => all.filter((i) => i.status === status).length
   return [
     t('connector.proposals.outcome.applied', { count: count('applied') }),

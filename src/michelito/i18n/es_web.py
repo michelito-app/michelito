@@ -48,6 +48,30 @@ MESSAGES: dict[str, str] = {
     "web.proposals.answered": "esa propuesta ya se respondió",
     "web.proposals.unknown_item": "un cambio no es de esta propuesta",
     "web.proposals.failed": "no se pudo aplicar",
+    "web.ai.undo_title": "Deshacer un cambio",
+    "web.ai.redo_title": "Rehacer un cambio",
+    "web.ai.unknown_person": (
+        "no hay una sola persona que sea «{who}»: agrégala primero o pregunta quién es"
+    ),
+    "web.ai.unknown_group_name": "no hay un solo grupo activo llamado «{name}»",
+    "web.ai.unknown_expense": "el gasto {id} no está en el grupo {group}",
+    "web.ai.bank_expense": (
+        "ese gasto viene del banco: su monto, moneda, fecha y pagador no se cambian"
+    ),
+    "web.ai.new_amount_needs_shares": "con un monto nuevo hay que decir cuánto toca a cada quien",
+    "web.ai.covers_need_cents": "di cuánto cubre el pago a cada persona, en centavos",
+    "web.ai.nothing_changes": "ya está así: no hay nada que cambiar",
+    "web.ai.preview_changed": (
+        "Desde que se propuso cambió lo que haría. Ya está actualizado: "
+        "revísalo y aprueba de nuevo."
+    ),
+    "web.ai.a_payment": "un pago",
+    "web.ai.possible_duplicate": (
+        "puede estar repetido: {group} ya tiene «{what}» por el mismo monto el {day}"
+    ),
+    "web.proposals.busy": (
+        "todavía se está guardando otro cambio; espera un momento e intenta de nuevo"
+    ),
     "web.proposals.duplicate_statement": "ese estado ya estaba guardado",
     "web.already_linked": "la transacción ya está en otro vínculo",
     "web.no_data": "mes sin datos",

@@ -51,6 +51,8 @@ AUTHORS = ("user", "claude", "gemini")  # `db.LOG_AUTHORS`
 REASON_MAX = 500
 # The author of the current request (the `X-Michelito-Author` header; see `web.app`).
 AUTHOR: ContextVar[str] = ContextVar("log_author", default="user")
+# The AI proposal being applied (`web.proposal_routes`): each change it makes keeps it.
+PROPOSAL: ContextVar[int | None] = ContextVar("log_proposal", default=None)
 
 # The tables the change log records, parents before children (the order they are reinserted).
 TRACKED = (
@@ -157,6 +159,7 @@ class Entry:
     fingerprints: tuple[str, ...]
     reason: str | None
     undoes: int | None
+    proposal_id: int | None = None  # the AI proposal it came from
 
 
 @dataclass(frozen=True)
@@ -301,8 +304,8 @@ def _record(conn: sqlite3.Connection, draft: Draft, changes: Sequence[Change]) -
     fingerprints = sorted(draft.fingerprints | _fingerprints(conn, changes))
     cursor = conn.execute(
         "INSERT INTO change_log (at, author, kind, target_type, target, subject, merchant, "
-        "before_text, after_text, changes, affected, undoes) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "before_text, after_text, changes, affected, undoes, proposal_id) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             now().isoformat(),
             AUTHOR.get(),
@@ -316,6 +319,7 @@ def _record(conn: sqlite3.Connection, draft: Draft, changes: Sequence[Change]) -
             json.dumps([c.to_json() for c in changes], ensure_ascii=False),
             len(fingerprints),
             draft.undoes,
+            PROPOSAL.get(),
         ),
     )
     entry_id = int(cursor.lastrowid or 0)
@@ -380,6 +384,7 @@ def _entry(row: sqlite3.Row, fingerprints: Sequence[str]) -> Entry:
         fingerprints=tuple(fingerprints),
         reason=row["reason"],
         undoes=row["undoes"],
+        proposal_id=row["proposal_id"],
     )
 
 

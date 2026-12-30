@@ -146,6 +146,7 @@ class Grant:
     created_at: int
     last_used_at: int
     provider: Provider = CLAUDE
+    direct: bool = False  # it may record directly; otherwise it only proposes
 
 
 @dataclass(frozen=True)
@@ -156,6 +157,7 @@ class Caller:
     grant_id: int
     client_name: str
     provider: Provider = CLAUDE
+    direct: bool = False  # the person let this connection record directly
 
 
 def _hash(value: str) -> str:
@@ -316,9 +318,12 @@ class Connector:
                 (_hash(request_id), self._now()),
             ).fetchone()
 
-    def decide(self, request_id: str, account_id: int, approve: bool) -> str | None:
+    def decide(
+        self, request_id: str, account_id: int, approve: bool, direct: bool = False
+    ) -> str | None:
         """Answer a pending request (it is used up): the URL to send the person back to, with a
-        one-time code or `access_denied`; None if the request is unknown or expired."""
+        one-time code or `access_denied`; None if the request is unknown or expired. `direct`:
+        the person lets the connection record directly."""
         now = self._now()
         with self.store.connect() as conn, conn:
             row = conn.execute(
@@ -333,7 +338,7 @@ class Connector:
             code = _token(CODE_PREFIX)
             conn.execute(
                 "INSERT INTO connector_codes (code_hash, account_id, client_id, redirect_uri, "
-                "code_challenge, scope, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                "code_challenge, scope, expires_at, direct) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     _hash(code),
                     account_id,
@@ -342,6 +347,7 @@ class Connector:
                     row["code_challenge"],
                     row["scope"],
                     now + CODE_SECONDS,
+                    int(direct),
                 ),
             )
         params = {"code": code}
@@ -360,7 +366,7 @@ class Connector:
             with conn:  # used up first, and committed: a failed check below cannot undo it
                 row = conn.execute(
                     "DELETE FROM connector_codes WHERE code_hash = ? AND expires_at >= ? "
-                    "RETURNING account_id, client_id, redirect_uri, code_challenge, scope",
+                    "RETURNING account_id, client_id, redirect_uri, code_challenge, scope, direct",
                     (_hash(code), now),
                 ).fetchone()
             if (
@@ -381,8 +387,8 @@ class Connector:
                 tokens = self._new_tokens(row["scope"])
                 conn.execute(
                     "INSERT INTO connector_grants (account_id, client_id, client_name, scope, "
-                    "created_at, last_used_at, access_hash, access_expires_at, refresh_hash) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    "created_at, last_used_at, access_hash, access_expires_at, refresh_hash, "
+                    "direct) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     (
                         row["account_id"],
                         client_id,
@@ -393,6 +399,7 @@ class Connector:
                         _hash(tokens.access_token),
                         now + ACCESS_SECONDS,
                         _hash(tokens.refresh_token),
+                        row["direct"],
                     ),
                 )
         return tokens
@@ -440,7 +447,7 @@ class Connector:
         now = self._now()
         with self.store.connect() as conn, conn:
             row = conn.execute(
-                f"SELECT {_ACCOUNT}, g.id AS grant_id, g.client_name, g.last_used_at, "
+                f"SELECT {_ACCOUNT}, g.id AS grant_id, g.client_name, g.last_used_at, g.direct, "
                 "c.redirect_uris FROM connector_grants g "
                 "JOIN accounts a ON a.id = g.account_id "
                 "LEFT JOIN connector_clients c ON c.client_id = g.client_id "
@@ -457,7 +464,9 @@ class Connector:
                 )
         account = Account(row["id"], row["email"], row["created_at"], row["status"], row["folder"])
         provider = _provider_of_client(row["redirect_uris"])
-        return Caller(account, int(row["grant_id"]), row["client_name"], provider)
+        return Caller(
+            account, int(row["grant_id"]), row["client_name"], provider, bool(row["direct"])
+        )
 
     # Settings ----------------------------------------------------------------------------
 
@@ -465,8 +474,8 @@ class Connector:
         """The account's live connections, the most recently used first."""
         with self.store.connect() as conn:
             rows = conn.execute(
-                "SELECT g.id, g.client_name, g.created_at, g.last_used_at, c.redirect_uris "
-                "FROM connector_grants g "
+                "SELECT g.id, g.client_name, g.created_at, g.last_used_at, g.direct, "
+                "c.redirect_uris FROM connector_grants g "
                 "LEFT JOIN connector_clients c ON c.client_id = g.client_id "
                 "WHERE g.account_id = ? AND g.last_used_at >= ? "
                 "ORDER BY g.last_used_at DESC, g.id DESC",
@@ -479,9 +488,20 @@ class Connector:
                 r["created_at"],
                 r["last_used_at"],
                 _provider_of_client(r["redirect_uris"]),
+                bool(r["direct"]),
             )
             for r in rows
         ]
+
+    def set_direct(self, account_id: int, grant_id: int, direct: bool) -> bool:
+        """Let one of the account's connections record directly, or only propose, from its next
+        call on; whether it exists."""
+        with self.store.connect() as conn, conn:
+            changed = conn.execute(
+                "UPDATE connector_grants SET direct = ? WHERE id = ? AND account_id = ?",
+                (int(direct), grant_id, account_id),
+            ).rowcount
+        return changed > 0
 
     def revoke(self, account_id: int, grant_id: int) -> bool:
         """End one of the account's connections at once; whether it existed."""

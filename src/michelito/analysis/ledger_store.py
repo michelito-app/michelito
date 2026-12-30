@@ -151,6 +151,7 @@ def load(conn: sqlite3.Connection) -> Ledger:
                 note=row["note"] or "",
                 fingerprint=linked.get(("payment", int(row["id"]))),
                 allocations=tuple(allocations.get(int(row["id"]), ())),
+                settlement=_settlement(row),
             )
         )
     members: dict[int, list[Member]] = {}
@@ -184,6 +185,12 @@ def _parts(row: sqlite3.Row) -> int | None:
     """A split's parts (a `Row` has no `in` for its columns: before schema 21 there are none)."""
     names = row.keys()  # noqa: SIM118
     return None if "parts" not in names or row["parts"] is None else int(row["parts"])
+
+
+def _settlement(row: sqlite3.Row) -> bool:
+    """Whether a payment only closes a debt (none before schema 44, which has no column)."""
+    names = row.keys()  # noqa: SIM118
+    return "settlement" in names and bool(row["settlement"])
 
 
 def _leftover_settled(row: sqlite3.Row) -> bool:
@@ -705,6 +712,31 @@ def set_leftover_settled(
     if cursor.rowcount == 0:
         raise LookupError(t("analysis.ledger.not_member"))
     _touch(conn, group_id)
+
+
+def settle(
+    conn: sqlite3.Connection, group_id: int, contact_id: int, owed: Mapping[str, Decimal], day: date
+) -> None:
+    """ "Settle": close what the user owes a person in the group today (`owed`, by currency)
+    without paying it. Each currency is a payment from the user marked `settlement`: no money
+    moved, and what they owe each other later counts as always."""
+    if contact_id == me_id(conn):
+        raise LinkError(t("analysis.ledger.me_fixed"))
+    _require_group(conn, group_id)
+    amounts = {currency: value for currency, value in owed.items() if value > 0}
+    if not amounts:
+        raise LinkError(t("analysis.ledger.nothing_owed"))
+    for currency, value in sorted(amounts.items()):
+        payment_id = add_payment(
+            conn,
+            group_id,
+            from_contact=me_id(conn),
+            to_contact=contact_id,
+            amount=value,
+            currency=currency,
+            day=day,
+        )
+        conn.execute("UPDATE ledger_payments SET settlement = 1 WHERE id = ?", (payment_id,))
 
 
 def _touch(conn: sqlite3.Connection, group_id: int) -> None:

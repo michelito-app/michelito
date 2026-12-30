@@ -14,6 +14,7 @@ import {
   kindLine,
   openProposals,
   outcomeLine,
+  proposalsKey,
   selectableIds,
   useAnsweredProposals,
   useProposals,
@@ -21,6 +22,7 @@ import {
 } from '@/lib/proposals'
 import { cn } from '@/lib/utils'
 import { ImportRowView, ItemRow, StatementView } from './ProposalRows'
+import { RecordItemRow } from './RecordItemRow'
 import { SharedItemRow } from './SharedItemRow'
 import { VoucherItemRow } from './VoucherItemRow'
 import { SECTION_TITLE } from '@/components/ui/surfaces'
@@ -97,6 +99,7 @@ function ProposalCard({ proposal, focused, onAnswered }: CardProps) {
       await client.invalidateQueries()
     } catch (error) {
       setFailure(error instanceof Error ? error.message : String(error))
+      await client.invalidateQueries({ queryKey: proposalsKey }) // what it would do may have changed
     } finally {
       setBusy(false)
     }
@@ -147,6 +150,9 @@ function ProposalCard({ proposal, focused, onAnswered }: CardProps) {
             {proposal.shared.map((item) => (
               <SharedItemRow key={item.id} item={item} on={ticked.has(item.id)} onChange={(on) => toggle(item.id, on)} />
             ))}
+            {(proposal.records ?? []).map((item) => (
+              <RecordItemRow key={item.id} item={item} on={ticked.has(item.id)} onChange={(on) => toggle(item.id, on)} />
+            ))}
             {(proposal.vouchers ?? []).map((item) => (
               <VoucherItemRow
                 key={item.id}
@@ -174,7 +180,7 @@ function ProposalCard({ proposal, focused, onAnswered }: CardProps) {
             ? t('connector.proposals.saveStatement')
             : count === 0
               ? t('connector.proposals.applyNone')
-              : proposal.kind === 'category'
+              : proposal.kind === 'category' || proposal.kind === 'record'
                 ? t('connector.proposals.apply', { count })
                 : proposal.kind === 'shared'
                   ? t('connector.proposals.applyShared', { count })

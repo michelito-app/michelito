@@ -5,14 +5,15 @@ import { LoadError } from '@/components/LoadError'
 import { PANEL, PANEL_TITLE, ROW_DIVIDER } from '@/components/summary/styles'
 import { Button } from '@/components/ui/button'
 import { t } from '@/i18n'
-import { type Connection, connectionLine, connectionsKey, connectorUrl, revokeConnection, useConnections } from '@/lib/connector'
+import { type Connection, connectionLine, connectionsKey, connectorUrl, revokeConnection, setPermission, useConnections } from '@/lib/connector'
 import { cn } from '@/lib/utils'
+import { PermissionChoice } from './PermissionChoice'
 import { SECTION_TITLE } from '@/components/ui/surfaces'
 
 const STEPS = ['connector.step1', 'connector.step2', 'connector.step3'] as const
 
 /** Settings → Claude and other AIs (hosted): the address to paste in Claude, how to add it, and
- * the connected AIs with a way to disconnect each one. */
+ * the connected AIs with what each one may do and a way to disconnect it. */
 export function ConnectorSettings() {
   const connections = useConnections()
   const [notice, setNotice] = useState<{ text: string; good: boolean } | null>(null)
@@ -114,6 +115,20 @@ function ConnectionRow({ item, onNotice }: { item: Connection; onNotice: ListPro
   const [asking, setAsking] = useState(false)
   const [busy, setBusy] = useState(false)
 
+  async function allow(direct: boolean) {
+    setBusy(true)
+    onNotice(null)
+    try {
+      await setPermission(item.id, direct)
+      onNotice({ text: t(direct ? 'connector.permission.nowDirect' : 'connector.permission.nowProposes'), good: true })
+    } catch (failure) {
+      onNotice({ text: failure instanceof Error ? failure.message : String(failure), good: false })
+    } finally {
+      await client.invalidateQueries({ queryKey: connectionsKey }) // the choice shown is the saved one
+      setBusy(false)
+    }
+  }
+
   async function cut() {
     setBusy(true)
     onNotice(null)
@@ -135,6 +150,12 @@ function ConnectionRow({ item, onNotice }: { item: Connection; onNotice: ListPro
         <h3 className={PANEL_TITLE}>{item.client_name}</h3>
         <p className="text-sm text-ink-2">{connectionLine(item)}</p>
       </div>
+      <PermissionChoice
+        legend={t('connector.permission.legend', { name: item.client_name })}
+        direct={item.direct}
+        disabled={busy}
+        onChange={(direct) => void allow(direct)}
+      />
       {asking ? (
         <div role="alertdialog" aria-label={t('connector.revoke')} className="flex flex-col gap-2 rounded-tile bg-ground px-3 py-3">
           <p className="text-sm text-ink-2">{t('connector.revokeLead')}</p>

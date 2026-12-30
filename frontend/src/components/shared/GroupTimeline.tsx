@@ -1,4 +1,4 @@
-import { ArrowRight, Check, Landmark, Receipt } from 'lucide-react'
+import { ArrowRight, Check, CheckCheck, Landmark, Receipt } from 'lucide-react'
 import { FOCUS } from '@/components/summary/styles'
 import { t } from '@/i18n'
 import { byMonth, displayName, effectText, entryLine, paymentLine } from '@/lib/ledger'
@@ -76,7 +76,7 @@ function PaymentRow({ payment, onOpen, onLink }: { payment: Payment; onOpen: () 
     <div className="flex items-center gap-2" data-testid="timeline-payment">
       <button type="button" onClick={onOpen} className={ROW}>
         <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-secondary text-secondary-foreground">
-          <ArrowRight size={16} aria-hidden="true" />
+          {payment.settlement ? <CheckCheck size={16} aria-hidden="true" /> : <ArrowRight size={16} aria-hidden="true" />}
         </span>
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="text-sm font-semibold break-words">{line}</span>
@@ -89,12 +89,12 @@ function PaymentRow({ payment, onOpen, onLink }: { payment: Payment; onOpen: () 
                 {t('shared.payment.inBank')}
               </span>
             ) : (
-              <span>· {t('shared.payment.unlinked')}</span>
+              <span>· {t(payment.settlement ? 'shared.payment.noMoney' : 'shared.payment.unlinked')}</span>
             )}
           </span>
         </span>
       </button>
-      {!payment.transaction && (
+      {!payment.transaction && !payment.settlement && (
         <button
           type="button"
           aria-label={t('shared.payment.linkLabel', {

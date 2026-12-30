@@ -23,6 +23,7 @@ LEDGER_KINDS = frozenset(
         "group_member",
         "group_member_resplit",
         "write_off",
+        "settle",
         "group_entry",
         "group_entry_delete",
         "group_payment",
@@ -197,6 +198,19 @@ def _write_off(s: _Sentence) -> str | None:
     return t(f"analysis.changelog_ledger.{key}{suffix}", names=join(people), group=s.group)
 
 
+def _settle(s: _Sentence) -> str | None:
+    rows = s.rows.added("ledger_payments")
+    if not rows:
+        return None
+    amounts = [money(r.get("amount_cents"), r.get("currency")) for r in rows]
+    return t(
+        "analysis.changelog_ledger.settled",
+        amount=join(amounts),
+        name=s.person(rows[0].get("to_contact")),
+        group=s.group,
+    )
+
+
 def _entry_text(row: Row) -> tuple[str, str]:
     return str(row.get("description") or ""), money(row.get("amount_cents"), row.get("currency"))
 
@@ -348,6 +362,7 @@ _BUILDERS: Mapping[str, Callable[[_Sentence], str | None]] = {
     "group_member": _members,
     "group_member_resplit": _members,
     "write_off": _write_off,
+    "settle": _settle,
     "group_entry": _entry,
     "group_entry_delete": _entry,
     "group_payment": _payment,

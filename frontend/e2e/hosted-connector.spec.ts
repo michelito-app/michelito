@@ -33,7 +33,7 @@ function pkce(): { verifier: string; challenge: string } {
 type Tool = (name: string, args?: object) => Promise<Record<string, unknown>>
 
 /** Play Claude: register, consent in the person's browser, exchange the code; a tool caller. */
-async function connectClaude(page: Page, baseURL: string): Promise<{ claude: APIRequestContext; token: string; tool: Tool }> {
+async function connectClaude(page: Page, baseURL: string, permission: 'direct' | 'propose' = 'propose'): Promise<{ claude: APIRequestContext; token: string; tool: Tool }> {
   const claude = await api.newContext({ baseURL }) // no cookies: what Claude's servers send
   const registered = await claude.post('/oauth/register', {
     data: { client_name: 'Claude', redirect_uris: [CALLBACK] },
@@ -60,6 +60,10 @@ async function connectClaude(page: Page, baseURL: string): Promise<{ claude: API
   await page.goto(`/oauth/authorize?${query}`)
   await expect(page.getByRole('heading', { name: t('connector.consent.title', { client: 'Claude' }) })).toBeVisible()
   await expect(page.getByTestId('connect-host')).toContainText('claude.ai')
+  // Nothing is chosen beforehand: allowing without choosing asks for it.
+  await page.getByRole('button', { name: t('connector.consent.allow') }).click()
+  await expect(page.getByRole('alert')).toHaveText(t('connector.permission.missing'))
+  await page.getByRole('radio', { name: t(`connector.permission.${permission}`), exact: true }).click()
   await page.getByRole('button', { name: t('connector.consent.allow') }).click()
   await expect.poll(() => back).toContain('code=')
   const code = new URL(back).searchParams.get('code')!
@@ -278,5 +282,59 @@ test('import cash, pending charges and a statement through Claude, approved in R
   )
   const july = await page.request.get('/api/transactions', { params: { month: '2026-07', q: 'MADE UP GROCER' } })
   expect(((await july.json()) as { items: unknown[] }).items).toHaveLength(1)
+  await claude.dispose()
+})
+
+test('an AI allowed to record directly: the change is saved, shown in Review and undone', async ({ page, baseURL }, info) => {
+  await signInPastTheGate(page, info)
+  const { claude, tool } = await connectClaude(page, baseURL!, 'direct')
+  const done = await tool('record_shared', {
+    title: 'Made-up lunch',
+    actions: [
+      { action: 'create_group', name: 'Made-up lunch', people: [{ name: 'Rosa Ficticia' }] },
+      {
+        action: 'add_expense',
+        group: 'Made-up lunch',
+        amount_cents: 80000,
+        day: daysAgo(3),
+        description: 'Invented lunch',
+        paid_by: { name: 'Rosa Ficticia' },
+        people: [{ me: true }, { name: 'Rosa Ficticia' }],
+      },
+    ],
+  })
+  expect(done.status).toBe('recorded')
+
+  await openLink(page, done.link)
+  const recorded = page.getByTestId('recorded')
+  await expect(recorded.getByRole('listitem')).toHaveCount(2)
+  await expect(recorded).toContainText('Invented lunch')
+  await expect(page.getByTestId('proposal')).toHaveCount(0)
+
+  // Closing the debt without a payment still waits for the person.
+  const settle = await tool('record_shared', {
+    title: 'Call it even',
+    actions: [{ action: 'settle', group: 'Made-up lunch', person: { name: 'Rosa Ficticia' } }],
+  })
+  expect(settle.status).toBe('waiting_for_approval')
+  await openLink(page, settle.link)
+  const proposal = page.getByTestId('proposal').filter({ hasText: 'Call it even' })
+  await expect(proposal.getByTestId('proposal-record')).toContainText('Rosa Ficticia')
+  await proposal.getByRole('button', { name: t('connector.proposals.dismiss') }).click()
+  await expect(page.getByTestId('proposal')).toHaveCount(0)
+
+  // Undo the expense from the block (the newest one first).
+  await recorded.getByRole('listitem').first().getByRole('button', { name: t('log.row.undoNamed', { name: '' }).trim() }).click()
+  await expect(recorded.getByRole('listitem').first()).toContainText(t('log.row.undoneBadge'))
+
+  // Settings changes what it may do, and it counts for its next call.
+  await page.goto('/settings')
+  await page.getByText(t('auth.settings.advanced')).click()
+  const section = page.locator('#connector')
+  await expect(section.getByRole('radio', { name: t('connector.permission.direct'), exact: true })).toBeChecked()
+  await section.getByRole('radio', { name: t('connector.permission.propose'), exact: true }).click()
+  await expect(section.getByText(t('connector.permission.nowProposes'))).toBeVisible()
+  const later = await tool('record_shared', { title: 'Later', actions: [{ action: 'add_person', name: 'Luis Inventado' }] })
+  expect(later.status).toBe('waiting_for_approval')
   await claude.dispose()
 })

@@ -17,6 +17,10 @@
   A `voucher` item (`web.voucher_proposals`) is one `POST /api/vouchers` as `claude`: recorded
   (its fingerprint kept), skipped when it clashes with what is stored by then (a 409: the same
   reference recorded meanwhile, or a statement that has it), failed otherwise.
+  A `record` item (`web.ai_records`) is one action of the app, run through its own routes.
+  Every change made here keeps the proposal's id in the log (`changelog.PROPOSAL`).
+- `GET /api/ai-changes`: what an AI recorded directly in the last days (`web.ai_policy`), as the
+  change log shows it, for "Recorded by Claude" in Review.
 - `POST /api/proposals/{id}/dismiss`: answer it without changing anything.
 
 409 if the proposal was already answered or is being applied (it is claimed first, so two
@@ -29,7 +33,7 @@ import sqlite3
 from collections import defaultdict
 from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 
 import anyio
@@ -41,14 +45,27 @@ from michelito.analysis import cash_box, catalog, changelog
 from michelito.analysis.review import RETIRED_KINDS
 from michelito.analysis.spending import Movement
 from michelito.i18n import t
-from michelito.web import imports, internal, proposals, proposals_shared, voucher_proposals
+from michelito.web import (
+    ai_records,
+    imports,
+    internal,
+    proposals,
+    proposals_shared,
+    voucher_proposals,
+)
+from michelito.web.ai_actions import Runner
+from michelito.web.log_routes import entry_views
+from michelito.web.log_schemas import EntryOut
 from michelito.web.proposals_shared import SharedItemOut
 from michelito.web.schemas import EDITS_MAX
+from michelito.web.turns import one_at_a_time
 from michelito.web.voucher_proposals import VoucherItemOut
 from michelito.web.workspace import CURRENT
 
 Connection = Callable[[], AbstractContextManager[sqlite3.Connection]]
 LoadFlow = Callable[[sqlite3.Connection], Sequence[Movement]]
+RECENT_DAYS = 7  # how long "Recorded by Claude" keeps a change in Review
+RECENT_MAX = 50
 DETAIL_MAX = 200  # a failed or skipped item's reason, cut short
 
 
@@ -120,6 +137,8 @@ class ProposalOut(BaseModel):
     statement: StatementOut | None
     shared: list[SharedItemOut] = []
     vouchers: list[VoucherItemOut] = []
+    records: list[ai_records.RecordItemOut] = []
+    direct: bool = False  # recorded directly, without waiting for the person
 
     @classmethod
     def of(
@@ -138,6 +157,8 @@ class ProposalOut(BaseModel):
             title=found.title,
             explanation=found.explanation,
             status=found.status,
+            direct=found.direct > 0,
+            records=[ai_records.item_out(i) for i in found.records],
             decided_at=found.decided_at,
             kind=found.kind,
             account_label=labels.get(found.account_key, found.account_key),
@@ -514,7 +535,8 @@ def register(
 
     def claim(proposal_id: int) -> bool:
         with connection() as conn:
-            return proposals.claim(conn, proposal_id)
+            direct = proposals.RECORDING.get() == proposal_id
+            return proposals.claim(conn, proposal_id, direct)
 
     def release(proposal_id: int) -> None:
         with connection() as conn:
@@ -543,6 +565,20 @@ def register(
         with connection() as conn:
             return imports.add_provisionals(conn, found.id, found.account_key, row_ids)
 
+    async def _confirm_shown(runner: Runner, picked: list[proposals.RecordItem]) -> None:
+        """Nobody approves something else than what they saw: if an action would now do
+        something different, its preview is renewed and the person decides again."""
+        different = await ai_records.changed(runner, picked)
+        if not different:
+            return
+
+        def renew() -> None:
+            with connection() as conn:
+                ai_records.refresh(conn, different)
+
+        await anyio.to_thread.run_sync(renew)
+        raise HTTPException(409, t("web.ai.preview_changed"))
+
     async def apply_kind(
         request: Request, found: proposals.Proposal, wanted: set[int]
     ) -> tuple[Outcomes, dict[int, str]]:
@@ -563,6 +599,15 @@ def register(
         if found.kind == voucher_proposals.KIND:
             chosen_vouchers = [i for i in found.vouchers if i.id in wanted]
             return await _apply_vouchers(app, request, chosen_vouchers, author)
+        if found.kind == ai_records.KIND:
+            workspace = CURRENT.get()
+            assert workspace is not None  # `read_open` already needed it
+            # What looks repeated was settled with the person before it was proposed.
+            runner = Runner(app, workspace, request.headers.get("host", "localhost"), author, True)
+            picked = [i for i in found.records if i.id in wanted]
+            if proposals.RECORDING.get() != found.id:
+                await _confirm_shown(runner, picked)
+            return await ai_records.apply(runner, picked), {}
         rows = [r for r in found.rows if r.id in wanted]
         if found.kind == "cash":
             return await _apply_cash(app, request, rows, author), {}
@@ -573,8 +618,29 @@ def register(
     def get_proposals() -> list[ProposalOut]:
         return read_all()
 
+    @app.get("/api/ai-changes")
+    def get_ai_changes() -> list[EntryOut]:
+        """What an AI recorded directly in the last `RECENT_DAYS`, newest first."""
+        since = changelog.now() - timedelta(days=RECENT_DAYS)
+        with connection() as conn:
+            rows = conn.execute(
+                "SELECT l.id FROM change_log l JOIN ai_proposals p ON p.id = l.proposal_id "
+                "WHERE p.direct > 0 AND l.undoes IS NULL AND l.at >= ? ORDER BY l.id DESC LIMIT ?",
+                (since.isoformat(), RECENT_MAX),
+            ).fetchall()
+            found = [changelog.get(conn, int(r[0])) for r in rows]
+            return entry_views(conn, found, None, load_flow(conn)) if found else []
+
     @app.post("/api/proposals/{proposal_id}/apply")
     async def post_apply(proposal_id: int, body: ApplyBody, request: Request) -> ProposalOut:
+        if proposals.RECORDING.get() == proposal_id:  # the recording already has the turn
+            return await apply_chosen(proposal_id, body, request)
+        async with one_at_a_time() as free:
+            if not free:
+                raise HTTPException(409, t("web.proposals.busy"))
+            return await apply_chosen(proposal_id, body, request)
+
+    async def apply_chosen(proposal_id: int, body: ApplyBody, request: Request) -> ProposalOut:
         found = await anyio.to_thread.run_sync(read_open, proposal_id)
         wanted = set(body.item_ids)
         known_ids = (
@@ -582,11 +648,13 @@ def register(
             | {r.id for r in found.rows}
             | {s.id for s in found.shared}
             | {v.id for v in found.vouchers}
+            | {r.id for r in found.records}
         )
         if not wanted <= known_ids:
             raise HTTPException(422, t("web.proposals.unknown_item"))
         if not await anyio.to_thread.run_sync(claim, proposal_id):
             raise HTTPException(409, t("web.proposals.answered"))
+        token = changelog.PROPOSAL.set(proposal_id)
         try:
             outcomes, made = await apply_kind(request, found, wanted)
         except _Refused as refused:
@@ -595,6 +663,8 @@ def register(
         except Exception:
             await anyio.to_thread.run_sync(release, proposal_id)
             raise
+        finally:
+            changelog.PROPOSAL.reset(token)
         return await anyio.to_thread.run_sync(answer, proposal_id, "applied", outcomes, made)
 
     @app.post("/api/proposals/{proposal_id}/dismiss")

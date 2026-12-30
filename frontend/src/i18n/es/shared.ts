@@ -139,6 +139,13 @@ export const shared = {
   },
   'shared.group.writeOffHint':
     'Lo que esa persona te debe en este grupo deja de contar como pendiente.',
+  'shared.group.settle': 'Dar por saldado',
+  'shared.group.settleHint':
+    'Cierra lo que le debes a alguien sin hacerle un pago. Lo que se deban después cuenta como siempre.',
+  'shared.group.settleOwed': 'Le debes {amount}',
+  'shared.group.settlePerson': 'Dar por saldado lo que le debes a {name}',
+  'shared.group.settleAsk': '¿Dar por saldados los {amount} que le debes a {name}? No se registra ningún pago.',
+  'shared.group.settleYes': 'Sí, saldar',
   'shared.group.writeOffEveryone': 'Nadie me lo va a pagar',
   'shared.group.writeOffPerson': '{name} no me lo va a pagar',
   'shared.group.excess': 'Te pagaron {amount} de más',
@@ -159,6 +166,8 @@ export const shared = {
   'shared.payment.line': '{from} → {to} · {amount}',
   'shared.payment.inBank': 'en tu cuenta',
   'shared.payment.unlinked': 'Sin enlazar',
+  'shared.payment.settlement': 'Saldado con {name} · {amount}',
+  'shared.payment.noMoney': 'Sin pago',
   'shared.payment.link': 'Enlazar',
   'shared.payment.linkLabel': 'Enlazar el pago de {from} a {to}',
   'shared.payment.unknown': 'Sin asignar',
@@ -167,6 +176,8 @@ export const shared = {
   // Entry and payment detail
   'shared.detail.entry': 'Gasto',
   'shared.detail.payment': 'Pago',
+  'shared.detail.settlement': 'Saldado',
+  'shared.detail.settlementHint': 'Diste esto por saldado: no hubo un pago.',
   'shared.detail.split': 'División',
   'shared.detail.partsLine': { one: '{count} parte · {amount}', other: '{count} partes · {amount}' },
   'shared.detail.coveredFor': 'Cubre',

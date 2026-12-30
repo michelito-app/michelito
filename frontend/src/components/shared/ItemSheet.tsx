@@ -50,7 +50,10 @@ export function ItemSheet({ group, item, onClose, onLink, cover = null }: ItemSh
   const [changingPayer, setChangingPayer] = useState(false)
   const write = useLedgerWrite()
   const undo = useUndo()
-  const title = item.kind === 'entry' ? t('shared.detail.entry') : t('shared.detail.payment')
+  const title = 
+    item.kind === 'entry'
+      ? t('shared.detail.entry')
+      : t(item.settlement ? 'shared.detail.settlement' : 'shared.detail.payment')
 
   function remove() {
     const kind = item.kind === 'entry' ? 'group_entry_delete' : 'group_payment_delete'
@@ -127,7 +130,7 @@ export function ItemSheet({ group, item, onClose, onLink, cover = null }: ItemSh
         {item.kind === 'payment' && payerChoices(item, group.members).length > 0 && (
           <Action onClick={() => setChangingPayer(!changingPayer)}>{t('shared.detail.changePayer')}</Action>
         )}
-        {item.kind === 'payment' && !item.transaction && (
+        {item.kind === 'payment' && !item.transaction && !item.settlement && (
           <Action onClick={() => onLink(item)}>{t('shared.payment.link')}</Action>
         )}
         {item.kind === 'payment' && item.transaction && (
@@ -222,6 +225,7 @@ function PaymentBody({ group, payment }: { group: Group; payment: Payment }) {
             {t('shared.detail.rateUsed', { rate: rateText(payment.rate) })}
           </p>
         )}
+        {payment.settlement && <p className="text-[13px] text-ink-2">{t('shared.detail.settlementHint')}</p>}
         {payment.accepted && (
           <p className="text-[13px] text-muted-foreground">{t('shared.detail.accepted')}</p>
         )}

@@ -55,9 +55,9 @@ export function LogEntryRow({ entry, showLink = true }: LogEntryRowProps) {
             <span>{affectedText(entry.affected)}</span>
           </>
         )}
-        {entry.author === 'claude' && (
+        {entry.author !== 'user' && (
           <Badge className="bg-new-soft text-new-ink">
-            {t('log.row.claude')}
+            {t(entry.author === 'gemini' ? 'log.row.gemini' : 'log.row.claude')}
           </Badge>
         )}
         {entry.undone && <Badge className="bg-muted text-muted-foreground">{t('log.row.undoneBadge')}</Badge>}

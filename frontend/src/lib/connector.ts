@@ -19,6 +19,7 @@ export interface Connection {
   client_name: string
   created_at: string
   last_used_at: string
+  direct: boolean // it records directly; false: it only proposes
 }
 
 const DAY = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'short', year: 'numeric' })
@@ -42,17 +43,22 @@ export function fetchRequest(id: string): Promise<ConnectRequest> {
   return request<ConnectRequest>(`/api/connector/requests/${encodeURIComponent(id)}`)
 }
 
-/** Answer the request: where to send the person back (Claude, with a code or a refusal). */
-export async function decide(id: string, approve: boolean): Promise<string> {
+/** Answer the request: where to send the person back (Claude, with a code or a refusal).
+ * `direct`: what it may do, needed to approve. */
+export async function decide(id: string, approve: boolean, direct: boolean | null): Promise<string> {
   const found = await request<{ redirect: string }>(`/api/connector/requests/${encodeURIComponent(id)}`, {
     method: 'POST',
-    body: JSON.stringify({ approve }),
+    body: JSON.stringify(approve ? { approve, direct } : { approve }),
   })
   return found.redirect
 }
 
 export function useConnections() {
   return useQuery({ queryKey: connectionsKey, queryFn: () => request<Connection[]>('/api/connector/connections') })
+}
+
+export function setPermission(id: number, direct: boolean): Promise<void> {
+  return request<void>(`/api/connector/connections/${id}`, { method: 'PATCH', body: JSON.stringify({ direct }) })
 }
 
 export function revokeConnection(id: number): Promise<void> {

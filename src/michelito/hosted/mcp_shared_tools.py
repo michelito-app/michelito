@@ -107,14 +107,14 @@ SCHEMA: dict[str, Any] = {
     "additionalProperties": False,
 }
 DESCRIPTION = (
-    "Propose shared expenses and payments for the person to approve in Michelito's Review: "
+    "Share bank expenses and record payments, several at once: "
     "split their bank expenses with people in a group, and record bank transfers as someone's "
     "payment (or as the person paying someone). Each item is one group, applied whole. Reuse an "
     "active group (group_id from get_shared_overview) for an ongoing arrangement, such as a "
     "shared house; create a new_group for a one-off, such as a dinner or a trip. Name existing "
     "people by contact_id; if you are not sure who someone is, ask the person before "
-    "proposing. Fingerprints come from list_transactions. Nothing changes until they approve "
-    "it; the answer has the link to give them."
+    "sending. Fingerprints come from list_transactions. The answer says "
+    "whether it was recorded or waits for their approval, with the link to give them."
 )
 
 

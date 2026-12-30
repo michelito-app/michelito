@@ -218,6 +218,7 @@ class PaymentOut(BaseModel):
     # Who it is for ("Paid for others"), the principal first; one line when it is all theirs.
     allocations: list[AllocationOut] = Field(default_factory=list)
     rate: RateOut | None = None  # the rate it settled claims in the other currency with
+    settlement: bool = False  # "Settle": a debt of the user closed without paying
 
 
 class UsedInOut(BaseModel):
@@ -354,6 +355,10 @@ class MemberBody(NewPerson):
 class WriteOffBody(BaseModel):
     contact_id: int | None = None  # null: everyone left
     written_off: bool
+
+
+class SettleBody(BaseModel):
+    contact_id: int
 
 
 class ShareBody(BaseModel):

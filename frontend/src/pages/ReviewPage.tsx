@@ -1,6 +1,7 @@
 import { useSearchParams } from 'react-router'
 import { MonthSteps } from '@/components/calm/MonthSteps'
 import { ProposalsPanel } from '@/components/connector/ProposalsPanel'
+import { RecordedPanel } from '@/components/connector/RecordedPanel'
 import { useAnsweredProposals } from '@/lib/proposals'
 import { AccountPicker } from '@/components/filters/AccountPicker'
 import { LoadError } from '@/components/LoadError'
@@ -19,7 +20,8 @@ import { useAccountSelection } from '@/lib/useAccountSelection'
  * «To review» card leads. On top, the Summary's row of filters: «‹ month ›» (the year only outside
  * this one) and the accounts. Then a sentence that says how many items wait and every item of the
  * month as its own card with its actions; under the sentence, the AI's open proposals
- * (`?proposal=…` is the one its link named); at the end, folded, what was reviewed this month and
+ * (`?proposal=…` is the one its link named); after them, what an AI recorded directly
+ * (`?recorded=1`, its link); at the end, folded, what was reviewed this month and
  * the last 12 months. */
 export function ReviewPage() {
   const [params, setParams] = useSearchParams()
@@ -63,7 +65,12 @@ export function ReviewPage() {
           />
         )}
       </div>
-      <ReviewScreen key={`${month}-${selection?.join(',') ?? 'all'}`} month={month} selection={selection}>
+      <ReviewScreen
+        key={`${month}-${selection?.join(',') ?? 'all'}`}
+        month={month}
+        selection={selection}
+        after={<RecordedPanel focused={params.has('recorded')} />}
+      >
         <ProposalsPanel chosen={proposal} answers={answers} />
       </ReviewScreen>
     </>
