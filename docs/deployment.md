@@ -276,7 +276,7 @@ Delete the private key from your machine after saving it in GitHub.
 
 Permissions: the deploy workflow has `packages: write` only in the job that publishes the image;
 the deploy job sends the server a `GITHUB_TOKEN` with `packages: read`. Actions are pinned by
-commit sha; Dependabot updates them every week together with the dependencies and the base images.
+commit sha; Dependabot updates them every month together with the dependencies and the base images.
 
 **CodeQL** has no file in the repository: it is enabled with GitHub's "default setup" (Settings →
 Code security → CodeQL analysis → Default), which analyzes Python and JavaScript/TypeScript on

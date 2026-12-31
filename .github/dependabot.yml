@@ -1,10 +1,11 @@
-# Weekly updates, one (grouped) PR per ecosystem. Every PR goes through CI.
+# Monthly updates (the 1st), one (grouped) PR per ecosystem. Every PR goes through CI.
+# Security fixes do not wait for the schedule: GitHub opens those PRs when an alert has a fix.
 version: 2
 updates:
   - package-ecosystem: uv
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
     groups:
       python:
         patterns: ["*"]
@@ -12,7 +13,7 @@ updates:
   - package-ecosystem: npm
     directory: /frontend
     schedule:
-      interval: weekly
+      interval: monthly
     groups:
       frontend:
         patterns: ["*"]
@@ -20,7 +21,7 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
     groups:
       actions:
         patterns: ["*"]
@@ -29,7 +30,7 @@ updates:
   - package-ecosystem: docker
     directory: /
     schedule:
-      interval: weekly
+      interval: monthly
     groups:
       images:
         patterns: ["*"]
@@ -43,7 +44,7 @@ updates:
   - package-ecosystem: docker-compose
     directory: /deploy
     schedule:
-      interval: weekly
+      interval: monthly
     groups:
       compose:
         patterns: ["*"]
